@@ -76,3 +76,6 @@ mlruns/
 *.pkl
 .dvc/cache/
 .dvc/tmp/
+
+# Safety hook runtime log
+hooks/denied.log
