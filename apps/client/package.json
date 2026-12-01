@@ -56,6 +56,6 @@
     "cross-env": "^10.1.0",
     "postcss": "^8.5.33",
     "tailwindcss": "^4.3.5",
-    "typescript": "^5"
+    "typescript": "^7"
   }
 }
