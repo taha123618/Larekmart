@@ -32,6 +32,7 @@ jobs:
   ml-lint-and-test:
     name: ML Code Quality, Unit & Integration Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       matrix:
         service: [fraud-service, recommendation-service]
@@ -59,6 +60,7 @@ jobs:
     name: Dataset Validation, Tuning, Training & Quality Gate (CT)
     needs: [ml-lint-and-test]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -107,6 +109,7 @@ jobs:
     name: ML Container & Manifest Trivy Scan
     needs: [ml-lint-and-test]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4

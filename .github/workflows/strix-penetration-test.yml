@@ -11,16 +11,21 @@ jobs:
   security-scan:
     name: Strix Penetration Test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0 # Required for Strix to automatically scope quick reviews to changed files on PRs
 
       - name: Install Strix
+        if: env.LLM_API_KEY != ''
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
         run: curl -sSL https://strix.ai/install | bash
 
       - name: Run Strix
+        if: env.LLM_API_KEY != ''
         env:
           STRIX_LLM: ${{ secrets.STRIX_LLM }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
