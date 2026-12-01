@@ -31,11 +31,11 @@
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "^22.13.0",
+    "@types/node": "^26.6.11",
     "@types/pg": "^8.15.4",
-    "@types/uuid": "^10.0.0",
+    "@types/uuid": "^11.0.0",
     "drizzle-kit": "^0.31.4",
     "tsx": "^4.20.5",
-    "typescript": "^5.9.2"
+    "typescript": "^7.0.2"
   }
 }
