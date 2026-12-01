@@ -18,6 +18,7 @@ jobs:
   validate-manifests:
     name: "Validate Kubernetes & Argo CD Manifests"
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout Code
@@ -42,9 +43,4 @@ jobs:
 
       - name: Validate Argo CD Manifests Syntax
         run: |
-          python3 -c "
-          import yaml, glob
-          for f in glob.glob('infrastructure/argocd/**/*.yaml', recursive=True):
-              yaml.safe_load_all(open(f))
-              print(f'Valid YAML: {f}')
-          "
+          ruby -e 'require "yaml"; Dir["infrastructure/argocd/**/*.yaml"].sort.each { |f| YAML.load_stream(File.read(f)); puts "Valid YAML: #{f}" }'
