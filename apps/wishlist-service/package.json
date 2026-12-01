@@ -16,7 +16,7 @@
     "db:seed": "tsx --env-file-if-exists=.env src/db/seed.ts"
   },
   "dependencies": {
-    "@clerk/fastify": "^2.4.30",
+    "@clerk/fastify": "^3.1.109",
     "@fastify/cors": "^10.0.2",
     "@repo/kafka": "workspace:*",
     "@repo/monitoring": "workspace:*",
