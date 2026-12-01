@@ -30,7 +30,7 @@ jobs:
             apps/analytic-service/go.sum
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
 
       - name: Sync Python Environments (Recommendation & Fraud Services)
         run: |
@@ -96,7 +96,7 @@ jobs:
             apps/analytic-service/go.sum
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
 
       - name: Sync Python Environments
         run: |
@@ -147,7 +147,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
 
       - name: Sync Python Environments
         run: |
