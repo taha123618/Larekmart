@@ -6,7 +6,6 @@ import {
   ShippingRate,
   AddressResponse,
 } from "@repo/types";
-import { zodResolver } from "@hookform/resolvers/zod";
 import {
   ArrowRight,
   Truck,
@@ -17,7 +16,13 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { SubmitHandler, useForm } from "react-hook-form";
+import {
+  FieldError,
+  FieldErrors,
+  Resolver,
+  SubmitHandler,
+  useForm,
+} from "react-hook-form";
 import { fetchShippingRates } from "@/services/shipping.service";
 import { fetchUserAddresses, createUserAddress } from "@/services/user.service";
 import { useAuth, useUser } from "@clerk/nextjs";
@@ -52,6 +57,28 @@ const getCarrierBadge = (carrier: string) => {
   );
 };
 
+const shippingFormResolver: Resolver<ShippingFormInputs> = async (values) => {
+  const result = await shippingFormSchema.safeParseAsync(values);
+  if (result.success) {
+    return { values: result.data, errors: {} };
+  }
+
+  const fieldErrors: Record<string, FieldError> = {};
+  for (const issue of result.error.issues) {
+    const fieldName = issue.path[0];
+    if (typeof fieldName === "string" && !(fieldName in fieldErrors)) {
+      fieldErrors[fieldName] = {
+        type: issue.code,
+        message: issue.message,
+      };
+    }
+  }
+  return {
+    values: {},
+    errors: fieldErrors as FieldErrors<ShippingFormInputs>,
+  };
+};
+
 const ShippingForm = ({
   setShippingForm,
 }: {
@@ -67,7 +94,7 @@ const ShippingForm = ({
     setValue,
     formState: { errors },
   } = useForm<ShippingFormInputs>({
-    resolver: zodResolver(shippingFormSchema),
+    resolver: shippingFormResolver,
     defaultValues: {
       country: "US",
       state: "CA",

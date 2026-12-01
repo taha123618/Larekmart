@@ -9,6 +9,15 @@ This skill provides the authoritative reference for running, authoring, and main
 
 ---
 
+## 0. Mandatory Pre-Test Analysis & Critical-Flow Prioritization
+
+Before implementing tests for any new feature or service change:
+
+1. **Analyze the Entire Scope First**: Inspect frontend/backend architecture, modules, auth/RBAC, APIs/integrations, DB schemas/migrations, business logic/workflows, UI/UX flows, state management, error handling/validation, real-time/WebSockets, background jobs/queues, third-party services, env/Docker config, existing test coverage, and `.agents/skills/*`.
+2. **Prioritize Critical Business Flows**: Create a practical QA plan covering all 15 pillars below, prioritizing high-impact revenue, security, and data-integrity flows (checkout, payment/webhooks, inventory reservation, order saga, returns/refunds, auth/RBAC) before secondary UI polish.
+
+---
+
 ## 1. Automated Test Architecture
 
 The repository features a unified multi-runtime testing strategy orchestrated via Turborepo (`pnpm test`):

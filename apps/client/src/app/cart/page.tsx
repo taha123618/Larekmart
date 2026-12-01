@@ -1,7 +1,7 @@
 "use client";
 
 import ShippingForm from "@/components/ShippingForm";
-import StripePaymentForm from "@/components/StripePaymentForm";
+import ProviderPaymentPanel from "@/components/ProviderPaymentPanel";
 import CodConfirmationForm from "@/components/CodConfirmationForm";
 import MediaImage from "@/components/MediaImage";
 import useCartStore from "@/stores/cartStore";
@@ -573,8 +573,10 @@ const CartContent = () => {
                     taxCalculationId={taxQuote?.calculationId}
                   />
                 ) : (
-                  <StripePaymentForm
+                  <ProviderPaymentPanel
                     shippingForm={shippingForm}
+                    grandTotal={grandTotal}
+                    currency="PKR"
                     taxCalculationId={taxQuote?.calculationId}
                     taxAmount={taxTotal}
                     onSwitchToCod={() =>

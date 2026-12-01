@@ -3,36 +3,19 @@
  * and Cash-on-Delivery (COD) status tracking via API Gateway.
  */
 
+import type {
+  SupportedPaymentProvider,
+  PaymentIntentResult,
+  CodCollectionRecord,
+} from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
 const API_BASE = getApiGatewayUrl();
 const PAYMENTS_BASE = `${API_BASE}/api/v1/payments`;
 
-export type ClientPaymentProvider = "STRIPE" | "JAZZCASH" | "EASYPAISA" | "COD";
-
-export interface PaymentIntentResponse {
-  provider: ClientPaymentProvider;
-  providerReference: string;
-  status: "REQUIRES_ACTION" | "AUTHORIZED" | "CAPTURED" | "PENDING_COLLECTION";
-  redirectUrl?: string;
-}
-
-export interface CodCollectionStatus {
-  orderId: string;
-  courierId: string;
-  expectedAmount: number;
-  collectedAmount: number;
-  remittedAmount: number;
-  currency: string;
-  status:
-    | "PENDING_COLLECTION"
-    | "COLLECTED_BY_COURIER"
-    | "REMITTED_TO_MARKETPLACE"
-    | "DISPUTED";
-  collectedAt?: string;
-  remittedAt?: string;
-  receiptReference?: string;
-}
+export type ClientPaymentProvider = SupportedPaymentProvider;
+export type PaymentIntentResponse = PaymentIntentResult;
+export type CodCollectionStatus = CodCollectionRecord;
 
 function getHeaders(authToken?: string): Record<string, string> {
   const headers: Record<string, string> = {
@@ -63,7 +46,8 @@ export async function createProviderPaymentIntent(
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(
-      (err as { message?: string }).message || "Failed to initialize payment intent",
+      (err as { message?: string }).message ||
+        "Failed to initialize payment intent",
     );
   }
   return res.json();
@@ -73,10 +57,13 @@ export async function fetchClientCodOrderStatus(
   orderId: string,
   authToken?: string,
 ): Promise<CodCollectionStatus | null> {
-  const res = await fetch(`${PAYMENTS_BASE}/cod/${encodeURIComponent(orderId)}`, {
-    headers: getHeaders(authToken),
-    cache: "no-store",
-  });
+  const res = await fetch(
+    `${PAYMENTS_BASE}/cod/${encodeURIComponent(orderId)}`,
+    {
+      headers: getHeaders(authToken),
+      cache: "no-store",
+    },
+  );
   if (res.status === 404) return null;
   if (!res.ok) {
     throw new Error("Failed to fetch COD order status");

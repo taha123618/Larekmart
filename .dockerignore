@@ -40,6 +40,9 @@ build
 .idea
 **/.agent*
 **/.agent*/**
+.agents/
+.claude/
+hooks/
 
 # Python caches and virtualenvs
 .venv

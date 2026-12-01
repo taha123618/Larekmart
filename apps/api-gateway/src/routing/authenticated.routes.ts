@@ -9,6 +9,7 @@ export const authenticatedRoutes: GatewayRouteConfig[] = [
     serviceName: services.user.name,
     timeoutMs: services.user.timeoutMs,
     rewritePrefix: "/api/v1/users",
+    requireAuth: true,
   },
   {
     prefix: "/users",
@@ -16,6 +17,7 @@ export const authenticatedRoutes: GatewayRouteConfig[] = [
     serviceName: services.auth.name,
     timeoutMs: services.auth.timeoutMs,
     rewritePrefix: "/users",
+    requireAuth: true,
   },
 
   // 2. Cart Service
@@ -76,6 +78,7 @@ export const authenticatedRoutes: GatewayRouteConfig[] = [
     serviceName: services.payment.name,
     timeoutMs: services.payment.timeoutMs,
     rewritePrefix: "/api/v1/payments",
+    requireAuth: true,
   },
 
   // 5. Inventory Service
@@ -102,6 +105,7 @@ export const authenticatedRoutes: GatewayRouteConfig[] = [
     serviceName: services.shipping.name,
     timeoutMs: services.shipping.timeoutMs,
     rewritePrefix: "/api/v1/shipments",
+    requireAuth: true,
   },
 
   // 7. Recommendation Interactions Tracking

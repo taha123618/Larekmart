@@ -1,29 +1,30 @@
 import crypto from "node:crypto";
+import type {
+  SupportedPaymentProvider,
+  PaymentIntentRequest,
+  PaymentIntentResult,
+} from "@repo/types";
 
-export type SupportedPaymentProvider = "STRIPE" | "JAZZCASH" | "EASYPAISA" | "COD";
+export type {
+  SupportedPaymentProvider,
+  PaymentIntentRequest,
+  PaymentIntentResult,
+};
 
-function verifyHmacSha256(payload: string, signature: string, secret: string): boolean {
+function verifyHmacSha256(
+  payload: string,
+  signature: string,
+  secret: string,
+): boolean {
   if (!payload || !signature || !secret) return false;
-  const expected = crypto.createHmac("sha256", secret).update(payload).digest("hex");
+  const expected = crypto
+    .createHmac("sha256", secret)
+    .update(payload)
+    .digest("hex");
   const sigBuf = Buffer.from(signature, "utf8");
   const expBuf = Buffer.from(expected, "utf8");
   if (sigBuf.length !== expBuf.length) return false;
   return crypto.timingSafeEqual(sigBuf, expBuf);
-}
-
-export interface PaymentIntentRequest {
-  orderId: string;
-  userId: string;
-  amount: number;
-  currency: string;
-  metadata?: Record<string, string>;
-}
-
-export interface PaymentIntentResult {
-  provider: SupportedPaymentProvider;
-  providerReference: string;
-  status: "REQUIRES_ACTION" | "AUTHORIZED" | "CAPTURED" | "PENDING_COLLECTION";
-  redirectUrl?: string;
 }
 
 export interface PaymentProviderAdapter {
@@ -35,7 +36,9 @@ export interface PaymentProviderAdapter {
 export class StripeProviderAdapter implements PaymentProviderAdapter {
   readonly provider: SupportedPaymentProvider = "STRIPE";
 
-  async createPaymentIntent(req: PaymentIntentRequest): Promise<PaymentIntentResult> {
+  async createPaymentIntent(
+    req: PaymentIntentRequest,
+  ): Promise<PaymentIntentResult> {
     return {
       provider: this.provider,
       providerReference: `pi_${req.orderId}_${Date.now()}`,
@@ -43,15 +46,29 @@ export class StripeProviderAdapter implements PaymentProviderAdapter {
     };
   }
 
-  verifySignature(_payload: string, signature: string): boolean {
-    return Boolean(signature && signature.startsWith("t="));
+  verifySignature(payload: string, signature: string): boolean {
+    const secret = process.env.STRIPE_WEBHOOK_SECRET;
+    if (!secret) {
+      if (process.env.NODE_ENV === "production") return false;
+      return Boolean(signature && signature.startsWith("t="));
+    }
+    const parts = Object.fromEntries(
+      signature.split(",").map((part) => {
+        const [k, v] = part.split("=", 2);
+        return [k?.trim() || "", v?.trim() || ""];
+      }),
+    );
+    if (!parts.t || !parts.v1) return false;
+    return verifyHmacSha256(`${parts.t}.${payload}`, parts.v1, secret);
   }
 }
 
 export class JazzCashProviderAdapter implements PaymentProviderAdapter {
   readonly provider: SupportedPaymentProvider = "JAZZCASH";
 
-  async createPaymentIntent(req: PaymentIntentRequest): Promise<PaymentIntentResult> {
+  async createPaymentIntent(
+    req: PaymentIntentRequest,
+  ): Promise<PaymentIntentResult> {
     return {
       provider: this.provider,
       providerReference: `jc_${req.orderId}_${Date.now()}`,
@@ -61,7 +78,9 @@ export class JazzCashProviderAdapter implements PaymentProviderAdapter {
   }
 
   verifySignature(payload: string, signature: string): boolean {
-    const secret = process.env.JAZZCASH_INTEGRITY_SALT || "test_jazzcash_salt";
+    const secret =
+      process.env.JAZZCASH_INTEGRITY_SALT ||
+      (process.env.NODE_ENV === "production" ? "" : "test_jazzcash_salt");
     return verifyHmacSha256(payload, signature, secret);
   }
 }
@@ -69,7 +88,9 @@ export class JazzCashProviderAdapter implements PaymentProviderAdapter {
 export class EasyPaisaProviderAdapter implements PaymentProviderAdapter {
   readonly provider: SupportedPaymentProvider = "EASYPAISA";
 
-  async createPaymentIntent(req: PaymentIntentRequest): Promise<PaymentIntentResult> {
+  async createPaymentIntent(
+    req: PaymentIntentRequest,
+  ): Promise<PaymentIntentResult> {
     return {
       provider: this.provider,
       providerReference: `ep_${req.orderId}_${Date.now()}`,
@@ -79,7 +100,9 @@ export class EasyPaisaProviderAdapter implements PaymentProviderAdapter {
   }
 
   verifySignature(payload: string, signature: string): boolean {
-    const secret = process.env.EASYPAISA_HASH_KEY || "test_easypaisa_key";
+    const secret =
+      process.env.EASYPAISA_HASH_KEY ||
+      (process.env.NODE_ENV === "production" ? "" : "test_easypaisa_key");
     return verifyHmacSha256(payload, signature, secret);
   }
 }
@@ -87,7 +110,9 @@ export class EasyPaisaProviderAdapter implements PaymentProviderAdapter {
 export class CodProviderAdapter implements PaymentProviderAdapter {
   readonly provider: SupportedPaymentProvider = "COD";
 
-  async createPaymentIntent(req: PaymentIntentRequest): Promise<PaymentIntentResult> {
+  async createPaymentIntent(
+    req: PaymentIntentRequest,
+  ): Promise<PaymentIntentResult> {
     return {
       provider: this.provider,
       providerReference: `cod_${req.orderId}_${Date.now()}`,

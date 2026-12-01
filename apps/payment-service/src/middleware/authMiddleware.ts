@@ -43,7 +43,9 @@ export const shouldBeUser = createMiddleware<{
     return c.json({ message: "You are not logged in." }, 401);
   }
 
+  const claims = auth.sessionClaims as CustomJwtSessionClaims;
   c.set("userId", auth.userId);
+  c.set("userRole", claims?.metadata?.role);
   await next();
 });
 
@@ -86,5 +88,6 @@ export const shouldBeAdmin = createMiddleware<{
   }
 
   c.set("userId", auth.userId);
+  c.set("userRole", claims?.metadata?.role);
   await next();
 });

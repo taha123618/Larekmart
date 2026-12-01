@@ -2,47 +2,23 @@
  * payment.service.ts — Admin service for payment reconciliation batches and COD collection/remittance lifecycle.
  */
 
+import type {
+  ReconciliationInputRecord,
+  ReconciliationResultItem,
+  ReconciliationSummaryResponse,
+  CodCollectionRecord,
+} from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
 const API_BASE = getApiGatewayUrl();
 const ADMIN_PAYMENTS_BASE = `${API_BASE}/api/v1/admin/payments`;
 
-export interface ReconciliationInputRecord {
-  orderId: string;
-  expectedAmount: number;
-  settledAmount: number;
-  currency: string;
-  provider: string;
-  providerReference: string;
-}
-
-export interface ReconciliationResultItem extends ReconciliationInputRecord {
-  status: "MATCHED" | "UNDERPAID" | "OVERPAID" | "MISSING_SETTLEMENT";
-  discrepancyAmount: number;
-  reconciledAt: string;
-}
-
-export interface ReconciliationSummaryResponse {
-  count: number;
-  items: ReconciliationResultItem[];
-}
-
-export interface CodCollectionRecord {
-  orderId: string;
-  courierId: string;
-  expectedAmount: number;
-  collectedAmount: number;
-  remittedAmount: number;
-  currency: string;
-  status:
-    | "PENDING_COLLECTION"
-    | "COLLECTED_BY_COURIER"
-    | "REMITTED_TO_MARKETPLACE"
-    | "DISPUTED";
-  collectedAt?: string;
-  remittedAt?: string;
-  receiptReference?: string;
-}
+export type {
+  ReconciliationInputRecord,
+  ReconciliationResultItem,
+  ReconciliationSummaryResponse,
+  CodCollectionRecord,
+};
 
 function getHeaders(authToken?: string): Record<string, string> {
   const headers: Record<string, string> = {
@@ -89,7 +65,8 @@ export async function runPaymentReconciliation(
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(
-      (err as { message?: string }).message || "Failed to reconcile payment batch",
+      (err as { message?: string }).message ||
+        "Failed to reconcile payment batch",
     );
   }
   return res.json();
@@ -114,7 +91,8 @@ export async function recordAdminCodCollection(
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(
-      (err as { message?: string }).message || "Failed to record COD collection",
+      (err as { message?: string }).message ||
+        "Failed to record COD collection",
     );
   }
   const data = (await res.json()) as { record: CodCollectionRecord };
@@ -142,4 +120,23 @@ export async function remitAdminCodCollection(
   }
   const data = (await res.json()) as { record: CodCollectionRecord };
   return data.record;
+}
+
+export async function fetchAdminCodOrderStatus(
+  orderId: string,
+  authToken?: string,
+): Promise<CodCollectionRecord | null> {
+  const res = await fetch(
+    `${ADMIN_PAYMENTS_BASE}/cod/${encodeURIComponent(orderId)}`,
+    {
+      headers: getHeaders(authToken),
+      cache: "no-store",
+    },
+  );
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    throw new Error("Failed to fetch COD order status");
+  }
+  const data = (await res.json()) as { record?: CodCollectionRecord };
+  return data.record ?? null;
 }

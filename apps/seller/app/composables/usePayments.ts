@@ -1,26 +1,14 @@
+import type { CodCollectionRecord } from "@repo/types";
 import { useApi } from "./useApi";
 
-export interface SellerCodStatus {
-  orderId: string;
-  courierId: string;
-  expectedAmount: number;
-  collectedAmount: number;
-  remittedAmount: number;
-  currency: string;
-  status:
-    | "PENDING_COLLECTION"
-    | "COLLECTED_BY_COURIER"
-    | "REMITTED_TO_MARKETPLACE"
-    | "DISPUTED";
-  collectedAt?: string;
-  remittedAt?: string;
-  receiptReference?: string;
-}
+export type SellerCodStatus = CodCollectionRecord;
 
 export function usePayments() {
   const api = useApi();
 
-  const getCodOrderStatus = async (orderId: string): Promise<SellerCodStatus | null> => {
+  const getCodOrderStatus = async (
+    orderId: string,
+  ): Promise<SellerCodStatus | null> => {
     try {
       const res = await api.get<{ record?: SellerCodStatus }>(
         `/api/v1/payments/cod/${encodeURIComponent(orderId)}`,

@@ -174,7 +174,12 @@ Whenever building, modifying, expanding, or integrating any feature service (e.g
 
 ### 4.2 Senior DevOps Engineer & Cloud Infrastructure Architect Standards
 
-Every feature, service, and infrastructure change must comply with production-grade DevOps and cloud-native standards:
+Every feature, service, and infrastructure change must comply with production-grade DevOps and cloud-native standards (load `.agents/skills/docker-devops/SKILL.md` before infrastructure, container, Kubernetes, CI/CD, or observability work):
+
+0. **Mandatory Pre-Change Project Analysis & Prioritized Assessment**:
+   - **Analyze the Entire Project First**: Before modifying infrastructure, inspect the full architecture, frontends/backends, DB schemas/migrations, APIs/third-party integrations, auth/RBAC, queues/background jobs, WebSockets, object storage, env/config, Docker/Compose, CI/CD, logging/monitoring, error handling, tests, security, docs, and `.agents/skills/*`.
+   - **Justified Infrastructure Only**: Never introduce Kubernetes, Prometheus, Grafana, Alertmanager, Loki, OpenTelemetry, or GitOps tools blindly; justify every component by actual bottlenecks, reliability needs, or measurable operational value.
+   - **Assessment & Service Evaluation**: Document Current State, Problems & Gaps, Recommended Architecture, and Prioritized Implementation (`Critical`, `High`, `Medium`, `Low`, `Future`), evaluating per-service dependencies, scaling/CPU/memory expectations, failure scenarios, rollback, and recovery.
 
 1. **Production-Ready Containerization**:
    - Multi-stage builds (`base` -> `pruner` via `turbo prune` -> `deps` -> `runner`).
@@ -192,8 +197,8 @@ Every feature, service, and infrastructure change must comply with production-gr
    - Zero-trust network policies (`NetworkPolicy`): Restrict ingress/egress per pod; prevent arbitrary inter-pod lateral movement.
    - Ingress, TLS & Routing: Route through NGINX Ingress with cert-manager Let's Encrypt TLS, CORS allowlists, WebSocket upgrades, and request size limits.
 
-3. **Observability: Prometheus, Grafana, Alertmanager & Logging**:
-   - **Prometheus Metrics**: Expose `/metrics` on all backend services (`@repo/monitoring`). Collect request duration histograms, status counters, queue lag, DB connection pool saturation, and Redis cache hit/miss rates. Prevent high-cardinality labels (no raw UUIDs or timestamps in labels).
+3. **Observability: Prometheus, Grafana, Alertmanager, Node Exporter & Logging**:
+   - **Prometheus & Node Exporter Metrics**: Expose `/metrics` on all backend services (`@repo/monitoring`) and collect host/node metrics via Node Exporter. Collect request duration histograms, status counters, queue lag, DB connection pool saturation, and Redis cache hit/miss rates. Prevent high-cardinality labels (no raw UUIDs or timestamps in labels).
    - **Grafana Dashboards**: Maintain operational dashboards under `infrastructure/observability/grafana/dashboards/` for App Health (throughput, latency p95/p99, error rates), Cluster Infrastructure (nodes, pods, restarts), Databases (connections, replication lag, slow queries), and Queues/Redis.
    - **Alertmanager**: Configure actionable alerting rules with severity classification (`critical`, `warning`), deduplication, grouping, and suppression. Every critical alert must link to an actionable runbook with diagnosis and remediation steps.
    - **Centralized Structured Logging**: Standardize JSON structured logs with `timestamp`, `level`, `service`, `environment`, and `x-request-id` correlation IDs. **Zero credential leakage**: redact passwords, bearer tokens, API keys, and session cookies before output.
@@ -206,11 +211,23 @@ Every feature, service, and infrastructure change must comply with production-gr
 
 5. **Backup & Disaster Recovery (DR)**:
    - Define concrete RPO (< 1 hour) and RTO (< 30 minutes) targets.
-   - Database backups: Automated daily snapshots and WAL archiving for PostgreSQL/MySQL; mongodump for MongoDB. Validate backup encryption at rest and regularly test restore procedures.
+   - Database & object-storage backups: Automated daily snapshots and WAL archiving for PostgreSQL/MySQL; mongodump for MongoDB. Validate backup encryption at rest and regularly test restore procedures.
+
+6. **GitOps Evaluation & Environment Strategy**:
+   - Evaluate GitOps (Argo CD / Flux) only where declarative drift detection, auditability, and multi-env rollbacks provide measurable value.
+   - Maintain strict separation across `local`, `development`, `staging`, and `production` configurations; never hardcode secrets, commit production credentials, or expose secrets in frontend bundles or logs.
+
+7. **Skills, Documentation & Final Validation**:
+   - Keep `.agents/skills/*` (with Purpose, When to use/not use, Project conventions, Commands, Required validation, Common pitfalls, Troubleshooting) and runbooks/`README.md`/`docs/ARCHITECTURE.md` synchronized (`pnpm skills:sync`).
+   - Validate Dockerfiles, Compose, K8s manifests, probes, autoscaling, Prometheus/Grafana/Alertmanager, centralized logs, CI/CD, security/image scans, backups/restore, and rollback behavior after changes.
 
 ### 4.3 Senior SQA Engineer Standards
 
-Every code change must adhere to the 15-Pillar SQA Quality Blueprint:
+Every code change must adhere to the 15-Pillar SQA Quality Blueprint (load `.agents/skills/testing/SKILL.md` before writing or expanding tests):
+
+0. **Mandatory Pre-Test Project Analysis & Critical-Flow Prioritization**:
+   - Thoroughly inspect frontend/backend architecture, auth/RBAC, APIs, DB schemas/migrations, business logic, UI/UX flows, state management, error handling/validation, real-time/WebSockets, background jobs/queues, third-party services, env/Docker config, existing test coverage, and `.agents/skills/*` before implementing tests.
+   - Prioritize critical business flows (checkout, payment/webhooks, inventory reservation, order saga, returns/refunds, auth/RBAC) across all 15 testing pillars.
 
 1. **Comprehensive 15-Pillar Testing Strategy**:
    - **Unit Testing**: Isolated logic, mathematical calculations, utility functions, state reducers.

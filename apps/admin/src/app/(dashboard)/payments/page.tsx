@@ -7,7 +7,9 @@ import {
   runPaymentReconciliation,
   recordAdminCodCollection,
   remitAdminCodCollection,
+  fetchAdminCodOrderStatus,
   type ReconciliationResultItem,
+  type CodCollectionRecord,
 } from "@/services/payment.service";
 import {
   Breadcrumb,
@@ -32,6 +34,9 @@ export default function AdminPaymentsPage() {
   const [codExpected, setCodExpected] = useState("");
   const [codCollected, setCodCollected] = useState("");
   const [remitBatchId, setRemitBatchId] = useState("");
+  const [lookedUpCod, setLookedUpCod] = useState<CodCollectionRecord | null>(
+    null,
+  );
 
   const loadSummary = useCallback(async () => {
     setLoading(true);
@@ -42,7 +47,9 @@ export default function AdminPaymentsPage() {
       setItems(res.items || []);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to load payment reconciliation summary",
+        err instanceof Error
+          ? err.message
+          : "Failed to load payment reconciliation summary",
       );
     } finally {
       setLoading(false);
@@ -61,8 +68,14 @@ export default function AdminPaymentsPage() {
       const token = (await getToken()) ?? undefined;
       const expected = Number(codExpected);
       const settled = Number(codCollected);
-      if (!codOrderId || !Number.isFinite(expected) || !Number.isFinite(settled)) {
-        setError("Enter valid Order ID, Expected Amount, and Settled/Collected Amount.");
+      if (
+        !codOrderId ||
+        !Number.isFinite(expected) ||
+        !Number.isFinite(settled)
+      ) {
+        setError(
+          "Enter valid Order ID, Expected Amount, and Settled/Collected Amount.",
+        );
         return;
       }
       const res = await runPaymentReconciliation(
@@ -122,8 +135,34 @@ export default function AdminPaymentsPage() {
         token,
       );
       setStatusMessage(`COD ${record.orderId} updated to ${record.status}`);
+      setLookedUpCod(record);
     } catch (err) {
       setError(err instanceof Error ? err.message : "COD remittance failed");
+    }
+  };
+
+  const handleCodLookup = async () => {
+    setError(null);
+    setStatusMessage(null);
+    if (!codOrderId.trim()) {
+      setError("Enter an Order ID to look up COD status.");
+      return;
+    }
+    try {
+      const token = (await getToken()) ?? undefined;
+      const record = await fetchAdminCodOrderStatus(codOrderId.trim(), token);
+      setLookedUpCod(record);
+      if (!record) {
+        setStatusMessage(
+          `No COD ledger record found for order ${codOrderId.trim()}.`,
+        );
+      } else {
+        setStatusMessage(
+          `COD ${record.orderId}: ${record.status} (Collected ${record.collectedAmount}/${record.expectedAmount} ${record.currency})`,
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "COD lookup failed");
     }
   };
 
@@ -146,7 +185,8 @@ export default function AdminPaymentsPage() {
             Payment Reconciliation & COD Lifecycle
           </h1>
           <p className="text-sm text-muted-foreground">
-            Reconcile multi-provider settlements and track courier Cash-on-Delivery collections.
+            Reconcile multi-provider settlements and track courier
+            Cash-on-Delivery collections.
           </p>
         </div>
 
@@ -244,7 +284,33 @@ export default function AdminPaymentsPage() {
           >
             Remit COD Batch
           </button>
+          <button
+            type="button"
+            onClick={handleCodLookup}
+            className="rounded-md border px-4 py-2 text-xs font-semibold hover:bg-muted"
+          >
+            Lookup COD Status
+          </button>
         </div>
+
+        {lookedUpCod && (
+          <div className="rounded-lg border bg-muted/40 p-3 text-xs flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="font-mono font-semibold">
+                {lookedUpCod.orderId}
+              </span>
+              <span className="ml-2 text-muted-foreground">
+                Courier: {lookedUpCod.courierId}
+              </span>
+            </div>
+            <div className="font-mono">
+              Collected {lookedUpCod.collectedAmount}/
+              {lookedUpCod.expectedAmount} {lookedUpCod.currency} · Remitted{" "}
+              {lookedUpCod.remittedAmount} ·{" "}
+              <span className="font-semibold">{lookedUpCod.status}</span>
+            </div>
+          </div>
+        )}
       </form>
 
       <div className="rounded-xl border bg-card overflow-x-auto min-w-full">
@@ -262,13 +328,19 @@ export default function AdminPaymentsPage() {
           <tbody className="divide-y">
             {loading ? (
               <tr>
-                <td colSpan={6} className="p-6 text-center text-muted-foreground">
+                <td
+                  colSpan={6}
+                  className="p-6 text-center text-muted-foreground"
+                >
                   Loading reconciliation records...
                 </td>
               </tr>
             ) : items.length === 0 ? (
               <tr>
-                <td colSpan={6} className="p-6 text-center text-muted-foreground">
+                <td
+                  colSpan={6}
+                  className="p-6 text-center text-muted-foreground"
+                >
                   No reconciliation records recorded yet.
                 </td>
               </tr>
@@ -283,7 +355,9 @@ export default function AdminPaymentsPage() {
                   <td className="p-3">
                     {item.settledAmount.toFixed(2)} {item.currency}
                   </td>
-                  <td className="p-3 font-mono">{item.discrepancyAmount.toFixed(2)}</td>
+                  <td className="p-3 font-mono">
+                    {item.discrepancyAmount.toFixed(2)}
+                  </td>
                   <td className="p-3 font-semibold">{item.status}</td>
                 </tr>
               ))

@@ -16,6 +16,7 @@ import OrderReturnAction from "@/components/returns/OrderReturnAction";
 import OrderDisputeAction from "@/components/dispute/OrderDisputeAction";
 import OrderSupportAction from "@/components/support/OrderSupportAction";
 import OrderChatAction from "@/components/chat/OrderChatAction";
+import OrderCodStatusBadge from "@/components/OrderCodStatusBadge";
 import { getApiGatewayUrl } from "@/services/gateway.service";
 
 const fetchOrders = async () => {
@@ -140,10 +141,13 @@ const OrdersPage = async (): Promise<React.JSX.Element> => {
                     </span>
                     {getCarrierBadge(order.carrier)}
                     {order.isCod ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-                        <Banknote className="w-3 h-3" />
-                        Cash on Delivery
-                      </span>
+                      <>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                          <Banknote className="w-3 h-3" />
+                          Cash on Delivery
+                        </span>
+                        <OrderCodStatusBadge orderId={order._id} />
+                      </>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-0.5 rounded-full border border-indigo-200 dark:border-indigo-800">
                         <CreditCard className="w-3 h-3" />

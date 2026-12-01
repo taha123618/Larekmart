@@ -32,12 +32,20 @@ assert.equal(cod.status, "PENDING_COLLECTION");
 const jcAdapter = getPaymentProviderAdapter("JAZZCASH");
 const samplePayload = JSON.stringify({ orderId: "ord_jc_1", amount: 2500 });
 const validSig = crypto
-  .createHmac("sha256", process.env.JAZZCASH_INTEGRITY_SALT || "test_jazzcash_salt")
+  .createHmac(
+    "sha256",
+    process.env.JAZZCASH_INTEGRITY_SALT || "test_jazzcash_salt",
+  )
   .update(samplePayload)
   .digest("hex");
 assert.equal(jcAdapter.verifySignature(samplePayload, validSig), true);
-assert.equal(jcAdapter.verifySignature(samplePayload, "tampered_signature"), false);
-console.log("  ✔ Multi-provider payment adapters & HMAC verification verified");
+assert.equal(
+  jcAdapter.verifySignature(samplePayload, "tampered_signature"),
+  false,
+);
+console.log(
+  "  ✔ Multi-provider payment adapters & HMAC verification verified",
+);
 
 // 2. Payment reconciliation
 const recon = reconcilePaymentBatch([
@@ -90,3 +98,35 @@ const remitted = remitCodCollection({
 assert.equal(remitted.status, "REMITTED_TO_MARKETPLACE");
 assert.equal(getCodCollection("ord_cod_2")?.remittedAmount, 3200);
 console.log("  ✔ COD collection & marketplace remittance lifecycle verified");
+
+// 4. Production fail-closed signature verification
+const prevNodeEnv = process.env.NODE_ENV;
+const prevJcSalt = process.env.JAZZCASH_INTEGRITY_SALT;
+const prevEpKey = process.env.EASYPAISA_HASH_KEY;
+try {
+  process.env.NODE_ENV = "production";
+  delete process.env.JAZZCASH_INTEGRITY_SALT;
+  delete process.env.EASYPAISA_HASH_KEY;
+  assert.equal(
+    getPaymentProviderAdapter("JAZZCASH").verifySignature(
+      samplePayload,
+      validSig,
+    ),
+    false,
+  );
+  assert.equal(
+    getPaymentProviderAdapter("EASYPAISA").verifySignature(
+      samplePayload,
+      validSig,
+    ),
+    false,
+  );
+  console.log(
+    "  ✔ Production fail-closed adapter signature verification verified",
+  );
+} finally {
+  process.env.NODE_ENV = prevNodeEnv;
+  if (prevJcSalt !== undefined)
+    process.env.JAZZCASH_INTEGRITY_SALT = prevJcSalt;
+  if (prevEpKey !== undefined) process.env.EASYPAISA_HASH_KEY = prevEpKey;
+}

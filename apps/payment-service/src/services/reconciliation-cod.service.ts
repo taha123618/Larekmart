@@ -1,36 +1,17 @@
-export interface ReconciliationInputRecord {
-  orderId: string;
-  expectedAmount: number;
-  settledAmount: number;
-  currency: string;
-  provider: string;
-  providerReference: string;
-}
+import type {
+  ReconciliationInputRecord,
+  ReconciliationResultItem,
+  CodCollectionStatus,
+  CodCollectionRecord,
+} from "@repo/types";
 
-export interface ReconciliationResultItem extends ReconciliationInputRecord {
-  status: "MATCHED" | "UNDERPAID" | "OVERPAID" | "MISSING_SETTLEMENT";
-  discrepancyAmount: number;
-  reconciledAt: string;
-}
-
-export type CodStatus =
-  | "PENDING_COLLECTION"
-  | "COLLECTED_BY_COURIER"
-  | "REMITTED_TO_MARKETPLACE"
-  | "DISPUTED";
-
-export interface CodCollectionRecord {
-  orderId: string;
-  courierId: string;
-  expectedAmount: number;
-  collectedAmount: number;
-  remittedAmount: number;
-  currency: string;
-  status: CodStatus;
-  collectedAt?: string;
-  remittedAt?: string;
-  receiptReference?: string;
-}
+export type {
+  ReconciliationInputRecord,
+  ReconciliationResultItem,
+  CodCollectionStatus,
+  CodCollectionRecord,
+};
+export type CodStatus = CodCollectionStatus;
 
 export function validateReconcileBatch(body: unknown): {
   success: boolean;
@@ -44,8 +25,16 @@ export function validateReconcileBatch(body: unknown): {
   const records: ReconciliationInputRecord[] = [];
   for (const r of b.records) {
     const rec = r as Record<string, unknown>;
-    if (!rec?.orderId || typeof rec.expectedAmount !== "number" || typeof rec.settledAmount !== "number") {
-      return { success: false, error: "Each record requires orderId, expectedAmount, and settledAmount" };
+    if (
+      !rec?.orderId ||
+      typeof rec.expectedAmount !== "number" ||
+      typeof rec.settledAmount !== "number"
+    ) {
+      return {
+        success: false,
+        error:
+          "Each record requires orderId, expectedAmount, and settledAmount",
+      };
     }
     records.push({
       orderId: String(rec.orderId),
@@ -62,9 +51,7 @@ export function validateReconcileBatch(body: unknown): {
 const reconciliationHistory: ReconciliationResultItem[] = [];
 const codLedger = new Map<string, CodCollectionRecord>();
 
-export function reconcilePaymentBatch(
-  records: ReconciliationInputRecord[],
-): {
+export function reconcilePaymentBatch(records: ReconciliationInputRecord[]): {
   items: ReconciliationResultItem[];
   summary: {
     total: number;
@@ -102,7 +89,8 @@ export function reconcilePaymentBatch(
     matched: items.filter((i) => i.status === "MATCHED").length,
     underpaid: items.filter((i) => i.status === "UNDERPAID").length,
     overpaid: items.filter((i) => i.status === "OVERPAID").length,
-    missingSettlement: items.filter((i) => i.status === "MISSING_SETTLEMENT").length,
+    missingSettlement: items.filter((i) => i.status === "MISSING_SETTLEMENT")
+      .length,
     totalDiscrepancy: Number(
       items.reduce((acc, i) => acc + i.discrepancyAmount, 0).toFixed(2),
     ),
@@ -118,6 +106,8 @@ export function getReconciliationHistory(): ReconciliationResultItem[] {
 export function recordCodCollection(input: {
   orderId: string;
   courierId: string;
+  userId?: string;
+  sellerId?: string;
   expectedAmount: number;
   collectedAmount: number;
   currency: string;
@@ -127,6 +117,8 @@ export function recordCodCollection(input: {
   const record: CodCollectionRecord = {
     orderId: input.orderId,
     courierId: input.courierId,
+    userId: input.userId,
+    sellerId: input.sellerId,
     expectedAmount: input.expectedAmount,
     collectedAmount: input.collectedAmount,
     remittedAmount: 0,
@@ -149,7 +141,9 @@ export function remitCodCollection(input: {
     throw new Error(`No COD collection found for order ${input.orderId}`);
   }
   if (existing.status === "DISPUTED") {
-    throw new Error(`Cannot remit disputed COD collection for order ${input.orderId}`);
+    throw new Error(
+      `Cannot remit disputed COD collection for order ${input.orderId}`,
+    );
   }
 
   existing.remittedAmount = input.remittedAmount;

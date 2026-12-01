@@ -23,6 +23,22 @@ monorepo. Use it whenever you are:
 - Performing database migrations in any environment
 - Troubleshooting infrastructure issues
 
+### When NOT to Use This Skill
+
+- Pure frontend UI styling or non-infrastructure business logic (use `coding-standards` / `feature-lifecycle` instead).
+- Do not introduce new DevOps tooling (e.g. GitOps controllers, heavy log stacks) solely for popularity; justify every addition against actual bottlenecks and operational value.
+
+---
+
+## 0. Mandatory Pre-Change Analysis & Prioritized Assessment Plan
+
+Before making any infrastructure or deployment change:
+
+1. **Analyze the Entire Project First**: Inspect overall architecture, frontend/backend apps, DB schemas/migrations, APIs/third-party integrations, auth/RBAC, queues/background jobs, WebSockets, object storage, env/config, Docker/Compose, CI/CD, monitoring/logging, error handling, tests, security, docs, and `.agents/skills/*`.
+2. **Create a Prioritized Assessment Plan**: Document **Current State**, **Problems & Gaps** (SPOFs, missing probes/observability, scaling limits, manual steps, missing rollbacks), **Recommended Architecture**, and **Implementation Priorities** (`Critical`, `High`, `Medium`, `Low`, `Future`).
+3. **Evaluate Services & Features Operationally**: For each service, determine dependencies, DB/cache/queue/storage needs, CPU/memory expectations, failure scenarios, health/monitoring/alerting/security needs, rollback, and recovery—identifying traffic bottlenecks first.
+4. **Skill & Documentation Sync**: Ensure every DevOps skill includes Purpose, When to use/not use, Project-specific conventions, Commands, Required validation, Common pitfalls, and Troubleshooting steps, then sync with `pnpm skills:sync` and update `README.md` / `docs/ARCHITECTURE.md` / runbooks.
+
 ---
 
 ## 1. Directory Map

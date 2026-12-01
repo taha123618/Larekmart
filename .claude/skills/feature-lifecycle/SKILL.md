@@ -133,6 +133,9 @@ Whenever introducing or refactoring any feature in the monorepo, the implementat
 
 ### 1. Senior DevOps Engineer & Cloud Infrastructure Architect Gate
 
+Load `.agents/skills/docker-devops/SKILL.md` before executing this gate:
+
+- [ ] **Pre-Change Analysis & Justification**: Entire scope analyzed first (architecture, DB, auth, queues, WebSockets, storage, env, Docker, CI/CD, observability); only justified infrastructure added with prioritized plan (`Critical` → `Future`) and per-service bottleneck/rollback/recovery evaluation.
 - [ ] **Containerization**: Multi-stage Dockerfile using `turbo prune`, minimal non-root base (`USER node` / UID 1000), `.dockerignore` properly configured, graceful shutdown on `SIGTERM`.
 - [ ] **Kubernetes Manifests**: Kustomize deployment manifest in `infrastructure/kubernetes/base/services/<feature>.yaml`, explicit CPU/memory `requests` and `limits`, `livenessProbe`, `readinessProbe`, and `startupProbe` configured.
 - [ ] **Resilience & Scaling**: Pod Disruption Budget (`PDB`) defined (`maxUnavailable: 1`), Horizontal Pod Autoscaler (`HPA`) configured, and KEDA `ScaledObject` defined if consuming from Kafka.
@@ -142,6 +145,9 @@ Whenever introducing or refactoring any feature in the monorepo, the implementat
 
 ### 2. Senior SQA Engineer Gate
 
+Load `.agents/skills/testing/SKILL.md` before executing this gate:
+
+- [ ] **Pre-Test Analysis & Critical-Flow Prioritization**: Full feature/service architecture, DB schemas, auth/RBAC, APIs, UI flows, and existing coverage inspected before writing tests; critical business flows prioritized.
 - [ ] **15-Pillar Coverage**: Feature tested across unit, integration, API contract, Playwright E2E browser flows, frontend components, database transactions, auth/RBAC, validation, security/DAST, performance/k6, edge cases, regression, responsive UI, WebSockets, and background workers.
 - [ ] **Deterministic Test Architecture**: Independent test fixtures, zero shared mutable state, reliable cleanup, no flaky timeouts or unhandled promise rejections.
 - [ ] **Negative & Edge-Case Validation**: Explicitly test malformed inputs, oversized payloads, invalid JSON, negative numbers, empty strings, null bytes, and unauthorized role attempts.

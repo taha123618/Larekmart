@@ -19,6 +19,17 @@ export interface VerifyAttestationInput extends AttestationPayloadInput {
 
 const DEFAULT_SECRET = "dev-shared-internal-secret-larekmart";
 
+function resolveAttestationSecret(secret?: string): string | null {
+  const configured = secret || process.env.INTERNAL_SERVICE_SECRET;
+  if (configured && configured.trim().length > 0) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === "production") {
+    return null;
+  }
+  return DEFAULT_SECRET;
+}
+
 /**
  * Builds canonical string representation for cryptographic HMAC signing.
  */
@@ -42,8 +53,12 @@ export function createEventAttestation(
   signer = "payment-service",
 ): EventAttestationType {
   const timestamp = new Date().toISOString();
-  const signingSecret =
-    secret || process.env.INTERNAL_SERVICE_SECRET || DEFAULT_SECRET;
+  const signingSecret = resolveAttestationSecret(secret);
+  if (!signingSecret) {
+    throw new Error(
+      "Production security violation: INTERNAL_SERVICE_SECRET is required for event attestation.",
+    );
+  }
   const canonical = buildCanonicalAttestationPayload(data, timestamp);
 
   const signature = crypto
@@ -93,8 +108,14 @@ export function verifyEventAttestation(
     };
   }
 
-  const signingSecret =
-    secret || process.env.INTERNAL_SERVICE_SECRET || DEFAULT_SECRET;
+  const signingSecret = resolveAttestationSecret(secret);
+  if (!signingSecret) {
+    return {
+      verified: false,
+      reason:
+        "Production security violation: INTERNAL_SERVICE_SECRET is not configured",
+    };
+  }
   const canonical = buildCanonicalAttestationPayload(data, timestamp);
 
   const expectedSignature = crypto
