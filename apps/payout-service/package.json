@@ -33,7 +33,7 @@
     "@types/node": "^22.13.0",
     "@types/pg": "^8.11.11",
     "@types/uuid": "^10.0.0",
-    "drizzle-kit": "^0.30.5",
+    "drizzle-kit": "^0.31.11",
     "tsx": "^4.20.5",
     "typescript": "^5.9.2"
   }
