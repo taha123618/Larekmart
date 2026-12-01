@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@clerk/fastify": "^2.4.30",
-    "@fastify/cors": "^10.0.2",
+    "@fastify/cors": "^11.4.3",
     "@repo/kafka": "workspace:*",
     "@repo/monitoring": "workspace:*",
     "@repo/order-db": "workspace:*",
