@@ -20,6 +20,9 @@ through that map, not through the stale `main` field.
 
 - Cross-boundary types and Zod schemas.
 - Kafka payload shapes consumed or produced by more than one workspace.
+- Recommendation API response types, strategy metrics, interaction models, and validation schemas (`RecommendationResponseType`, `HomeRecommendationsResponseType`, `StrategyMetricType`, etc.).
+- Inventory API schemas and inventory event payloads shared with inventory-service and
+  future order/analytics consumers.
 - Shared constants used by multiple apps/services.
 
 ## What does not belong here
@@ -51,5 +54,5 @@ through that map, not through the stale `main` field.
 ## Verification
 
 - `pnpm --filter @repo/types check-types`
+- `pnpm --filter @repo/types test` (runs schema contract tests covering Zod schemas, gateway headers, disputes, returns, seller, and vendor models)
 - After changing exports, run `pnpm check-types` from the root to catch downstream breaks.
-- No test runner exists yet. Prefer pure unit tests for Zod schemas if/when tests are added.

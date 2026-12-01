@@ -1,0 +1,404 @@
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+enum OrganizationType {
+  CORPORATION
+  LLC
+  PARTNERSHIP
+  SOLE_PROPRIETORSHIP
+}
+
+enum VendorStatus {
+  DRAFT
+  PENDING_VERIFICATION
+  VERIFIED
+  REJECTED
+  SUSPENDED
+  TERMINATED
+  DEACTIVATED
+}
+
+enum DocumentType {
+  BUSINESS_REGISTRATION
+  TAX_CERTIFICATE
+  PROOF_OF_ADDRESS
+  ARTICLES_OF_INCORPORATION
+  DIRECTOR_ID
+  BANK_STATEMENT
+}
+
+enum DocumentVerificationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum VerificationWorkflowType {
+  MANUAL_ADMIN
+  AUTOMATED_KYB
+  EXTERNAL_PROVIDER
+}
+
+enum VerificationStatus {
+  INITIATED
+  IN_REVIEW
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum EscrowStatus {
+  HELD_IN_ESCROW
+  RELEASED
+  REFUNDED_RETURN
+  DISPUTE_FROZEN
+}
+
+enum PayoutStatus {
+  PENDING_APPROVAL
+  PROCESSING
+  PAID
+  REJECTED
+  FAILED
+}
+
+enum PayoutMethod {
+  BANK_TRANSFER
+  STRIPE_CONNECT
+  RAAST_INSTANT
+}
+
+enum LedgerEntryType {
+  ORDER_ESCROW_CREDIT
+  PLATFORM_COMMISSION_DEBIT
+  ESCROW_RELEASE_TO_AVAILABLE
+  PAYOUT_RESERVATION_DEBIT
+  PAYOUT_SETTLED
+  RETURN_ESCROW_REVERSAL
+  DISPUTE_HOLD
+  MANUAL_ADJUSTMENT
+}
+
+enum MemberRole {
+  OWNER
+  ADMIN
+  COMPLIANCE_OFFICER
+  MEMBER
+}
+
+enum MemberStatus {
+  INVITED
+  ACTIVE
+  REVOKED
+}
+
+model Vendor {
+  id                 String                  @id @default(uuid())
+  legalName          String
+  tradeName          String?
+  organizationType   OrganizationType
+  registrationNumber String                  @unique
+  taxIdentifier      String
+  country            String                  // ISO 3166-1 alpha-2 or alpha-3
+  status             VendorStatus            @default(DRAFT)
+  ownerUserId        String                  // Clerk User ID
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+
+  businessProfile    VendorBusinessProfile?
+  documents          VendorDocument[]
+  verifications      VendorVerification[]
+  members            VendorMember[]
+  statusHistory      VendorStatusHistory[]
+  balance            VendorBalance?
+  commissionRates    VendorCommissionRate[]
+  escrowLedgers      VendorEscrowLedger[]
+  payoutRequests     VendorPayoutRequest[]
+  disputes           VendorDispute[]
+
+  @@map("vendors")
+}
+
+model VendorBusinessProfile {
+  id                            String   @id @default(uuid())
+  vendorId                      String   @unique
+  industryCategory              String
+  websiteUrl                    String?
+  businessEmail                 String
+  businessPhone                 String
+  registeredAddressLine1        String
+  registeredAddressLine2        String?
+  city                          String
+  state                         String
+  postalCode                    String
+  country                       String   // ISO country code
+  authorizedRepresentativeName  String
+  authorizedRepresentativeEmail String
+  authorizedRepresentativePhone String
+  authorizedRepresentativeRole  String
+  createdAt                     DateTime @default(now())
+  updatedAt                     DateTime @updatedAt
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@map("vendor_business_profiles")
+}
+
+model VendorDocument {
+  id                 String                     @id @default(uuid())
+  vendorId           String
+  documentType       DocumentType
+  mediaFileId        String                     // UUID from media-service
+  fileName           String
+  fileSize           Int
+  mimeType           String
+  uploadedByUserId   String
+  verificationStatus DocumentVerificationStatus @default(PENDING)
+  rejectionReason    String?
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@map("vendor_documents")
+}
+
+model VendorVerification {
+  id                 String                   @id @default(uuid())
+  vendorId           String
+  workflowType       VerificationWorkflowType @default(MANUAL_ADMIN)
+  status             VerificationStatus       @default(INITIATED)
+  reviewedByAdminId  String?
+  reviewNotes        String?
+  verificationScores Json?                    // Automated scoring breakdown
+  submittedAt        DateTime                 @default(now())
+  decidedAt          DateTime?
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@map("vendor_verifications")
+}
+
+model VendorMember {
+  id          String       @id @default(uuid())
+  vendorId    String
+  userId      String       // Clerk User ID
+  role        MemberRole   @default(MEMBER)
+  permissions String[]     @default([])
+  status      MemberStatus @default(ACTIVE)
+  joinedAt    DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, userId])
+  @@map("vendor_members")
+}
+
+model VendorStatusHistory {
+  id              String       @id @default(uuid())
+  vendorId        String
+  fromStatus      VendorStatus
+  toStatus        VendorStatus
+  changedByUserId String       // Clerk User ID or Admin ID
+  changeReason    String
+  notes           String?
+  createdAt       DateTime     @default(now())
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@map("vendor_status_history")
+}
+
+model VendorBalance {
+  id                    String   @id @default(uuid())
+  vendorId              String   @unique
+  currency              String   @default("PKR")
+  availableBalance      Decimal  @default(0.00) @db.Decimal(14, 2)
+  escrowBalance         Decimal  @default(0.00) @db.Decimal(14, 2)
+  disputeFrozenBalance  Decimal  @default(0.00) @db.Decimal(14, 2)
+  lifetimeEarnings      Decimal  @default(0.00) @db.Decimal(14, 2)
+  lifetimePaid          Decimal  @default(0.00) @db.Decimal(14, 2)
+  lastPayoutAt          DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@map("vendor_balances")
+}
+
+model VendorCommissionRate {
+  id             String   @id @default(uuid())
+  vendorId       String?
+  categoryId     String
+  categoryName   String?
+  ratePercentage Decimal  @db.Decimal(5, 2) // e.g. 5.00 for 5%
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  vendor Vendor? @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, categoryId])
+  @@map("vendor_commission_rates")
+}
+
+model VendorEscrowLedger {
+  id               String       @id @default(uuid())
+  vendorId         String
+  orderId          String
+  orderItemId      String?
+  grossAmount      Decimal      @db.Decimal(14, 2)
+  commissionRate   Decimal      @db.Decimal(5, 2)
+  commissionAmount Decimal      @db.Decimal(14, 2)
+  netAmount        Decimal      @db.Decimal(14, 2)
+  currency         String       @default("PKR")
+  status           EscrowStatus @default(HELD_IN_ESCROW)
+  deliveredAt      DateTime?
+  releaseDueAt     DateTime?
+  releasedAt       DateTime?
+  disputeReason    String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  disputes VendorDispute[]
+
+  @@index([vendorId, status])
+  @@index([orderId])
+  @@index([releaseDueAt, status])
+  @@map("vendor_escrow_ledgers")
+}
+
+model VendorPayoutBatch {
+  id                      String            @id @default(uuid())
+  batchNumber             String            @unique
+  periodStart             DateTime
+  periodEnd               DateTime
+  totalGrossAmount        Decimal           @default(0.00) @db.Decimal(14, 2)
+  totalCommissionDeducted Decimal           @default(0.00) @db.Decimal(14, 2)
+  totalNetAmount          Decimal           @default(0.00) @db.Decimal(14, 2)
+  vendorCount             Int               @default(0)
+  status                  PayoutStatus      @default(PENDING_APPROVAL)
+  approvedByAdminId       String?
+  executedAt              DateTime?
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
+
+  payoutRequests VendorPayoutRequest[]
+
+  @@map("vendor_payout_batches")
+}
+
+model VendorPayoutRequest {
+  id                   String             @id @default(uuid())
+  vendorId             String
+  payoutBatchId        String?
+  amount               Decimal            @db.Decimal(14, 2)
+  currency             String             @default("PKR")
+  paymentMethod        PayoutMethod       @default(BANK_TRANSFER)
+  status               PayoutStatus       @default(PENDING_APPROVAL)
+  bankName             String?
+  accountTitle         String?
+  accountNumberOrIban  String?
+  notes                String?
+  rejectionReason      String?
+  transactionReference String?
+  requestedAt          DateTime           @default(now())
+  approvedAt           DateTime?
+  paidAt               DateTime?
+  updatedAt            DateTime           @updatedAt
+
+  vendor      Vendor             @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  payoutBatch VendorPayoutBatch? @relation(fields: [payoutBatchId], references: [id], onDelete: SetNull)
+
+  @@index([vendorId, status])
+  @@index([payoutBatchId])
+  @@map("vendor_payout_requests")
+}
+
+enum DisputeStatus {
+  OPENED
+  UNDER_REVIEW
+  EVIDENCE_REQUESTED
+  EVIDENCE_SUBMITTED
+  ARBITRATION
+  RESOLVED_BUYER_FAVOR
+  RESOLVED_SELLER_FAVOR
+  CANCELLED
+}
+
+enum DisputeType {
+  ITEM_NOT_RECEIVED
+  DAMAGED_OR_DEFECTIVE
+  SIGNIFICANTLY_NOT_AS_DESCRIBED
+  WRONG_ITEM_SENT
+  STRIPE_CHARGEBACK
+  UNAUTHORIZED_TRANSACTION
+}
+
+enum DisputeResolution {
+  BUYER_FAVOR
+  SELLER_FAVOR
+  MUTUAL_AGREEMENT
+}
+
+model VendorDispute {
+  id                 String             @id @default(uuid())
+  disputeNumber      String             @unique
+  orderId            String
+  orderItemId        String?
+  vendorId           String
+  buyerId            String
+  buyerEmail         String?
+  escrowLedgerId     String?
+  stripeDisputeId    String?
+  type               DisputeType
+  status             DisputeStatus      @default(OPENED)
+  disputedAmount     Decimal            @db.Decimal(14, 2)
+  currency           String             @default("PKR")
+  buyerClaim         String
+  buyerEvidenceUrls  String[]           @default([])
+  sellerRebuttal     String?
+  sellerEvidenceUrls String[]           @default([])
+  rebuttalDeadline   DateTime?
+  resolution         DisputeResolution?
+  resolutionReason   String?
+  resolvedByAdminId  String?
+  resolvedAt         DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  vendor       Vendor              @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  escrowLedger VendorEscrowLedger? @relation(fields: [escrowLedgerId], references: [id], onDelete: SetNull)
+  timeline     VendorDisputeTimeline[]
+
+  @@index([vendorId, status])
+  @@index([orderId])
+  @@index([buyerId])
+  @@index([status])
+  @@map("vendor_disputes")
+}
+
+model VendorDisputeTimeline {
+  id          String        @id @default(uuid())
+  disputeId   String
+  action      String
+  performedBy String
+  notes       String?
+  createdAt   DateTime      @default(now())
+
+  dispute VendorDispute @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+
+  @@index([disputeId])
+  @@map("vendor_dispute_timelines")
+}
+

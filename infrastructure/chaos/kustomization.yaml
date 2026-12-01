@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: larekmart
+
+resources:
+  - tax-mysql-latency.yaml
+  - order-mongo-partition.yaml
+  - kafka-broker-kill.yaml
+  - inventory-pg-loss.yaml
+  - catalog-replica-replication-lag.yaml
+  - flash-sale-chaos-workflow.yaml
+  - flash-sale-mixed-traffic.yaml

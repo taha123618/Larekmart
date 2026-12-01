@@ -1,8 +1,10 @@
-import Image from "next/image";
 import { Card, CardContent, CardFooter, CardTitle } from "./ui/card";
 import { Badge } from "./ui/badge";
 import { AnalyticsEventType, OrderType, ProductsType } from "@repo/types";
 import { auth } from "@clerk/nextjs/server";
+import MediaImage from "./MediaImage";
+import { getApiGatewayUrl } from "@/services/gateway.service";
+import { fetchAnalyticsEvents } from "@/services/analytics.service";
 
 const CardList = async ({ title }: { title: string }) => {
   let products: ProductsType = [];
@@ -14,37 +16,55 @@ const CardList = async ({ title }: { title: string }) => {
 
   if (title === "Popular Products") {
     try {
+      const prodUrl = getApiGatewayUrl();
       products = await fetch(
-        `${process.env.NEXT_PUBLIC_PRODUCT_SERVICE_URL}/products?limit=5&popular=true`,
+        `${prodUrl}/api/v1/products?limit=5&popular=true`,
       ).then((res) => (res.ok ? res.json() : []));
     } catch {
       products = [];
     }
+
+    if (!products || products.length === 0) {
+      try {
+        const recUrl = getApiGatewayUrl();
+        const prodUrl = getApiGatewayUrl();
+        const recRes = await fetch(
+          `${recUrl}/api/v1/recommendations/popular?limit=5`,
+        );
+        if (recRes.ok) {
+          const recData = await recRes.json();
+          if (recData.items && recData.items.length > 0) {
+            const fetched = await Promise.all(
+              recData.items.map(
+                async (i: { productId?: number; product_id?: number }) => {
+                  const id = i.productId ?? i.product_id;
+                  if (!id) return null;
+                  const r = await fetch(`${prodUrl}/api/v1/products/${id}`);
+                  return r.ok ? await r.json() : null;
+                },
+              ),
+            );
+            products = fetched.filter(
+              (p): p is NonNullable<typeof p> => p !== null,
+            );
+          }
+        }
+      } catch {
+        // Fallback silently if offline
+      }
+    }
   } else {
     // Attempt to fetch from analytic-service first, fallback to order-service
-    try {
-      events = await fetch(
-        `${process.env.NEXT_PUBLIC_ANALYTIC_SERVICE_URL || "http://localhost:8004"}/analytics/events?limit=5`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
-      ).then((res) => (res.ok ? res.json() : []));
-    } catch {
-      events = [];
-    }
+    events = await fetchAnalyticsEvents(5, token);
 
     if (events.length === 0) {
       try {
-        orders = await fetch(
-          `${process.env.NEXT_PUBLIC_ORDER_SERVICE_URL}/orders?limit=5`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
+        const orderUrl = getApiGatewayUrl();
+        orders = await fetch(`${orderUrl}/api/v1/orders?limit=5`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
           },
-        ).then((res) => (res.ok ? res.json() : []));
+        }).then((res) => (res.ok ? res.json() : []));
       } catch {
         orders = [];
       }
@@ -62,15 +82,15 @@ const CardList = async ({ title }: { title: string }) => {
                 key={item.id}
                 className="flex-row items-center justify-between gap-4 p-4"
               >
-                <div className="w-12 h-12 rounded-sm relative overflow-hidden">
-                  <Image
-                    src={
+                <div className="w-12 h-12 rounded-sm relative overflow-hidden flex items-center justify-center">
+                  <MediaImage
+                    ref_={
                       Object.values(item.images as Record<string, string>)[0] ||
                       ""
                     }
                     alt={item.name}
-                    fill
-                    className="object-cover"
+                    size={48}
+                    className="w-12 h-12 rounded-sm object-cover"
                   />
                 </div>
                 <CardContent className="flex-1 p-0">

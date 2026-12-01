@@ -28,26 +28,30 @@ boundary/contract/security rule), **should-fix**, or **nit**.
 
 ### Auth & security
 
-- [ ] Mutating routes are guarded (`shouldBeUser` / `shouldBeAdmin`); non-admins can't
-      reach admin functionality.
+- [ ] Mutating routes are guarded (`shouldBeUser` / `shouldBeAdmin` / `shouldBeSellerOrAdmin` / `requireSellerStaffOrAdmin`); non-admins and unauthorized roles can't
+      reach privileged functionality.
 - [ ] `userId` is derived from the session, never from the request body.
+- [ ] `isInternalService` (matching `x-internal-secret`) only verifies channel authenticity; it does **never** grant admin permissions to regular users whose requests are routed via the gateway.
+- [ ] Direct Bearer tokens are cryptographically verified (HMAC/RSA with constant time) and fail-closed in production if signing keys are absent; never decode unverified `parts[1]`.
+- [ ] Untrusted client headers (`x-user-id`, `x-user-role`, `x-user-is-super-admin`, `x-user-can-manage-sellers`, `x-internal-secret`) are stripped at the gateway _before_ upstream forwarding.
 - [ ] Stripe webhooks still verify the signature; no secrets or `.env` files leaked.
 - [ ] `NEXT_PUBLIC_*` used only for non-secret values.
 
-### Frontend
+### Frontend (Next.js & Nuxt 3)
 
-- [ ] Server Components by default; `"use client"` only where needed.
-- [ ] Service URLs come from `NEXT_PUBLIC_*_SERVICE_URL`, not hardcoded.
-- [ ] Auth token fetched correctly (`auth().getToken()` on the server,
-      `useAuth().getToken()` on the client).
-- [ ] New remote images registered in `next.config.ts`.
+- [ ] React: Server Components by default; `"use client"` only where needed.
+- [ ] Nuxt: `<script setup lang="ts">`, Pinia for client UI state, TanStack Vue Query for server data.
+- [ ] Service endpoints resolve via `getApiGatewayUrl()` / `NEXT_PUBLIC_API_GATEWAY_URL` / `NUXT_PUBLIC_API_GATEWAY_URL`, not hardcoded.
+- [ ] Auth token fetched correctly (`auth().getToken()` on Next server, `useAuth().getToken()` on client, `useApi` on Nuxt).
+- [ ] New remote images registered in `next.config.ts` or `nuxt.config.ts`.
+- [ ] SSR hydration safety preserved: `import.meta.client` / `isMounted` checks on localStorage-backed stores.
 
 ### Backend
 
 - [ ] ESM `.js` import extensions follow the file's existing style.
 - [ ] Errors return `{ message }` with an appropriate status; async Kafka handlers
       catch errors so the consumer survives.
-- [ ] DB access goes through `@repo/product-db` / `@repo/order-db`.
+- [ ] DB access goes through the designated package or service ORM schema (e.g. `@repo/product-db`, `@repo/order-db`, `@repo/cart-db`, `@repo/vendor-db`, Drizzle).
 - [ ] Env vars added to the workspace `.env.example`.
 
 ### Quality & verification

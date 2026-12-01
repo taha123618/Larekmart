@@ -1,17 +1,89 @@
 {
   "$schema": "https://turborepo.com/schema.json",
+  "ui": "tui",
+  "globalEnv": [
+    "NODE_ENV",
+    "ADMIN_REGISTRATION_SECRET",
+    "ALLOW_ADMIN_CLAIM",
+    "STRIPE_SECRET_KEY",
+    "INTERNAL_API_GATEWAY_URL",
+    "API_GATEWAY_URL",
+    "INTERNAL_WS_URL",
+    "CLIENT_API_GATEWAY_URL",
+    "CLIENT_WS_URL",
+    "ADMIN_API_GATEWAY_URL",
+    "ADMIN_WS_URL",
+    "NOTIFICATION_WS_URL",
+    "SELLER_BASE_URL",
+    "SELLER_SERVICE_URL",
+    "CI",
+    "CLERK_SECRET_KEY",
+    "CLERK_JWT_KEY",
+    "CLERK_JWT_HMAC_KEY"
+  ],
+  "globalPassThroughEnv": [
+    "NODE_ENV",
+    "ADMIN_REGISTRATION_SECRET",
+    "ALLOW_ADMIN_CLAIM",
+    "STRIPE_SECRET_KEY",
+    "INTERNAL_API_GATEWAY_URL",
+    "API_GATEWAY_URL",
+    "INTERNAL_WS_URL",
+    "CLIENT_API_GATEWAY_URL",
+    "CLIENT_WS_URL",
+    "ADMIN_API_GATEWAY_URL",
+    "ADMIN_WS_URL",
+    "NOTIFICATION_WS_URL",
+    "SELLER_BASE_URL",
+    "SELLER_SERVICE_URL",
+    "CI",
+    "CLERK_SECRET_KEY",
+    "CLERK_JWT_KEY",
+    "CLERK_JWT_HMAC_KEY"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": [".next/**", "!.next/cache/**"],
-      "env": ["DATABASE_URL"]
+      "outputs": [
+        ".next/**",
+        "!.next/cache/**",
+        ".output/**",
+        "dist/**",
+        "bin/**"
+      ],
+      "env": [
+        "DATABASE_URL",
+        "NODE_ENV",
+        "ADMIN_REGISTRATION_SECRET",
+        "ALLOW_ADMIN_CLAIM",
+        "STRIPE_SECRET_KEY",
+        "INTERNAL_API_GATEWAY_URL",
+        "API_GATEWAY_URL",
+        "INTERNAL_WS_URL",
+        "CLIENT_API_GATEWAY_URL",
+        "CLIENT_WS_URL",
+        "ADMIN_API_GATEWAY_URL",
+        "ADMIN_WS_URL",
+        "NOTIFICATION_WS_URL"
+      ]
     },
     "lint": {
-      "dependsOn": ["^lint"]
+      "dependsOn": ["^lint"],
+      "env": [
+        "NODE_ENV",
+        "ADMIN_REGISTRATION_SECRET",
+        "ALLOW_ADMIN_CLAIM",
+        "INTERNAL_API_GATEWAY_URL",
+        "API_GATEWAY_URL",
+        "INTERNAL_WS_URL"
+      ]
     },
     "check-types": {
       "dependsOn": ["^check-types"]
+    },
+    "test": {
+      "cache": false
     },
     "dev": {
       "cache": false,
@@ -21,11 +93,40 @@
       "cache": false
     },
     "db:migrate": {
-      "cache": false,
-      "persistent": true
+      "cache": false
     },
     "db:deploy": {
       "cache": false
+    },
+    "@repo/catalog-db#db:migrate": {
+      "dependsOn": ["@repo/product-db#db:migrate"]
+    },
+    "@repo/catalog-db#db:deploy": {
+      "dependsOn": ["@repo/product-db#db:deploy"]
+    },
+    "seller-service#db:migrate": {
+      "dependsOn": ["@repo/vendor-db#db:migrate"]
+    },
+    "seller-service#db:deploy": {
+      "dependsOn": ["@repo/vendor-db#db:deploy"]
+    },
+    "review-service#db:migrate": {
+      "dependsOn": ["@repo/product-db#db:migrate"]
+    },
+    "review-service#db:deploy": {
+      "dependsOn": ["@repo/product-db#db:deploy"]
+    },
+    "wishlist-service#db:migrate": {
+      "dependsOn": ["@repo/product-db#db:migrate"]
+    },
+    "wishlist-service#db:deploy": {
+      "dependsOn": ["@repo/product-db#db:deploy"]
+    },
+    "pricing-service#db:migrate": {
+      "dependsOn": ["@repo/product-db#db:migrate"]
+    },
+    "pricing-service#db:deploy": {
+      "dependsOn": ["@repo/product-db#db:deploy"]
     }
   }
 }

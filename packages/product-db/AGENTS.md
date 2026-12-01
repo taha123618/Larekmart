@@ -15,9 +15,11 @@ Prisma client and schema for the product catalog (PostgreSQL). It is consumed at
 ## Schema and generation
 
 - The source of truth is `packages/product-db/prisma/schema.prisma`.
+- Key models: `Product` (contains `sellerId String?` indexed with `@@index([sellerId])` for multi-vendor isolation and ownership enforcement) and `Category`.
 - Regenerate the client with `pnpm --filter @repo/product-db db:generate`.
 - Migrations: `pnpm --filter @repo/product-db db:migrate` (dev) and
   `pnpm --filter @repo/product-db db:deploy` (production).
+  Latest migration: `20261103190000_add_seller_id_to_product`.
 
 ## Immutable rule
 
@@ -42,4 +44,4 @@ and is gitignored. Change the schema instead.
 - `pnpm --filter @repo/product-db check-types`
 - After schema changes, `pnpm check-types` from root to catch downstream breaks.
 - Apply a migration before relying on new schema shapes in dev.
-- No test runner exists yet.
+- No general JavaScript test runner exists yet; verify schema changes with Prisma generation, migrations, and type-checking.

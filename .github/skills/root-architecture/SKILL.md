@@ -5,56 +5,129 @@ description: Use when you need to understand Larekmart's overall system design, 
 
 # Root architecture
 
-Larekmart is a microservices clothing e-commerce platform in a pnpm + Turborepo
+**Larekmart** is a production-grade microservices e-commerce platform for market place like: amazon,daraz,ALiexpress,ALibaba and other , built in a pnpm + Turborepo
 monorepo. This skill is the orientation map; deep detail is in `docs/ARCHITECTURE.md`.
 
 ## Mental model
 
-- **Two frontends** own all user interaction and call backend services over HTTP with a
-  Clerk Bearer token: `client` (storefront, :3002) and `admin` (dashboard, :3003).
-- **Four services** own business logic and each owns its data:
+- **Three frontends** own all user interaction and route through the centralized API Gateway:
+  `client` (storefront, :3002), `admin` (dashboard, :3003), and `seller` (merchant dashboard, :3004).
+- **One API Gateway**:
+  - `api-gateway` (:8080 / :8090) — Fastify 5 single public entrypoint reverse proxy, request correlation, Clerk session authentication, Redis rate limiting, circuit breaker, home aggregation (`/api/v1/home`), client header stripping, and internal secret injection.
+- **Twenty-five HTTP backend services & one headless worker (26 backend microservices in total)** own business logic and each owns its data:
   - `product-service` (:8000) — catalog, PostgreSQL via Prisma.
   - `order-service` (:8001) — orders, MongoDB via Mongoose.
   - `payment-service` (:8002) — Stripe; stateless.
   - `auth-service` (:8003) — Clerk user management; stateless.
-  - `email-service` — no HTTP; a Kafka worker that sends email.
+  - `analytic-service` (:8004) — Go 1.22 (Chi), multithreaded Kafka ingestion (60+ topics), binary COPY batching (pgx.CopyFrom), atomic lock-free KPI counters, and REST metrics API.
+  - `notification-service` (:8005) — Go (Chi), multi-channel notifications (Email, SMS, Push, In-App), PostgreSQL, Redis, WebSockets.
+  - `search-service` (:8006) — Fastify, full-text product search, autocomplete, facets; OpenSearch + Redis cache.
+  - `inventory-service` (:8007) — Hono, PostgreSQL stock authority, atomic reservations, warehouse inventory, and Kafka events.
+  - `recommendation-service` (:8008) — Python 3.12+ (FastAPI), collaborative & content filtering, pgvector embeddings, trending algorithms, Celery worker.
+  - `cart-service` (:8009) — Express 5, authoritative MongoDB carts, guest-to-user merge, pricing estimates, TTL expiration reaper.
+  - `catalog-service` (:8010) — Fastify 5, read-optimized product discovery (categories, brands, collections) over a Prisma catalog read model; storefront reads use `readPrisma` on the PostgreSQL replica (`:6432`) while writes use the primary, with LSN-aware Read-Your-Writes fallback.
+  - `shipping-service` (:8011) — Koa, shipment lifecycle, carrier adapters (TCS/Leopards/DHL/FedEx), tracking, labels; PostgreSQL.
+  - `user-service` (:8012) — Fastify 5, customer profiles, addresses, preferences; PostgreSQL via `@repo/user-db`.
+  - `media-service` (:8013) — Hono 4, S3/MinIO object storage behind an `ObjectStorage` interface, Drizzle/PostgreSQL metadata, Redis-cached resolve, Sharp processing + cleanup workers.
+  - `review-service` (:8014) — Fastify 5, product reviews, ratings, verified purchase checking, moderation, helpful voting, summary projections; PostgreSQL (`review_db`) via Drizzle ORM + Redis cache.
+  - `wishlist-service` (:8015) — Fastify 5, saved products, multiple wishlists, guest-to-user merging, price drop & restock alerts; PostgreSQL (`larekmart_wishlist_db`) via Drizzle ORM + Redis cache.
+  - `promotion-service` (:8016) — Hono 4, centralized promotions, coupons, discount eligibility, budgets, checkout reservations, redemptions; PostgreSQL (`larekmart_promotion_db`) via Drizzle ORM + Redis cache.
+  - `tax-service` (:8017) — Fastify 5, jurisdiction-aware tax calculations, versioned tax rules, customer exemptions, checkout quotes, auditable snapshots, and provider adapters; MySQL (`tax_db`) via Drizzle ORM + Redis cache.
+  - `return-service` (:8018) — Koa 2, multi-seller return & refund lifecycle orchestration: eligibility checks, partial-quantity returns, evidence media, warehouse inspection dispositions, return-shipment tracking, Stripe refund SAGA coordination, and transactional outbox; MySQL (`return_db`) via Drizzle ORM + Redis cache.
+  - `pricing-service` (:8019) — Fastify 5, authoritative merchandise pricing, seller price lists (B2B & B2C), multi-currency conversion, tiered volume pricing, promotional discount composition, immutable quote snapshots, zero-drift Decimal.js engine, and audit history; PostgreSQL (`pricing_db`) via Drizzle ORM + Redis cache.
+  - `vendor-service` (:8020) — NestJS 10 (Fastify), marketplace vendor registration, legal entities, KYB verification workflows, verification documents, and lifecycle status; PostgreSQL (`larekmart_vendor_db`) via `@repo/vendor-db` + Redis cache.
+  - `seller-service` (:8021) — Fastify 5, marketplace storefront configuration, custom slugs & branding, seller staff & permissions, operational settings, performance snapshots, and seller events; PostgreSQL (`larekmart_seller_db`) via Drizzle ORM + Redis cache.
+  - `commission-service` (:8022) — Fastify 5, marketplace commission plans, rule versioning, percentage & fixed fees, min/max limits, order item fee calculations, and settlement quote breakdowns; PostgreSQL (`larekmart_commission_db`) via Drizzle ORM + Redis cache + Decimal.js.
+  - `payout-service` (:8023) — NestJS 11 (Fastify), seller payouts, balanced append-only double-entry ledger, settlement batches, maturity holds, reserve holds, and provider reconciliation; PostgreSQL (`larekmart_payout_db`) via Drizzle ORM + Redis cache + Decimal.js.
+  - `fraud-service` (:8024) — Python 3.14 (FastAPI), real-time risk scoring (0-100), Redis sliding-window velocity tracker (`ZSET`), explainable heuristic rules engine, scikit-learn anomaly detection (IsolationForest), fraud investigation cases & analyst decisions, fail-open/fail-closed policies; PostgreSQL (`fraud_db`) + Redis cache.
+  - `support-service` (:8025) — NestJS 11 (Fastify), omnichannel customer/seller support tickets, categorization, agent queues, SLA deadline tracking, escalations, resolution analytics, and Socket.IO; PostgreSQL (`larekmart_support_db`) via `@repo/support-db` + Redis cache.
+  - `chat-service` (:8026) — Fastify 5, real-time buyer-seller messaging, live customer-to-support communications, Socket.IO multi-pod cluster with Redis adapter, presence, read receipts, and moderation; PostgreSQL (`larekmart_chat_db`) via Drizzle ORM + Redis cache.
+  - `email-service` — no HTTP; a Kafka worker that sends transactional email via Nodemailer.
 - **Backend services never call each other over HTTP.** They integrate through Kafka
   topics (see `docs/EVENT-DRIVEN-ARCHITECTURE.md`).
 
 ## Where does X live?
 
-| Need to change…                                | Go to                                                  |
-| ---------------------------------------------- | ------------------------------------------------------ |
-| Storefront UI/UX, cart, checkout               | `apps/client`                                          |
-| Admin tables, forms, charts                    | `apps/admin`                                           |
-| Products/categories + product events           | `apps/product-service`                                 |
-| Orders, order analytics                        | `apps/order-service`                                   |
-| Stripe sessions, webhooks, Stripe sync         | `apps/payment-service`                                 |
-| User admin CRUD, `user.created`                | `apps/auth-service`                                    |
-| Emails for user/order events                   | `apps/email-service`                                   |
-| Kafka client/producer/consumer helpers         | `packages/kafka`                                       |
-| Shared types, Zod schemas, Kafka payload types | `packages/types`                                       |
-| Product/category DB schema                     | `packages/product-db`                                  |
-| Order persistence schema                       | `packages/order-db`                                    |
-| TS/ESLint baselines                            | `packages/typescript-config`, `packages/eslint-config` |
+| Need to change…                                               | Go to                                                  |
+| ------------------------------------------------------------- | ------------------------------------------------------ |
+| Single entrypoint proxy, rate limits, routing, aggregation    | `apps/api-gateway`                                     |
+| Storefront UI/UX, cart, checkout                              | `apps/client`                                          |
+| Admin tables, forms, charts                                   | `apps/admin`                                           |
+| Seller & Merchant dashboard, catalog, inventory, orders, chat | `apps/seller`                                          |
+| Products/categories + product events                          | `apps/product-service`                                 |
+| Orders, order analytics                                       | `apps/order-service`                                   |
+| Stripe sessions, webhooks, Stripe sync                        | `apps/payment-service`                                 |
+| User admin CRUD, `user.created`                               | `apps/auth-service`                                    |
+| Notification orchestration, SMS, Push, In-App                 | `apps/notification-service`                            |
+| Emails for user/order events                                  | `apps/email-service`                                   |
+| Analytics ingestion, KPIs, daily aggregates                   | `apps/analytic-service`                                |
+| Product search, autocomplete, facets, indexing                | `apps/search-service`                                  |
+| Inventory availability, reservations, stock ledger            | `apps/inventory-service`                               |
+| AI recommendations, embeddings, user interactions             | `apps/recommendation-service`                          |
+| Cart persistence, items, coupons, merge engine                | `apps/cart-service`                                    |
+| Product discovery, categories, brands, collections            | `apps/catalog-service`                                 |
+| Shipments, rates, tracking, carrier adapters                  | `apps/shipping-service`                                |
+| Customer profiles, addresses, preferences                     | `apps/user-service`                                    |
+| Media uploads, variants, image processing                     | `apps/media-service`                                   |
+| Product reviews, ratings, verified purchases, moderation      | `apps/review-service`                                  |
+| Wishlists, saved products, guest merge, price-drop alerts     | `apps/wishlist-service`                                |
+| Promotions, campaigns, coupons, discounts, budget holds       | `apps/promotion-service`                               |
+| Tax calculation, rules, customer exemptions, audit logs       | `apps/tax-service`                                     |
+| Returns, RMA, warehouse inspection, refund SAGA               | `apps/return-service`                                  |
+| Merchandise pricing, price lists, multi-currency, quotes      | `apps/pricing-service`                                 |
+| Marketplace vendors, legal entities, KYB verification         | `apps/vendor-service`                                  |
+| Seller storefronts, staff permissions, seller settings        | `apps/seller-service`                                  |
+| Commission plans, tier rules, item fees & quotes              | `apps/commission-service`                              |
+| Seller payouts, double-entry ledger & settlement batches      | `apps/payout-service`                                  |
+| Fraud assessment, risk scoring, analyst investigation cases   | `apps/fraud-service`                                   |
+| Customer support tickets, SLA policies, escalations           | `apps/support-service`                                 |
+| Real-time buyer-seller messaging, live chat, Socket.IO        | `apps/chat-service`                                    |
+| Kafka client/producer/consumer helpers                        | `packages/kafka`                                       |
+| Shared types, Zod schemas, Kafka payload types                | `packages/types`                                       |
+| Telemetry, structured logging, health checks                  | `packages/monitoring`                                  |
+| OpenSearch client, mappings, query builders                   | `packages/opensearch`                                  |
+| Redis facade, key namespaces, slot tagging, locks, leases     | `packages/redis`                                       |
+| Product/category DB schema                                    | `packages/product-db`                                  |
+| Inventory DB schema and transactions                          | `packages/inventory-db`                                |
+| Order persistence schema                                      | `packages/order-db`                                    |
+| Cart persistence schema (Mongoose)                            | `packages/cart-db`                                     |
+| Catalog read-model schema and read-replica routing            | `packages/catalog-db`                                  |
+| Shipping schema, tracking events, labels                      | `packages/shipping-db`                                 |
+| User profiles, addresses, preferences schema                  | `packages/user-db`                                     |
+| Vendor business entity, KYB & member schema                   | `packages/vendor-db`                                   |
+| Support tickets, messages, assignments, SLA schema            | `packages/support-db`                                  |
+| TS/ESLint baselines                                           | `packages/typescript-config`, `packages/eslint-config` |
 
 ## Data ownership
 
 Each service owns its store; never reach into another service's database. Cross-service
 consistency is achieved by publishing events and letting the consumer react (eventual
 consistency). E.g. a product change in Postgres is mirrored to Stripe via
-`product.created`/`product.deleted`.
+`product.created`/`product.deleted` and indexed in OpenSearch and vector embeddings.
 
 ## Key flows
 
 1. **Checkout:** client `POST /sessions/create-checkout-session` → Stripe session →
    client confirms → Stripe `checkout.session.completed` webhook → payment-service
    publishes `payment.successful` → order-service persists an Order and publishes
-   `order.created` → email-service sends an order email.
+   `order.created` → email-service sends an order email AND recommendation-service
+   ingests purchase interactions for collaborative filtering.
 2. **User creation:** admin `POST /users` → auth-service creates the Clerk user →
    publishes `user.created` → email-service sends a welcome email.
 3. **Product creation:** admin `POST /products` → product-service writes Prisma →
-   publishes `product.created` → payment-service creates a Stripe product.
+   publishes `product.created` → payment-service creates a Stripe product,
+   search-service upserts the OpenSearch document, AND recommendation-service computes vector embeddings.
+4. **Storefront Personalization:** client queries `GET /api/v1/recommendations/home` (or category/recently-viewed) with Clerk `userId` → returns multi-strategy shelves → customer views/clicks dispatch zero-throw telemetry events.
+5. **Cash on Delivery (COD) & Multi-Carrier Shipping:** client queries `shipping-service` (`GET /rates?city=...`) for live courier quotes (TCS, Leopards, DHL) → submits `POST /orders/cod` directly to `order-service` → order-service persists the COD Order and publishes `order.created` → `shipping-service` provisions shipment tracking.
+6. **Promotion & Coupon Redemption:** client/cart queries `POST /api/v1/promotions/validate` or creates a hold via `POST /api/v1/promotions/reservations` → checkout submits with `reservationId` → on order creation (`order.created`) or payment (`payment.successful`), `promotion-service` commits redemption and emits `promotion.redeemed` → email-service sends notification, analytic-service aggregates discount KPIs.
+7. **Jurisdiction-Aware Tax Calculation & Auditable Snapshots:** client cart/checkout queries `POST /api/v1/tax/quote` for real-time estimated sales tax/VAT → on order placement, client calls `POST /api/v1/tax/calculate` or `order-service` consumes `order.created` → `tax-service` persists immutable calculation snapshots with line rates and rule versions (`tax.calculation.completed`) → on item returns, `POST /api/v1/tax/returns/quote` calculates exact proportional tax adjustments.
+8. **Return & Refund SAGA Lifecycle:** customer requests return via client (`POST /api/v1/returns/orders/:orderId`) with evidence media → `return-service` verifies return window & item policy → emits `return.requested` → admin/seller approves (`POST /api/v1/admin/returns/:id/approve`) → emits `return.approved` & `return.shipment.requested` → `shipping-service` generates reverse logistics label → warehouse inspects items (`POST /api/v1/admin/returns/:id/inspect`) → emits `return.inspection.completed` (restocking in `inventory-service`) & `return.refund.requested` → `payment-service` executes Stripe refund → emits `payment.refund.succeeded` → `return-service` marks return `COMPLETED`, emits `return.completed` → `order-service` marks order `refunded`, `analytic-service` tracks return metrics, and `email-service` delivers refund confirmation receipt.
+9. **Merchant Onboarding, KYB Verification & Storefront Lifecycle:** merchant registers legal business profile (`POST /api/v1/vendors`) and uploads KYB documents via presigned media URLs → requests verification (`vendor.verification.requested`) → compliance admin reviews and approves (`POST /api/v1/admin/vendors/:id/verify`) → `vendor-service` emits `vendor.verified` → `user-service` consumes event and promotes user profile `isSeller: true` → merchant creates customer storefront (`POST /api/v1/sellers`) → `seller-service` emits `seller.created` → storefront goes live with custom slug and policies (`/stores/[slug]`) → `api-gateway` injects `x-user-is-seller: true` into authenticated requests, enabling seller portal actions and multi-vendor product listings.
+10. **Read-Your-Writes Consistency & LSN-Aware Replica Fallback:** When a client mutates state (`POST`, `PUT`, `PATCH`, `DELETE`), API Gateway registers an atomic 500ms Read-Your-Writes lease in Redis (`markReadYourWrites`) and injects `x-force-primary: true`. PostgreSQL-backed writers additionally return `x-db-lsn` (`pg_current_wal_lsn()`); the gateway caches it per client session (`markReadYourWritesWithLSN`). `catalog-service` detects the lease via `databaseContext`, bypasses stale Redis read caches, and compares the session LSN with the replica's `pg_last_wal_replay_lsn()`: while the replica lags, reads fail over to `prisma` (primary) instead of `readPrisma`. MongoDB-backed services (`order`, `cart`) rely on the 500ms time lease only.
+11. **Distributed Outbox Sweeper Fencing & Heartbeat Isolation:** Horizontally scaled `order-service` pods elect an active outbox sweeper via `DistributedLeaderElector` over `@repo/redis` using decoupled asynchronous heartbeat renewal loops with monotonically increasing fencing tokens (`fencingToken`) to prevent heartbeat drift and duplicate Kafka dispatches.
+12. **Mixed-Traffic Resilience Drill:** `infrastructure/chaos/flash-sale-mixed-traffic.yaml` runs a serial workflow whose `Parallel` branch applies order-plane latency (`order-service ↔ mongo`) **and** read-plane replica lag (`catalog-service → postgres-replica`) during flash-sale checkout, then a 60s `Suspend` observes recovery. Expected invariants: checkout fast-sheds with HTTP 503 + `Retry-After` (bulkhead/adaptive limits) rather than corrupting orders, and storefront reads fail over to the primary via the LSN guard with no stale-product regressions.
+13. **Marketplace Commission & Balanced Seller Settlement Payout:** when an order is created, `commission-service` evaluates rule versions (`POST /api/v1/internal/commissions/quote`, `commission.calculated`) → upon payment confirmation (`payment.successful`), `commission.accrued` is emitted → `payout-service` records merchant escrow credit and platform commission revenue entries in the balanced append-only double-entry ledger (`ledger_entries`) → upon order delivery (`order.delivered`), maturity holds release escrow funds to `AVAILABLE_PAYOUT` → scheduled batch job (`POST /api/v1/internal/payouts/schedule`, `payout.scheduled`) dispatches disbursement via Stripe Connect/bank ACH adapter → provider webhook reconciliation (`payout.completed` / `payout.failed`) updates ledger state and emits notifications.
+14. **Hyperscale Flash-Sale Fast-Claim & SKU-Keyed Micro-Batching:** during viral flash sales (50,000+ RPS), client submits `POST /api/v1/inventory/reservations` → `inventory-service` executes Redis Lua script `precheckAndClaim` in <1ms → responds immediately with `HTTP 202 Accepted` → dispatches `inventory.reservation.requested` to Kafka keyed by `${productId}:${variantId}` → dedicated batch worker consumes via `subscribeBatch()` in micro-batches (up to 50 items) → executes `batchReserveInventory()` multi-unit SQL decrement (`decrement: totalGroupQuantity`) against PgBouncer (`:6432`) → finalizes Redis claims, invalidates caches, and emits `inventory.reserved`. If database persistence fails, compensation rollback restores Redis stock counter and emits `inventory.reservation.failed`. See `docs/plans/hyperscale-flash-sale-architecture-hardening.md`.
 
 ## Before changing anything
 

@@ -1,0 +1,34 @@
+{
+  "name": "cart-service",
+  "version": "1.0.0",
+  "description": "Larekmart Cart Microservice",
+  "main": "src/index.ts",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx --env-file=.env --watch src/index.ts",
+    "build": "tsc",
+    "test": "tsx tests/pricing.test.ts && tsx tests/concurrency.test.ts && tsx tests/validation.test.ts",
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@clerk/express": "^1.7.30",
+    "@repo/cart-db": "workspace:*",
+    "@repo/kafka": "workspace:*",
+    "@repo/monitoring": "workspace:*",
+    "@repo/redis": "workspace:*",
+    "@repo/types": "workspace:*",
+    "cors": "^2.8.5",
+    "express": "^5.0.3",
+    "uuid": "^11.1.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.3",
+    "@types/node": "^24.3.1",
+    "@types/uuid": "^10.0.0",
+    "tsx": "^4.20.5",
+    "typescript": "^5.9.2"
+  }
+}

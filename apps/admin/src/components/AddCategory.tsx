@@ -24,6 +24,7 @@ import { CategoryFormSchema } from "@repo/types";
 import { useMutation } from "@tanstack/react-query";
 import { useAuth } from "@clerk/nextjs";
 import { toast } from "react-toastify";
+import { getApiGatewayUrl } from "@/services/gateway.service";
 
 const AddCategory = () => {
   const form = useForm<z.infer<typeof CategoryFormSchema>>({
@@ -39,17 +40,15 @@ const AddCategory = () => {
   const mutation = useMutation({
     mutationFn: async (data: z.infer<typeof CategoryFormSchema>) => {
       const token = await getToken();
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_PRODUCT_SERVICE_URL}/categories`,
-        {
-          method: "POST",
-          body: JSON.stringify(data),
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
+      const productServiceUrl = getApiGatewayUrl();
+      const res = await fetch(`${productServiceUrl}/api/v1/categories`, {
+        method: "POST",
+        body: JSON.stringify(data),
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
         },
-      );
+      });
       if (!res.ok) {
         throw new Error("Failed to create category!");
       }
@@ -63,15 +62,19 @@ const AddCategory = () => {
   });
 
   return (
-    <SheetContent>
-      <SheetHeader>
-        <SheetTitle className="mb-4">Add Category</SheetTitle>
-        <SheetDescription asChild>
-          <Form {...form}>
-            <form
-              className="space-y-8"
-              onSubmit={form.handleSubmit((data) => mutation.mutate(data))}
-            >
+    <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetHeader className="pb-4 border-b">
+        <SheetTitle>Add Category</SheetTitle>
+        <SheetDescription>
+          Create a new product taxonomy classification.
+        </SheetDescription>
+      </SheetHeader>
+      <div className="py-4">
+        <Form {...form}>
+          <form
+            className="space-y-6"
+            onSubmit={form.handleSubmit((data) => mutation.mutate(data))}
+          >
               <FormField
                 control={form.control}
                 name="name"
@@ -100,17 +103,16 @@ const AddCategory = () => {
                   </FormItem>
                 )}
               />
-              <Button
-                type="submit"
-                disabled={mutation.isPending}
-                className="disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {mutation.isPending ? "Submitting..." : "Submit"}
-              </Button>
-            </form>
-          </Form>
-        </SheetDescription>
-      </SheetHeader>
+            <Button
+              type="submit"
+              disabled={mutation.isPending}
+              className="w-full disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {mutation.isPending ? "Submitting..." : "Submit"}
+            </Button>
+          </form>
+        </Form>
+      </div>
     </SheetContent>
   );
 };

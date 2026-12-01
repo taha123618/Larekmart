@@ -17,6 +17,7 @@ git checkout -b feat/your-feature-name
 
 # 2. Start local dependencies
 docker compose -f packages/kafka/docker-compose.yml up -d
+docker compose -f packages/redis/docker-compose.yml up -d
 
 # 3. Start development servers
 pnpm dev
@@ -30,8 +31,9 @@ pnpm --filter product-service dev
 
 Before opening a pull request or submitting code changes:
 
-- [ ] **Type Check**: `pnpm check-types` passes across all 13 workspaces.
-- [ ] **Build Validation**: `pnpm build` succeeds for Next.js applications and `payment-service`.
+- [ ] **Type Check**: `pnpm check-types` passes across all workspaces (43 packages).
+- [ ] **Tests**: `pnpm test` passes for every workspace with a test suite that your
+      change touches (test suites exist across all microservices and packages, including `commission-service`, `payout-service`, `@repo/types`, etc.).
 - [ ] **Linting**: `pnpm lint` passes for `apps/admin` and `apps/client`.
 - [ ] **Formatting**: `pnpm format` has been executed.
 - [ ] **No Committed Secrets**: No `.env` files or API keys staged.

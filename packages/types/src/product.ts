@@ -1,7 +1,10 @@
 import type { Product, Category } from "@repo/product-db";
 import z from "zod";
 
-export type ProductType = Product;
+export type ProductType = Omit<Product, "sellerId"> & {
+  sellerId?: string | null;
+  sellerName?: string;
+};
 
 export type ProductsType = ProductType[];
 
@@ -10,6 +13,70 @@ export type StripeProductType = {
   name: string;
   price: number;
 };
+
+/**
+ * `product.created` Kafka payload.
+ *
+ * A superset of `StripeProductType` (payment-service reads `id`/`name`/`price`
+ * to mirror the catalog into Stripe) that also carries the catalog fields
+ * search-service indexes — so a freshly created product is searchable with
+ * images, sizes, and colors without waiting for a follow-up `product.updated`.
+ */
+export type ProductCreatedPayload = {
+  id: string;
+  name: string;
+  price: number;
+  shortDescription: string;
+  description: string;
+  categorySlug: string;
+  sizes: string[];
+  colors: string[];
+  images: Record<string, string>;
+  sellerId?: string;
+  sellerName?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/**
+ * Product image references.
+ *
+ * Since media-service owns all media, the `images` JSON stores **media
+ * references** keyed by color — `"media:<uuid>"` — instead of storage URLs.
+ * Frontends resolve references dynamically via media-service
+ * (`POST /api/v1/media/resolve`), so URL expiration, provider changes, and
+ * credential rotation never require rewriting product rows.
+ *
+ * Legacy products may still hold raw URLs (Cloudinary or local paths);
+ * resolvers pass those through untouched, so both shapes render side by
+ * side during migration.
+ */
+export type ProductImageRefs = Record<string, string>;
+
+/**
+ * `category.created` and `category.updated` Kafka payloads.
+ *
+ * `product-service` owns categories and publishes the authoritative row;
+ * `catalog-service` projects it into the denormalized `CatalogCategory` read
+ * model, keyed by the same id so `?category=<id>` filters and category pages
+ * line up with the source of truth.
+ *
+ * Only id/name/slug are sent today because that is all the `Category` model
+ * stores; the catalog projector defaults the remaining read-model fields
+ * (description, image, parentId, position, isActive).
+ */
+export type CategoryEventPayload = {
+  id: number;
+  name: string;
+  slug: string;
+};
+
+/**
+ * `category.deleted` Kafka payload: the bare category id, matching
+ * `product.deleted`. Consumers only need the identifier to deactivate the
+ * projected row.
+ */
+export type CategoryDeletedPayload = number;
 
 export const colors = [
   "blue",
@@ -76,6 +143,7 @@ export const ProductFormSchema = z
     images: z.record(z.string(), z.string(), {
       message: "Image for each color is required!",
     }),
+    sellerId: z.string().optional(),
   })
   .refine(
     (data) => {

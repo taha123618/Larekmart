@@ -10,12 +10,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
 import { ProductType } from "@repo/types";
-import { ColumnDef } from "@tanstack/react-table";
+import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowUpDown, MoreHorizontal } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
+import MediaImage from "@/components/MediaImage";
 
 // export type Product = {
 //   id: string | number;
@@ -28,7 +27,8 @@ import Link from "next/link";
 //   images: Record<string, string>;
 // };
 
-export const columns: ColumnDef<ProductType>[] = [
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const columns: ColumnDef<any, ProductType>[] = [
   {
     id: "select",
     header: ({ table }) => (
@@ -52,20 +52,11 @@ export const columns: ColumnDef<ProductType>[] = [
     header: "Image",
     cell: ({ row }) => {
       const product = row.original;
-      return (
-        <div className="w-9 h-9 relative">
-          <Image
-            src={
-              (product.images as Record<string, string>)?.[
-                product.colors[0] || ""
-              ] || ""
-            }
-            alt={product.name}
-            fill
-            className="rounded-full object-cover"
-          />
-        </div>
-      );
+      // images values are media references (media:<uuid>) for new products
+      // or legacy URLs for pre-existing rows — MediaImage handles both.
+      const firstColor = product.colors?.[0] || "";
+      const ref = (product.images as Record<string, string>)?.[firstColor];
+      return <MediaImage ref_={ref} alt={product.name} />;
     },
   },
   {

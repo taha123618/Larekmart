@@ -2,9 +2,9 @@
 
 ## 1. Product Overview
 
-Larekmart is a modern clothing retail e-commerce platform consisting of two dedicated Next.js App Router frontends and six headless backend microservices.
+**Larekmart** is a production-grade microservices e-commerce platform for market place like: amazon,daraz,ALiexpress,ALibaba and other , consisting of two dedicated Next.js App Router frontends and headless backend microservices.
 
-- **Customer Storefront (`apps/client`)**: Clean, responsive, high-conversion apparel storefront.
+- **Customer Storefront (`apps/client`)**: Clean, responsive, high-conversion marketplace storefront.
 - **Admin Management Portal (`apps/admin`)**: Operations hub for products, orders, customers, and analytics.
 
 ---
@@ -22,6 +22,12 @@ Larekmart is a modern clothing retail e-commerce platform consisting of two dedi
 ┌──────────────────┐     ┌──────────────────┐     ┌──────────────────┐     ┌──────────────────┐
 │ 1. Clerk Admin In│────▶│ 2. KPI Dashboard │────▶│ 3. Catalog Manage│────▶│ 4. Track Orders  │
 │  Role Verification     │  Live Revenue/Ord│     │  Add/Edit/Upload │     │  Live Audit Logs │
+└──────────────────┘     └──────────────────┘     └──────────────────┘     └──────────────────┘
+
+                                 Merchant / Seller Journey
+┌──────────────────┐     ┌──────────────────┐     ┌──────────────────┐     ┌──────────────────┐
+│ 1. KYB Onboarding│────▶│ 2. Setup Store   │────▶│ 3. View Earnings │────▶│ 4. Receive Payout│
+│  Vendor Approval │     │  List Products   │     │  Escrow Maturity │     │  Bank/Stripe ACH │
 └──────────────────┘     └──────────────────┘     └──────────────────┘     └──────────────────┘
 ```
 
@@ -78,6 +84,64 @@ Larekmart is a modern clothing retail e-commerce platform consisting of two dedi
 #### PRD-ADM-04: Order & Transaction History
 
 - **Capabilities**: Searchable order ledger with customer email, line items, status badge (`success | failed`), and timestamps.
+
+---
+
+### 3.3 Marketplace Commission Management (`apps/commission-service`)
+
+#### PRD-COM-01: Tiered Commission Plans & Rules
+
+- **Description**: Administrators can configure flexible marketplace commission plans with tiered percentage and fixed fees, minimum floor caps, and maximum ceiling caps.
+- **Hierarchical Precedence**: Fee resolution strictly honors precedence: `PRODUCT` > `SELLER` > `CATEGORY` > `GLOBAL`.
+- **High-Precision Calculations**: Computations execute with `Decimal.js` to eliminate binary floating-point drift.
+
+#### PRD-COM-02: Rule Versioning & Snapshot Immutability
+
+- **Description**: Every modification to a commission rule creates an immutable `commission_rule_versions` record.
+- **Audit Trail**: Calculation snapshots pin the exact rule version utilized during order checkout, preventing subsequent rule adjustments from retroactively modifying historic settlements.
+
+#### PRD-COM-03: Real-Time Order Settlement Quotes
+
+- **Description**: Exposes real-time quote calculation (`POST /api/v1/internal/commissions/quote`) generating comprehensive line-item fee breakdowns during cart estimation and checkout confirmation.
+
+---
+
+### 3.4 Seller Payout & Double-Entry Ledger (`apps/payout-service`)
+
+#### PRD-PAY-01: Balanced Double-Entry Financial Ledger
+
+- **Description**: Authoritative financial journal (`ledger_entries`) recording all seller balance credits, commission deductions, dispute holds, and disbursements.
+- **Zero-Sum Transaction Invariant**: Every transaction strictly satisfies `SUM(debit) == SUM(credit)`. Available balances are dynamically queried (`SUM(credit) - SUM(debit)`).
+
+#### PRD-PAY-02: Escrow Maturity & Holding Periods
+
+- **Description**: Funds from delivered orders are placed on escrow hold until return windows elapse, after which funds transition automatically to `AVAILABLE_PAYOUT`.
+- **Dispute Reserve Holds**: Provides administrative ability to freeze disputed balances to safeguard marketplace integrity.
+
+#### PRD-PAY-03: Settlement Batches & Disbursement Scheduling
+
+- **Description**: Scheduled batch execution (`POST /api/v1/internal/payouts/schedule`) aggregating mature balances and dispatching disbursements to seller bank accounts or Stripe Connect accounts.
+
+#### PRD-PAY-04: Provider Reconciliation & Financial Statements
+
+- **Description**: Ingests external bank/Stripe webhook events to confirm or fail transfers, generating downloadable monthly seller reconciliation statements.
+
+---
+
+### 3.5 Customer Support & SLA Resolution Center (`apps/support-service`, `apps/client`, `apps/admin`)
+
+#### PRD-SUP-01: Storefront Customer Support Portal (`apps/client`)
+
+- **Description**: Customers can submit, track, and reply to support tickets directly from the storefront (`/support`, `/account/support`).
+- **Entity Linking**: Tickets link directly to customer orders, products, returns, and dispute workflows.
+- **Real-Time Updates**: Instant message delivery and status transitions via Socket.IO events.
+
+#### PRD-SUP-02: Omnichannel Support Dashboard & Queue Operations (`apps/admin`)
+
+- **Agent Queues**: Centralized operational queue with SLA deadline tracking, status filters (`OPEN`, `IN_PROGRESS`, `WAITING_FOR_CUSTOMER`, `RESOLVED`, `CLOSED`), and priority badges (`LOW`, `MEDIUM`, `HIGH`, `URGENT`).
+- **Confidential Internal Notes**: Support agents can post internal notes (`isInternal: true`) that are strictly excluded from customer views.
+- **SLA Policy Engine**: Automatically evaluates SLA targets based on category and priority, alerting on impending breaches.
+- **Support Analytics**: Live metrics for total tickets, SLA compliance rate, average resolution time, and agent workload breakdown.
 
 ---
 

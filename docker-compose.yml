@@ -1,0 +1,1892 @@
+name: larekmart
+
+# ============================================================================
+# Modular Compose Includes:
+#   - Observability: Prometheus Metrics, Grafana Dashboards & Loki Logs
+#   - Security: Trivy Container & Dependency Vulnerability Scanning
+#   - Rootprint: Log Analytics & Distributed Search (Quickwit + MinIO)
+#   - Traefik: Edge Routing, Ingress Proxy & Automated Let's Encrypt TLS
+#   - Dozzle: Live Real-Time Container Log Viewer & Nginx Reverse Proxy
+#   - Caddy: HTTP/2 & HTTP/3 Reverse Proxy with Compression
+# Binds all infrastructure, security, observability, routing, and analytics
+# into the primary Larekmart runtime via the unified `larekmart-network`.
+# ============================================================================
+include:
+  - path: docker-compose.observability.yml
+  - path: docker-compose.security.yml
+  - path: docker-compose.rootprint.yml
+  - path: docker-compose.traefik.yml
+  - path: docker-compose.dozzle.yml
+  - path: docker-compose.caddy.yml
+  - path: docker-compose.cdc.yml
+  - path: docker-compose.schema-registry.yml
+  - path: docker-compose.tier1-db.yml
+
+# ============================================================================
+# Reusable Deploy Resource Profiles (Anti-Starvation Limits & Reservations)
+# ============================================================================
+x-microservice-deploy: &microservice-deploy
+  resources:
+    limits:
+      cpus: "0.50"
+      memory: 512M
+    reservations:
+      cpus: "0.10"
+      memory: 128M
+
+x-heavy-deploy: &heavy-deploy
+  resources:
+    limits:
+      cpus: "1.00"
+      memory: 1024M
+    reservations:
+      cpus: "0.20"
+      memory: 256M
+
+x-database-deploy: &database-deploy
+  resources:
+    limits:
+      cpus: "1.50"
+      memory: 1536M
+    reservations:
+      cpus: "0.25"
+      memory: 512M
+
+x-search-deploy: &search-deploy
+  resources:
+    limits:
+      cpus: "0.75"
+      memory: 768M
+    reservations:
+      cpus: "0.15"
+      memory: 256M
+
+x-light-deploy: &light-deploy
+  resources:
+    limits:
+      cpus: "0.25"
+      memory: 256M
+    reservations:
+      cpus: "0.05"
+      memory: 64M
+
+x-cache-deploy: &cache-deploy
+  resources:
+    limits:
+      cpus: "0.50"
+      memory: 512M
+    reservations:
+      cpus: "0.10"
+      memory: 128M
+
+services:
+  # ============================================================================
+  # Core Infrastructure
+  # ============================================================================
+
+  postgres:
+    build:
+      context: ./docker/postgres
+      dockerfile: Dockerfile
+    container_name: larekmart-postgres
+    deploy: *database-deploy
+    restart: unless-stopped
+    ports:
+      - "${DB_BIND_IP:-127.0.0.1}:5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password123}
+      POSTGRES_DB: ${POSTGRES_DB:-product_db}
+      POSTGRES_MULTIPLE_DATABASES: ${POSTGRES_MULTIPLE_DATABASES:-product_db,catalog_db,shipping_db,notification_db,recommendation_db,user_db,media_db,review_db,wishlist_db,promotion_db,vendor_db,seller_db,commission_db,fraud_db,support_db,chat_db}
+    command:
+      - "postgres"
+      - "-c"
+      - "wal_level=logical"
+      - "-c"
+      - "max_replication_slots=10"
+      - "-c"
+      - "max_wal_senders=10"
+      - "-c"
+      - "max_connections=300"
+      - "-c"
+      - "shared_buffers=256MB"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      larekmart-network:
+        aliases:
+          - postgres-replica
+
+  pgbouncer:
+    build:
+      context: ./docker/pgbouncer
+      dockerfile: Dockerfile
+    container_name: larekmart-pgbouncer
+    deploy: *light-deploy
+    restart: unless-stopped
+    ports:
+      - "${PGBOUNCER_BIND_IP:-127.0.0.1}:6432:6432"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      postgres-inventory:
+        condition: service_healthy
+      postgres-pricing:
+        condition: service_healthy
+      postgres-payout:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 6432 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - larekmart-network
+
+  postgres-analytics:
+    build:
+      context: ./docker/postgres
+      dockerfile: Dockerfile
+    container_name: larekmart-postgres-analytics
+    deploy: *search-deploy
+    restart: unless-stopped
+    ports:
+      - "${ANALYTICS_DB_BIND_IP:-127.0.0.1}:5433:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_ANALYTICS_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_ANALYTICS_PASSWORD:-password123}
+      POSTGRES_DB: analytics_db
+    volumes:
+      - postgres_analytics_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $${POSTGRES_ANALYTICS_USER:-postgres} -d analytics_db",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - larekmart-network
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8-alpine
+    container_name: larekmart-clickhouse
+    deploy: *search-deploy
+    restart: unless-stopped
+    ports:
+      - "${CLICKHOUSE_HTTP_BIND_IP:-127.0.0.1}:8123:8123"
+      - "${CLICKHOUSE_TCP_BIND_IP:-127.0.0.1}:9000:9000"
+    environment:
+      CLICKHOUSE_DB: analytics_db
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse123}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./docker/clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    depends_on:
+      kafka:
+        condition: service_healthy
+      kafka-broker-2:
+        condition: service_healthy
+      kafka-broker-3:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  mysql:
+    build:
+      context: ./docker/mysql
+      dockerfile: Dockerfile
+    container_name: larekmart-mysql
+    deploy: *search-deploy
+    restart: unless-stopped
+    ports:
+      - "${DB_BIND_IP:-127.0.0.1}:3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-mysql_root_password_123}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-tax_db}
+      MYSQL_MULTIPLE_DATABASES: ${MYSQL_MULTIPLE_DATABASES:-tax_db}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "localhost",
+          "-u",
+          "root",
+          "-p$${MYSQL_ROOT_PASSWORD:-mysql_root_password_123}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - larekmart-network
+
+  mysql-returns:
+    build:
+      context: ./docker/mysql
+      dockerfile: Dockerfile
+    container_name: larekmart-mysql-returns
+    deploy: *search-deploy
+    restart: unless-stopped
+    ports:
+      - "${RETURNS_DB_BIND_IP:-127.0.0.1}:3307:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_RETURNS_ROOT_PASSWORD:-mysql_root_password_123}
+      MYSQL_DATABASE: return_db
+    volumes:
+      - mysql_returns_data:/var/lib/mysql
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "localhost",
+          "-u",
+          "root",
+          "-p$${MYSQL_RETURNS_ROOT_PASSWORD:-mysql_root_password_123}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - larekmart-network
+
+  mongo:
+    build:
+      context: ./docker/mongodb
+      dockerfile: Dockerfile
+    container_name: larekmart-mongo
+    deploy: *heavy-deploy
+    restart: unless-stopped
+    ports:
+      - "${DB_BIND_IP:-127.0.0.1}:27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-root}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-example}
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'mongosh -u $${MONGO_INITDB_ROOT_USERNAME:-root} -p $${MONGO_INITDB_ROOT_PASSWORD:-example} --authenticationDatabase admin --quiet --eval "db.adminCommand(''ping'')" || exit 1',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - larekmart-network
+
+  mongo-express:
+    image: mongo-express:1.0.2
+    container_name: larekmart-mongo-express
+    deploy: *light-deploy
+    restart: unless-stopped
+    ports:
+      - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_URL: mongodb://${MONGO_INITDB_ROOT_USERNAME:-root}:${MONGO_INITDB_ROOT_PASSWORD:-example}@mongo:27017/
+      ME_CONFIG_BASICAUTH_ENABLED: "true"
+      ME_CONFIG_BASICAUTH_USERNAME: ${ME_CONFIG_BASICAUTH_USERNAME:-mongoexpressuser}
+      ME_CONFIG_BASICAUTH_PASSWORD: ${ME_CONFIG_BASICAUTH_PASSWORD:-mongoexpresspass}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  redis:
+    build:
+      context: ./docker/redis
+      dockerfile: Dockerfile
+    container_name: larekmart-redis
+    deploy: *cache-deploy
+    restart: unless-stopped
+    ports:
+      - "${DB_BIND_IP:-127.0.0.1}:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - larekmart-network
+
+  redis-state:
+    build:
+      context: ./docker/redis
+      dockerfile: Dockerfile
+    container_name: larekmart-redis-state
+    deploy: *cache-deploy
+    restart: unless-stopped
+    command:
+      [
+        "redis-server",
+        "--port",
+        "6380",
+        "--maxmemory-policy",
+        "noeviction",
+        "--appendonly",
+        "yes",
+      ]
+    ports:
+      - "${DB_BIND_IP:-127.0.0.1}:6380:6380"
+    volumes:
+      - redis_state_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6380", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - larekmart-network
+
+  kafka:
+    build:
+      context: ./docker/kafka
+      dockerfile: Dockerfile
+    container_name: larekmart-kafka-broker-1
+    hostname: kafka-broker-1
+    deploy: *heavy-deploy
+    restart: unless-stopped
+    ports:
+      - "${KAFKA_BIND_IP:-127.0.0.1}:9092:9092"
+      - "${KAFKA_BIND_IP:-127.0.0.1}:9094:9094"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-broker-1:9092,EXTERNAL://${KAFKA_EXTERNAL_HOST:-localhost}:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-broker-1:9093,2@kafka-broker-2:9093,3@kafka-broker-3:9093
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
+    volumes:
+      - kafka_broker_1_data:/var/lib/kafka/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1 || exit 1",
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+    networks:
+      larekmart-network:
+        aliases:
+          - kafka-broker-1
+          - kafka
+
+  kafka-broker-2:
+    build:
+      context: ./docker/kafka
+      dockerfile: Dockerfile
+    container_name: larekmart-kafka-broker-2
+    hostname: kafka-broker-2
+    deploy: *heavy-deploy
+    restart: unless-stopped
+    ports:
+      - "${KAFKA_BIND_IP:-127.0.0.1}:9095:9095"
+    environment:
+      KAFKA_NODE_ID: 2
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:9095
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-broker-2:9092,EXTERNAL://${KAFKA_EXTERNAL_HOST:-localhost}:9095
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-broker-1:9093,2@kafka-broker-2:9093,3@kafka-broker-3:9093
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
+    volumes:
+      - kafka_broker_2_data:/var/lib/kafka/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1 || exit 1",
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+    networks:
+      larekmart-network:
+        aliases:
+          - kafka-broker-2
+
+  kafka-broker-3:
+    build:
+      context: ./docker/kafka
+      dockerfile: Dockerfile
+    container_name: larekmart-kafka-broker-3
+    hostname: kafka-broker-3
+    deploy: *heavy-deploy
+    restart: unless-stopped
+    ports:
+      - "${KAFKA_BIND_IP:-127.0.0.1}:9096:9096"
+    environment:
+      KAFKA_NODE_ID: 3
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:9096
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-broker-3:9092,EXTERNAL://${KAFKA_EXTERNAL_HOST:-localhost}:9096
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-broker-1:9093,2@kafka-broker-2:9093,3@kafka-broker-3:9093
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
+    volumes:
+      - kafka_broker_3_data:/var/lib/kafka/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1 || exit 1",
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+    networks:
+      larekmart-network:
+        aliases:
+          - kafka-broker-3
+
+  opensearch:
+    build:
+      context: ./docker/opensearch
+      dockerfile: Dockerfile
+    container_name: larekmart-opensearch
+    deploy: *database-deploy
+    restart: unless-stopped
+    ports:
+      - "${DB_BIND_IP:-127.0.0.1}:9200:9200"
+      - "${DB_BIND_IP:-127.0.0.1}:9600:9600"
+    environment:
+      - cluster.name=opensearch-cluster
+      - node.name=opensearch
+      - discovery.type=single-node
+      - bootstrap.memory_lock=false
+      - "OPENSEARCH_JAVA_OPTS=-Xms768m -Xmx768m"
+      - "DISABLE_SECURITY_PLUGIN=true"
+      - "DISABLE_PERFORMANCE_ANALYZER_AGENT_CLI=true"
+      - OPENSEARCH_INITIAL_ADMIN_PASSWORD=${OPENSEARCH_INITIAL_ADMIN_PASSWORD:-SecurePassword123!}
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200 >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - larekmart-network
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:v0.7.2
+    container_name: larekmart-kafka-ui
+    deploy: *cache-deploy
+    restart: unless-stopped
+    ports:
+      - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: larekmart-cluster
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-broker-1:9092,kafka-broker-2:9092,kafka-broker-3:9092
+      KAFKA_CLUSTERS_0_SCHEMAREGISTRY: http://schema-registry:8081
+      KAFKA_CLUSTERS_0_READONLY: "false"
+      KAFKA_CLUSTERS_0_TOPIC_AUTO_CREATE: "false"
+    depends_on:
+      kafka:
+        condition: service_healthy
+      kafka-broker-2:
+        condition: service_healthy
+      kafka-broker-3:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=larekmart-network"
+      - "traefik.http.routers.kafka-ui.rule=Host(`${KAFKA_UI_DOMAIN:-kafka.localhost}`)"
+      - "traefik.http.routers.kafka-ui.entrypoints=web,websecure"
+      - "traefik.http.services.kafka-ui.loadbalancer.server.port=8080"
+    networks:
+      - larekmart-network
+
+  # ============================================================================
+  # Shared Base Build Images
+  # ============================================================================
+
+  base-node:
+    build:
+      context: .
+      dockerfile: docker/base-node/Dockerfile
+    image: larekmart-base-node:latest
+    pull_policy: build
+    container_name: larekmart-base-node
+    restart: "no"
+    entrypoint: ["echo", "larekmart-base-node build image ready"]
+
+  # ============================================================================
+  # Microservices
+  # ============================================================================
+
+  product-service:
+    build:
+      context: .
+      dockerfile: apps/product-service/Dockerfile
+    container_name: larekmart-product-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8000"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8000:8000"
+    env_file:
+      - ./apps/product-service/.env
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8000/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      opensearch:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  order-service:
+    build:
+      context: .
+      dockerfile: apps/order-service/Dockerfile
+    container_name: larekmart-order-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8001"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8001:8001"
+    env_file:
+      - ./apps/order-service/.env
+    environment:
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8001/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: apps/payment-service/Dockerfile
+    container_name: larekmart-payment-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8002"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8002:8002"
+    env_file:
+      - ./apps/payment-service/.env
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8002/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: apps/auth-service/Dockerfile
+    container_name: larekmart-auth-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8003"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8003:8003"
+    env_file:
+      - ./apps/auth-service/.env
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8003/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  analytic-service:
+    build:
+      context: ./apps/analytic-service
+      dockerfile: Dockerfile
+    container_name: larekmart-analytic-service
+    deploy: *heavy-deploy
+    restart: unless-stopped
+    expose:
+      - "8004"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8004:8004"
+    environment:
+      - "DATABASE_URL=postgresql://${POSTGRES_ANALYTICS_USER:-postgres}:${POSTGRES_ANALYTICS_PASSWORD:-password123}@postgres-analytics:5432/analytics_db?sslmode=disable"
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
+      - "REDIS_KEY_PREFIX=analytics:v1:"
+      - "KAFKA_BROKERS=kafka-broker-1:9092,kafka-broker-2:9092,kafka-broker-3:9092"
+      - "KAFKA_GROUP_ID=analytic-service-group"
+      - "KAFKA_NUM_PARTITIONS=3"
+      - "ANALYTICS_BATCH_SIZE=10000"
+      - "ANALYTICS_FLUSH_INTERVAL_MS=500"
+      - "ANALYTICS_QUEUE_CAPACITY=50000"
+      - "ANALYTICS_WORKER_COUNT=3"
+      - "APP_ENV=production"
+      - "PORT=8004"
+      - "CLIENT_URL=${CLIENT_URL:-http://localhost:3002}"
+      - "ADMIN_URL=${ADMIN_URL:-http://localhost:3003}"
+      - "INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-dev-shared-internal-secret-larekmart}"
+      - "CLICKHOUSE_URL=http://${CLICKHOUSE_USER:-default}:${CLICKHOUSE_PASSWORD:-clickhouse123}@clickhouse:8123/analytics_db"
+      - "CLICKHOUSE_ENABLED=true"
+    env_file:
+      - ./apps/analytic-service/.env
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8004/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      postgres-analytics:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka-broker-2:
+        condition: service_healthy
+      kafka-broker-3:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  notification-service:
+    build:
+      context: ./apps/notification-service
+      dockerfile: Dockerfile
+    container_name: larekmart-notification-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8005"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8005:8005"
+    env_file:
+      - ./apps/notification-service/.env
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8005/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  search-service:
+    build:
+      context: .
+      dockerfile: apps/search-service/Dockerfile
+    container_name: larekmart-search-service
+    deploy: *search-deploy
+    restart: unless-stopped
+    expose:
+      - "8006"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8006:8006"
+    env_file:
+      - ./apps/search-service/.env
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8006/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      opensearch:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  inventory-service:
+    build:
+      context: .
+      dockerfile: apps/inventory-service/Dockerfile
+    container_name: larekmart-inventory-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8007"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8007:8007"
+    env_file:
+      - ./apps/inventory-service/.env
+    environment:
+      - "DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/inventory_db?schema=public&pgbouncer=true&statement_cache_size=0"
+      - "DIRECT_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password123}@postgres-inventory:5432/inventory_db?schema=public"
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8007/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      postgres-inventory:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  recommendation-service:
+    build:
+      context: ./apps/recommendation-service
+      dockerfile: Dockerfile
+    container_name: larekmart-recommendation-service
+    deploy: *heavy-deploy
+    restart: unless-stopped
+    expose:
+      - "8008"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8008:8008"
+    env_file:
+      - ./apps/recommendation-service/.env
+    environment:
+      - "MLFLOW_TRACKING_URI=${MLFLOW_TRACKING_URI:-http://mlflow-server:5000}"
+      - "ML_ARTIFACT_DIR=/tmp/ml_artifacts/recommendation"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'python -c "import urllib.request; urllib.request.urlopen(''http://localhost:8008/health/live'')" || exit 1',
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  cart-service:
+    build:
+      context: .
+      dockerfile: apps/cart-service/Dockerfile
+    container_name: larekmart-cart-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8009"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8009:8009"
+    env_file:
+      - ./apps/cart-service/.env
+    environment:
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8009/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  catalog-service:
+    build:
+      context: .
+      dockerfile: apps/catalog-service/Dockerfile
+    container_name: larekmart-catalog-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8010"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8010:8010"
+    environment:
+      - "DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/catalog_db?schema=public&pgbouncer=true&statement_cache_size=0"
+      - "DATABASE_READ_REPLICA_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/catalog_db?schema=public&pgbouncer=true&statement_cache_size=0"
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
+      - "REDIS_KEY_PREFIX=catalog:v1:"
+      - "KAFKA_BROKERS=kafka-broker-1:9092,kafka-broker-2:9092,kafka-broker-3:9092"
+      - "INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-dev-shared-internal-secret-larekmart}"
+    env_file:
+      - ./apps/catalog-service/.env
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8010/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  shipping-service:
+    build:
+      context: .
+      dockerfile: apps/shipping-service/Dockerfile
+    container_name: larekmart-shipping-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8011"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8011:8011"
+    env_file:
+      - ./apps/shipping-service/.env
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8011/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  user-service:
+    build:
+      context: .
+      dockerfile: apps/user-service/Dockerfile
+    container_name: larekmart-user-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8012"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8012:8012"
+    env_file:
+      - ./apps/user-service/.env
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8012/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  email-service:
+    build:
+      context: .
+      dockerfile: apps/email-service/Dockerfile
+    container_name: larekmart-email-service
+    deploy: *light-deploy
+    restart: unless-stopped
+    env_file:
+      - ./apps/email-service/.env
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  media-service:
+    build:
+      context: .
+      dockerfile: apps/media-service/Dockerfile
+    container_name: larekmart-media-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8013"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8013:8013"
+    env_file:
+      - ./apps/media-service/.env
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8013/health/live || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  # Image-processing worker — scales independently of the API service.
+  media-worker:
+    build:
+      context: .
+      dockerfile: apps/media-service/Dockerfile
+    container_name: larekmart-media-worker
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    command: ["node", "dist/workers/processing.worker.js"]
+    env_file:
+      - ./apps/media-service/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  # Cleanup / garbage-collection worker (expired sessions, purge of soft-deleted media).
+  media-cleanup:
+    build:
+      context: .
+      dockerfile: apps/media-service/Dockerfile
+    container_name: larekmart-media-cleanup
+    deploy: *light-deploy
+    restart: unless-stopped
+    command: ["node", "dist/workers/cleanup.worker.js"]
+    env_file:
+      - ./apps/media-service/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  review-service:
+    build:
+      context: .
+      dockerfile: apps/review-service/Dockerfile
+    container_name: larekmart-review-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8014"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8014:8014"
+    env_file:
+      - ./apps/review-service/.env
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8014/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  wishlist-service:
+    build:
+      context: .
+      dockerfile: apps/wishlist-service/Dockerfile
+    container_name: larekmart-wishlist-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8015"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8015:8015"
+    env_file:
+      - ./apps/wishlist-service/.env
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8015/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  promotion-service:
+    build:
+      context: .
+      dockerfile: apps/promotion-service/Dockerfile
+    container_name: larekmart-promotion-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8016"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8016:8016"
+    env_file:
+      - ./apps/promotion-service/.env
+    environment:
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8016/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  tax-service:
+    build:
+      context: .
+      dockerfile: apps/tax-service/Dockerfile
+    container_name: larekmart-tax-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8017"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8017:8017"
+    env_file:
+      - ./apps/tax-service/.env
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8017/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  return-service:
+    build:
+      context: .
+      dockerfile: apps/return-service/Dockerfile
+    container_name: larekmart-return-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8018"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8018:8018"
+    environment:
+      - MYSQL_HOST=mysql-returns
+      - MYSQL_PORT=3306
+      - DATABASE_URL=mysql://root:${MYSQL_RETURNS_ROOT_PASSWORD:-mysql_root_password_123}@mysql-returns:3306/return_db
+    env_file:
+      - ./apps/return-service/.env
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8018/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      mysql-returns:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  pricing-service:
+    build:
+      context: .
+      dockerfile: apps/pricing-service/Dockerfile
+    container_name: larekmart-pricing-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8019"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:${PRICING_SERVICE_PORT:-8019}:8019"
+    env_file:
+      - ./apps/pricing-service/.env
+    environment:
+      - "DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/pricing_db?schema=public&pgbouncer=true&statement_cache_size=0"
+      - "DIRECT_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password123}@postgres-pricing:5432/pricing_db?schema=public"
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8019/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      postgres-pricing:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  vendor-service:
+    build:
+      context: .
+      dockerfile: apps/vendor-service/Dockerfile
+    container_name: larekmart-vendor-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8020"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:${VENDOR_SERVICE_PORT:-8020}:8020"
+    env_file:
+      - ./apps/vendor-service/.env
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8020/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  seller-service:
+    build:
+      context: .
+      dockerfile: apps/seller-service/Dockerfile
+    container_name: larekmart-seller-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8021"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:${SELLER_SERVICE_PORT:-8021}:8021"
+    env_file:
+      - ./apps/seller-service/.env
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8021/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  commission-service:
+    build:
+      context: .
+      dockerfile: apps/commission-service/Dockerfile
+    container_name: larekmart-commission-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8022"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:${COMMISSION_SERVICE_PORT:-8022}:8022"
+    env_file:
+      - ./apps/commission-service/.env
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8022/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  payout-service:
+    build:
+      context: .
+      dockerfile: apps/payout-service/Dockerfile
+    container_name: larekmart-payout-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8023"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:${PAYOUT_SERVICE_PORT:-8023}:8023"
+    env_file:
+      - ./apps/payout-service/.env
+    environment:
+      - "PORT=8023"
+      - "NODE_ENV=production"
+      - "DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/payout_db?schema=public"
+      - "DIRECT_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@postgres-payout:5432/payout_db?schema=public"
+      - "REDIS_URL=redis://redis:6379"
+      - "KAFKA_BROKERS=kafka:9092,kafka-broker-2:9092,kafka-broker-3:9092"
+      - "INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-dev-shared-internal-secret-larekmart}"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8023/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      postgres-payout:
+        condition: service_healthy
+      pgbouncer:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  fraud-service:
+    build:
+      context: .
+      dockerfile: apps/fraud-service/Dockerfile
+    container_name: larekmart-fraud-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8024"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:${FRAUD_SERVICE_PORT:-8024}:8024"
+    env_file:
+      - ./apps/fraud-service/.env
+    environment:
+      - "DATABASE_URL=postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/fraud_db"
+      - "REDIS_URL=redis://redis:6379/4"
+      - "KAFKA_BOOTSTRAP_SERVERS=kafka:9092,kafka-broker-2:9092,kafka-broker-3:9092"
+      - "INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-dev-shared-internal-secret-larekmart}"
+      - "MLFLOW_TRACKING_URI=${MLFLOW_TRACKING_URI:-http://mlflow-server:5000}"
+      - "ML_ARTIFACT_DIR=/tmp/ml_artifacts/fraud"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'python -c "import urllib.request; urllib.request.urlopen(''http://localhost:8024/health'')" || exit 1',
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      pgbouncer:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  support-service:
+    build:
+      context: .
+      dockerfile: apps/support-service/Dockerfile
+    container_name: larekmart-support-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8025"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:${SUPPORT_SERVICE_PORT:-8025}:8025"
+    env_file:
+      - ./apps/support-service/.env
+    environment:
+      - "DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/support_db?schema=public&pgbouncer=true&statement_cache_size=0"
+      - "DIRECT_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@postgres:5432/support_db?schema=public"
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
+      - "KAFKA_BROKERS=kafka:9092,kafka-broker-2:9092,kafka-broker-3:9092"
+      - "INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-dev-shared-internal-secret-larekmart}"
+      - "GATEWAY_INTERNAL_SECRET=${INTERNAL_SERVICE_SECRET:-dev-shared-internal-secret-larekmart}"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8025/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      pgbouncer:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  chat-service:
+    build:
+      context: .
+      dockerfile: apps/chat-service/Dockerfile
+    container_name: larekmart-chat-service
+    deploy: *microservice-deploy
+    restart: unless-stopped
+    expose:
+      - "8026"
+    ports:
+      - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:${CHAT_SERVICE_PORT:-8026}:8026"
+    env_file:
+      - ./apps/chat-service/.env
+    environment:
+      - "DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/chat_db?schema=public&pgbouncer=true&statement_cache_size=0"
+      - "DIRECT_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@postgres:5432/chat_db?schema=public"
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
+      - "KAFKA_BROKERS=kafka:9092,kafka-broker-2:9092,kafka-broker-3:9092"
+      - "INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-dev-shared-internal-secret-larekmart}"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8026/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      pgbouncer:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+
+  # ============================================================================
+  # API Gateway (Centralized API Gateway for the Application)
+  # ============================================================================
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: apps/api-gateway/Dockerfile
+    container_name: larekmart-api-gateway
+    deploy: *heavy-deploy
+    restart: unless-stopped
+    expose:
+      - "8090"
+    ports:
+      - "${API_GATEWAY_BIND_IP:-127.0.0.1}:${API_GATEWAY_PORT:-8090}:8090"
+    env_file:
+      - ./apps/api-gateway/.env
+    environment:
+      - "ANALYTIC_SERVICE_URL=http://analytic-service:8004"
+      - "PRODUCT_SERVICE_URL=http://product-service:8000"
+      - "ORDER_SERVICE_URL=http://order-service:8001"
+      - "PAYMENT_SERVICE_URL=http://payment-service:8002"
+      - "AUTH_SERVICE_URL=http://auth-service:8003"
+      - "NOTIFICATION_SERVICE_URL=http://notification-service:8005"
+      - "SEARCH_SERVICE_URL=http://search-service:8006"
+      - "INVENTORY_SERVICE_URL=http://inventory-service:8007"
+      - "RECOMMENDATION_SERVICE_URL=http://recommendation-service:8008"
+      - "CART_SERVICE_URL=http://cart-service:8009"
+      - "CATALOG_SERVICE_URL=http://catalog-service:8010"
+      - "SHIPPING_SERVICE_URL=http://shipping-service:8011"
+      - "USER_SERVICE_URL=http://user-service:8012"
+      - "MEDIA_SERVICE_URL=http://media-service:8013"
+      - "REVIEW_SERVICE_URL=http://review-service:8014"
+      - "WISHLIST_SERVICE_URL=http://wishlist-service:8015"
+      - "PROMOTION_SERVICE_URL=http://promotion-service:8016"
+      - "TAX_SERVICE_URL=http://tax-service:8017"
+      - "RETURN_SERVICE_URL=http://return-service:8018"
+      - "PRICING_SERVICE_URL=http://pricing-service:8019"
+      - "VENDOR_SERVICE_URL=http://vendor-service:8020"
+      - "SELLER_SERVICE_URL=http://seller-service:8021"
+      - "COMMISSION_SERVICE_URL=http://commission-service:8022"
+      - "PAYOUT_SERVICE_URL=http://payout-service:8023"
+      - "FRAUD_SERVICE_URL=http://fraud-service:8024"
+      - "SUPPORT_SERVICE_URL=http://support-service:8025"
+      - "CHAT_SERVICE_URL=http://chat-service:8026"
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
+      - "CANARY_DAEMON_ENABLED=${CANARY_DAEMON_ENABLED:-false}"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8090/health/ready || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=larekmart-network"
+      # Primary Gateway REST Router (Dedicated API Host - Priority 100)
+      - "traefik.http.routers.api-gateway.rule=Host(`${API_DOMAIN:-api.localhost}`)"
+      - "traefik.http.routers.api-gateway.entrypoints=web,websecure"
+      - "traefik.http.routers.api-gateway.middlewares=sec-headers,compress,rate-limit,retry"
+      - "traefik.http.routers.api-gateway.priority=100"
+      - "traefik.http.services.api-gateway.loadbalancer.server.port=8090"
+      - "traefik.http.services.api-gateway.loadbalancer.healthcheck.path=/health/ready"
+      - "traefik.http.services.api-gateway.loadbalancer.healthcheck.interval=10s"
+      - "traefik.http.services.api-gateway.loadbalancer.healthcheck.timeout=3s"
+      # Shared Storefront API Router (Strict Host && PathPrefix - Priority 100)
+      - "traefik.http.routers.api-gateway-path.rule=(Host(`${DOMAIN:-localhost}`) || Host(`${CLIENT_DOMAIN:-shop.localhost}`) || Host(`${STORE_DOMAIN:-larekmart.localhost}`) || Host(`${ADMIN_DOMAIN:-admin.localhost}`)) && (PathPrefix(`/api`) || PathPrefix(`/notifications`) || PathPrefix(`/user-orders`) || PathPrefix(`/order-chart`) || PathPrefix(`/sessions`))"
+      - "traefik.http.routers.api-gateway-path.entrypoints=web,websecure"
+      - "traefik.http.routers.api-gateway-path.middlewares=sec-headers,compress,rate-limit,retry"
+      - "traefik.http.routers.api-gateway-path.service=api-gateway"
+      - "traefik.http.routers.api-gateway-path.priority=100"
+      # Real-Time WebSocket Router with Session Affinity for Horizontal Scaling
+      - "traefik.http.routers.api-gateway-ws.rule=(Host(`${API_DOMAIN:-api.localhost}`) || Host(`${DOMAIN:-localhost}`) || Host(`${CLIENT_DOMAIN:-shop.localhost}`) || Host(`${STORE_DOMAIN:-larekmart.localhost}`) || Host(`${ADMIN_DOMAIN:-admin.localhost}`)) && (PathPrefix(`/ws`) || PathPrefix(`/socket.io`))"
+      - "traefik.http.routers.api-gateway-ws.entrypoints=web,websecure"
+      - "traefik.http.routers.api-gateway-ws.service=api-gateway-ws-svc"
+      - "traefik.http.routers.api-gateway-ws.priority=120"
+      - "traefik.http.services.api-gateway-ws-svc.loadbalancer.server.port=8090"
+      - "traefik.http.services.api-gateway-ws-svc.loadbalancer.sticky.cookie=true"
+      - "traefik.http.services.api-gateway-ws-svc.loadbalancer.sticky.cookie.name=lm_ws_affinity"
+      - "traefik.http.services.api-gateway-ws-svc.loadbalancer.sticky.cookie.httpOnly=true"
+      - "traefik.http.services.api-gateway-ws-svc.loadbalancer.sticky.cookie.sameSite=lax"
+
+  # ============================================================================
+  # Frontends (Storefront & Admin)
+  # ============================================================================
+
+  client:
+    build:
+      context: .
+      dockerfile: apps/client/Dockerfile
+      args:
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}
+        NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY:-}
+        NEXT_PUBLIC_API_GATEWAY_URL: ${NEXT_PUBLIC_API_GATEWAY_URL:-}
+    container_name: larekmart-client
+    deploy: *heavy-deploy
+    restart: unless-stopped
+    ports:
+      - "${CLIENT_BIND_IP:-127.0.0.1}:${CLIENT_PORT:-3002}:3002"
+    env_file:
+      - ./apps/client/.env
+    environment:
+      CLIENT_API_GATEWAY_URL: ${CLIENT_API_GATEWAY_URL:-http://api-gateway:8090}
+      CLIENT_WS_URL: ${CLIENT_WS_URL:-ws://api-gateway:8090/ws}
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:3002/ || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=larekmart-network"
+      - "traefik.http.routers.client.rule=Host(`${CLIENT_DOMAIN:-shop.localhost}`) || Host(`${STORE_DOMAIN:-larekmart.localhost}`) || Host(`localhost`)"
+      - "traefik.http.routers.client.entrypoints=web,websecure"
+      - "traefik.http.routers.client.middlewares=sec-headers,compress"
+      - "traefik.http.routers.client.priority=50"
+      - "traefik.http.services.client.loadbalancer.server.port=3002"
+      - "traefik.http.services.client.loadbalancer.healthcheck.path=/"
+      - "traefik.http.services.client.loadbalancer.healthcheck.interval=15s"
+
+  admin:
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+      args:
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}
+        NEXT_PUBLIC_API_GATEWAY_URL: ${NEXT_PUBLIC_API_GATEWAY_URL:-}
+    container_name: larekmart-admin
+    deploy: *heavy-deploy
+    restart: unless-stopped
+    ports:
+      - "${ADMIN_BIND_IP:-127.0.0.1}:${ADMIN_PORT:-3003}:3003"
+    env_file:
+      - ./apps/admin/.env
+    environment:
+      ADMIN_API_GATEWAY_URL: ${ADMIN_API_GATEWAY_URL:-http://api-gateway:8090}
+      ADMIN_WS_URL: ${ADMIN_WS_URL:-ws://api-gateway:8090/ws}
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:3003/ || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=larekmart-network"
+      - "traefik.http.routers.admin.rule=Host(`${ADMIN_DOMAIN:-admin.localhost}`)"
+      - "traefik.http.routers.admin.entrypoints=web,websecure"
+      - "traefik.http.routers.admin.middlewares=sec-headers,compress"
+      - "traefik.http.routers.admin.priority=60"
+      - "traefik.http.services.admin.loadbalancer.server.port=3003"
+      - "traefik.http.services.admin.loadbalancer.healthcheck.path=/"
+      - "traefik.http.services.admin.loadbalancer.healthcheck.interval=15s"
+
+  seller:
+    build:
+      context: .
+      dockerfile: apps/seller/Dockerfile
+      args:
+        NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}
+        NUXT_PUBLIC_API_GATEWAY_URL: ${NEXT_PUBLIC_API_GATEWAY_URL:-}
+        NUXT_PUBLIC_WS_URL: ${NUXT_PUBLIC_WS_URL:-}
+    container_name: larekmart-seller
+    deploy: *heavy-deploy
+    restart: unless-stopped
+    ports:
+      - "${SELLER_BIND_IP:-127.0.0.1}:${SELLER_PORT:-3004}:3004"
+    env_file:
+      - ./apps/seller/.env
+    environment:
+      NUXT_API_GATEWAY_URL: ${INTERNAL_API_GATEWAY_URL:-http://api-gateway:8090}
+      NUXT_PUBLIC_API_GATEWAY_URL: ${NEXT_PUBLIC_API_GATEWAY_URL:-http://localhost:8090}
+      NUXT_PUBLIC_WS_URL: ${NUXT_PUBLIC_WS_URL:-http://localhost:8090}
+      NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:3004/api/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    networks:
+      - larekmart-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=larekmart-network"
+      - "traefik.http.routers.seller.rule=Host(`${SELLER_DOMAIN:-seller.localhost}`)"
+      - "traefik.http.routers.seller.entrypoints=web,websecure"
+      - "traefik.http.routers.seller.middlewares=sec-headers,compress"
+      - "traefik.http.routers.seller.priority=60"
+      - "traefik.http.services.seller.loadbalancer.server.port=3004"
+      - "traefik.http.services.seller.loadbalancer.healthcheck.path=/api/health"
+      - "traefik.http.services.seller.loadbalancer.healthcheck.interval=15s"
+
+# ============================================================================
+# Persistent Storage Volumes
+# ============================================================================
+volumes:
+  postgres_data:
+    name: larekmart_postgres_data
+  postgres_analytics_data:
+    name: larekmart_postgres_analytics_data
+  clickhouse_data:
+    name: larekmart_clickhouse_data
+  mongo_data:
+    name: larekmart_mongo_data
+  redis_data:
+    name: larekmart_redis_data
+  redis_state_data:
+    name: larekmart_redis_state_data
+  kafka_broker_1_data:
+    name: larekmart_kafka_broker_1_data
+  kafka_broker_2_data:
+    name: larekmart_kafka_broker_2_data
+  kafka_broker_3_data:
+    name: larekmart_kafka_broker_3_data
+  opensearch_data:
+    name: larekmart_opensearch_data
+  mysql_data:
+    name: larekmart_mysql_data
+  mysql_returns_data:
+    name: larekmart_mysql_returns_data
+
+# ============================================================================
+# Networks
+# ============================================================================
+networks:
+  larekmart-network:
+    name: larekmart-network
+    driver: bridge
+    attachable: true

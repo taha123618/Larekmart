@@ -1,0 +1,114 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: larekmart-dev
+
+resources:
+  - ../../base
+
+namePrefix: dev-
+
+patches:
+  # Reduce replicas to 1 for lightweight local/dev clusters (Minikube / Kind / Docker Desktop K8s)
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: "64Mi"
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: "25m"
+    target:
+      kind: Deployment
+
+  # Set HPA minReplicas to 1 in development so pods are not duplicated
+  - patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+    target:
+      kind: HorizontalPodAutoscaler
+
+  # Patch Ingress hostnames for development
+  - patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: dev.larekmart.local
+      - op: replace
+        path: /spec/rules/1/host
+        value: dev-admin.larekmart.local
+      - op: replace
+        path: /spec/rules/2/host
+        value: dev-seller.larekmart.local
+      - op: replace
+        path: /spec/rules/3/host
+        value: dev-api.larekmart.local
+    target:
+      kind: Ingress
+      name: larekmart-ingress
+
+images:
+  - name: larekmart/api-gateway
+    newTag: dev
+  - name: larekmart/client
+    newTag: dev
+  - name: larekmart/admin
+    newTag: dev
+  - name: larekmart/seller
+    newTag: dev
+  - name: larekmart/product-service
+    newTag: dev
+  - name: larekmart/order-service
+    newTag: dev
+  - name: larekmart/payment-service
+    newTag: dev
+  - name: larekmart/auth-service
+    newTag: dev
+  - name: larekmart/analytic-service
+    newTag: dev
+  - name: larekmart/notification-service
+    newTag: dev
+  - name: larekmart/search-service
+    newTag: dev
+  - name: larekmart/inventory-service
+    newTag: dev
+  - name: larekmart/recommendation-service
+    newTag: dev
+  - name: larekmart/cart-service
+    newTag: dev
+  - name: larekmart/catalog-service
+    newTag: dev
+  - name: larekmart/shipping-service
+    newTag: dev
+  - name: larekmart/user-service
+    newTag: dev
+  - name: larekmart/media-service
+    newTag: dev
+  - name: larekmart/review-service
+    newTag: dev
+  - name: larekmart/wishlist-service
+    newTag: dev
+  - name: larekmart/promotion-service
+    newTag: dev
+  - name: larekmart/tax-service
+    newTag: dev
+  - name: larekmart/return-service
+    newTag: dev
+  - name: larekmart/pricing-service
+    newTag: dev
+  - name: larekmart/vendor-service
+    newTag: dev
+  - name: larekmart/seller-service
+    newTag: dev
+  - name: larekmart/commission-service
+    newTag: dev
+  - name: larekmart/payout-service
+    newTag: dev
+  - name: larekmart/fraud-service
+    newTag: dev
+  - name: larekmart/support-service
+    newTag: dev
+  - name: larekmart/email-service
+    newTag: dev

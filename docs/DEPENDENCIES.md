@@ -8,15 +8,20 @@ and applications never import each other.
 
 ```
 apps/client ─┐
-             ├─▶ @repo/types ─┬─▶ @repo/product-db ─▶ @prisma/client ─▶ PostgreSQL
-apps/admin ──┘                └─▶ @repo/order-db   ─▶ mongoose      ─▶ MongoDB
+apps/admin ──┼─▶ @repo/types
+apps/seller ─┘
 
 apps/product-service ─┬─▶ @repo/product-db
                       ├─▶ @repo/kafka ─▶ kafkajs
+                      ├─▶ @repo/opensearch ─▶ @opensearch-project/opensearch ─▶ OpenSearch
+                      ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
                       └─▶ @repo/types
+
+apps/inventory-service ─▶ @repo/inventory-db ─▶ @prisma/client ─▶ PostgreSQL
 
 apps/order-service ───┬─▶ @repo/order-db
                       ├─▶ @repo/kafka
+                      ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
                       └─▶ @repo/types
 
 apps/payment-service ─┬─▶ @repo/kafka
@@ -29,24 +34,155 @@ apps/auth-service ────┬─▶ @repo/kafka
 apps/email-service ───┬─▶ @repo/kafka
                       └─▶ @repo/types
 
-apps/analytic-service ┬─▶ @repo/kafka
-                      ├─▶ @repo/types
-                      └─▶ pg
+apps/analytic-service (Go) ┬─▶ Kafka (segmentio/kafka-go)
+                           ├─▶ PostgreSQL (jackc/pgx/v5 - pgxpool)
+                           ├─▶ Redis (redis/go-redis/v9)
+                           └─▶ Prometheus (prometheus/client_golang)
 
-apps/admin, apps/client ─▶ @repo/eslint-config, @repo/typescript-config
-all workspaces          ─▶ @repo/typescript-config
+apps/notification-service (Go) ┬─▶ Kafka (segmentio/kafka-go)
+                               ├─▶ PostgreSQL (pgxpool)
+                               └─▶ Redis (go-redis)
+
+apps/search-service ──────┬─▶ @repo/opensearch ─▶ @opensearch-project/opensearch ─▶ OpenSearch
+                          ├─▶ @repo/kafka
+                          ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
+                          └─▶ @repo/types
+
+apps/recommendation-service (Python) ┬─▶ Kafka (aiokafka)
+                                     ├─▶ PostgreSQL + pgvector (asyncpg)
+                                     ├─▶ Redis (redis-py + Celery broker)
+                                     └─▶ @repo/types (contracts mirror)
+
+apps/cart-service ─────────┬─▶ @repo/cart-db ─▶ mongoose ─▶ MongoDB
+                           ├─▶ @repo/kafka
+                           ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
+                           └─▶ @repo/types
+
+apps/user-service ─────────┬─▶ @repo/user-db ─▶ @prisma/client ─▶ PostgreSQL
+                           ├─▶ @repo/kafka
+                           ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
+                           ├─▶ @repo/monitoring
+                           └─▶ @repo/types
+
+apps/media-service ────────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (media_db)
+                           ├─▶ @repo/kafka
+                           ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
+                           ├─▶ @repo/monitoring
+                           ├─▶ @repo/types
+                           ├─▶ @aws-sdk/client-s3 + @aws-sdk/s3-request-presigner ─▶ S3/MinIO
+                           └─▶ sharp (worker image processing)
+
+apps/review-service ────────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (review_db)
+                           ├─▶ @repo/kafka
+                           ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
+                           ├─▶ @repo/monitoring
+                           └─▶ @repo/types
+
+apps/wishlist-service ──────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (larekmart_wishlist_db)
+                           ├─▶ @repo/kafka
+                           ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
+                           ├─▶ @repo/monitoring
+                           └─▶ @repo/types
+
+apps/promotion-service ─────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (larekmart_promotion_db)
+                           ├─▶ @repo/kafka
+                           ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
+                           ├─▶ @repo/monitoring
+                           └─▶ @repo/types
+
+apps/tax-service ───────────┬─▶ drizzle-orm + mysql2 ─▶ MySQL (tax_db)
+                           ├─▶ @repo/kafka
+                           ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
+                           ├─▶ @repo/monitoring
+                           └─▶ @repo/types
+
+apps/return-service ────────┬─▶ drizzle-orm + mysql2 ─▶ MySQL (return_db)
+                           ├─▶ @repo/kafka
+                           ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
+                           ├─▶ @repo/monitoring
+                           └─▶ @repo/types
+
+apps/pricing-service ───────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (pricing_db)
+                           ├─▶ @repo/kafka
+                           ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
+                           ├─▶ @repo/monitoring
+                           └─▶ @repo/types
+
+apps/vendor-service ────────┬─▶ @repo/vendor-db ─▶ @prisma/client ─▶ PostgreSQL (larekmart_vendor_db)
+                           ├─▶ @repo/kafka
+                           ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
+                           ├─▶ @repo/monitoring
+                           └─▶ @repo/types
+
+apps/seller-service ────────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (larekmart_seller_db)
+                           ├─▶ @repo/kafka
+                           ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
+                           ├─▶ @repo/monitoring
+                           └─▶ @repo/types
+
+apps/commission-service ────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (larekmart_commission_db)
+                           ├─▶ @repo/kafka
+                           ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
+                           ├─▶ @repo/monitoring
+                           ├─▶ decimal.js
+                           └─▶ @repo/types
+
+apps/payout-service ────────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (larekmart_payout_db)
+                           ├─▶ @repo/kafka
+                           ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
+                           ├─▶ @repo/monitoring
+                           ├─▶ decimal.js
+                           └─▶ @repo/types
+
+apps/fraud-service (Python) ┬─▶ SQLAlchemy async + asyncpg ─▶ PostgreSQL (larekmart_fraud_db)
+                           ├─▶ aiokafka ─▶ Kafka
+                           ├─▶ redis.asyncio ─▶ Redis
+                           ├─▶ scikit-learn + numpy + pandas
+                           └─▶ @repo/types (JSON contracts alignment)
+
+apps/support-service (NestJS) ┬─▶ @repo/support-db ─▶ @prisma/client ─▶ PostgreSQL (larekmart_support_db)
+                             ├─▶ @repo/kafka ─▶ kafkajs ─▶ Kafka
+                             ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
+                             ├─▶ socket.io ─▶ WebSockets
+                             ├─▶ @repo/monitoring
+                             └─▶ @repo/types
+
+apps/chat-service (Fastify) ─┬─▶ Drizzle ORM + pg ─▶ PostgreSQL (larekmart_chat_db)
+                             ├─▶ @repo/kafka ─▶ kafkajs ─▶ Kafka
+                             ├─▶ @socket.io/redis-adapter + ioredis ─▶ Redis
+                             ├─▶ socket.io ─▶ WebSockets
+                             ├─▶ @repo/monitoring
+                             └─▶ @repo/types
+
+apps/api-gateway ──────────┬─▶ @fastify/http-proxy
+                           ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
+                           ├─▶ @repo/monitoring
+                           └─▶ @repo/types
+
+apps/admin, apps/client, apps/seller ─▶ @repo/eslint-config, @repo/typescript-config
+all workspaces          ─▶ @repo/typescript-config, @repo/monitoring
 ```
 
 ## Package roles
 
-| Package                   | Kind         | Depends on                                  | Public surface                                              |
-| ------------------------- | ------------ | ------------------------------------------- | ----------------------------------------------------------- |
-| `@repo/kafka`             | leaf utility | `kafkajs`                                   | `createKafkaClient`, `createProducer`, `createConsumer`     |
-| `@repo/types`             | contract     | `@repo/product-db`, `@repo/order-db`, `zod` | API/domain types, Zod schemas, constants                    |
-| `@repo/product-db`        | persistence  | `@prisma/client`                            | `prisma` client + generated Prisma types                    |
-| `@repo/order-db`          | persistence  | `mongoose`                                  | `Order`, `OrderStatus`, `OrderSchemaType`, `connectOrderDB` |
-| `@repo/eslint-config`     | config       | eslint plugins                              | `base`, `next-js`, `react-internal`                         |
-| `@repo/typescript-config` | config       | —                                           | `base.json`, `nextjs.json`, `react-library.json`            |
+| Package                   | Kind         | Depends on                                                          | Public surface                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------- | ------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`@repo/monitoring`**    | leaf utility | —                                                                   | `createLogger`, `createHealthRegistry`, `createMetricsRegistry`, `createCounter`, `createHistogram`, `createCacheMetrics`, `measureAsync`, `withSpan`, `runWithTraceContext`, `getTraceContext`, `extractTraceContext`, `injectTraceContext`, `createTraceparent`, `parseTraceparent`, `initTelemetry`                                                                                                  |
+| `@repo/kafka`             | leaf utility | `kafkajs`                                                           | `createKafkaClient`, `createProducer`, `createConsumer`                                                                                                                                                                                                                                                                                                                                                 |
+| `@repo/redis`             | leaf utility | `ioredis`                                                           | `createRedisService`, `createRedisClient`, `createKeyBuilder`, `Redis` (client type), `cacheRead`, `cacheSet`, `cacheDel`, `cacheIncr`, `cacheExpire`, `bumpNamespaceVersion`, `getNamespaceVersion`, `checkRateLimit`, `checkRedisConnection`, `closeRedisClient`, `closeAllRedisClients`                                                                                                              |
+| `@repo/opensearch`        | leaf utility | `@opensearch-project/opensearch`, `@repo/types`, `@repo/monitoring` | `createOpenSearchClient`, `pingOpenSearch`, `Client`, `ensureProductIndexExists`, `pointAliasToIndex`, `createNewVersionedIndex`, `PRODUCT_INDEX_SETTINGS`, `buildProductSearchQuery`, `buildSearchFilters`, `buildAutocompleteQuery`, `searchProductDocuments`, `bulkIndexProducts`, `indexProductDocument`, `updateProductDocument`, `getProductDocument`, `deleteProductDocument`, `reindexProducts` |
+| `@repo/types`             | contract     | `@repo/product-db`, `@repo/order-db`, `zod`                         | API/domain types, Zod schemas, constants                                                                                                                                                                                                                                                                                                                                                                |
+| `@repo/product-db`        | persistence  | `@prisma/client`                                                    | `prisma` client + generated Prisma types                                                                                                                                                                                                                                                                                                                                                                |
+| `@repo/inventory-db`      | persistence  | `@prisma/client`                                                    | `prisma` client, inventory/reservation/ledger models, and transactional stock operations                                                                                                                                                                                                                                                                                                                |
+| `@repo/order-db`          | persistence  | `mongoose`                                                          | `Order` (hashed sharding on `{ userId: "hashed" }` + scatter-gather mitigation indexes), `OutboxEvent` (transactional outbox with 7-day TTL), `createOutboxEvent`, `OrderStatus`, `OrderSchemaType`, `connectOrderDB`                                                                                                                                                                                   |
+| `@repo/cart-db`           | persistence  | `mongoose`                                                          | `Cart`, `ProcessedEvent`, `ICart`, `ICartItem`, `ICartCoupon`, `ICartAdjustment`, `ICartPricing`, `ICartPricingSnapshot`, `CartStatus`, `connectCartDB`                                                                                                                                                                                                                                                 |
+| `@repo/catalog-db`        | persistence  | `@prisma/client`                                                    | Prisma catalog schema with dual client exports (`readPrisma` for read-replicas & `prisma` for primary writes) for catalog read projections                                                                                                                                                                                                                                                              |
+| `@repo/shipping-db`       | persistence  | `@prisma/client`                                                    | Prisma shipping schema, shipments, methods, carrier tracking events and packages                                                                                                                                                                                                                                                                                                                        |
+| `@repo/user-db`           | persistence  | `@prisma/client`                                                    | Prisma user schema, profiles, addresses, preferences, settings, and idempotency events                                                                                                                                                                                                                                                                                                                  |
+| `@repo/vendor-db`         | persistence  | `@prisma/client`                                                    | Prisma vendor schema, business profiles, KYB documents, verifications, members, and status history                                                                                                                                                                                                                                                                                                      |
+| `@repo/support-db`        | persistence  | `@prisma/client`                                                    | Prisma support schema, tickets, messages, assignments, SLA policies, and ticket history                                                                                                                                                                                                                                                                                                                 |
+| `@repo/eslint-config`     | config       | eslint plugins                                                      | `base`, `next-js`, `react-internal`                                                                                                                                                                                                                                                                                                                                                                     |
+| `@repo/typescript-config` | config       | —                                                                   | `base.json`, `nextjs.json`, `react-library.json`                                                                                                                                                                                                                                                                                                                                                        |
 
 ## Boundary rules
 
@@ -65,6 +201,10 @@ all workspaces          ─▶ @repo/typescript-config
 
 ## Watch-outs
 
+- The Redis key namespace is applied by the `@repo/redis` handle
+  (`createRedisService` → `keys`), never by the client. Handing an already-prefixed key to
+  a cache helper double-prefixes it (`search:v1:search:v1:...`) and quietly creates a
+  second keyspace.
 - `@repo/types` sits on top of both database packages. Adding runtime logic there that
   pulls in Prisma/Mongoose would drag database clients into frontend bundles. Prefer
   `import type` for the persistence-derived types.

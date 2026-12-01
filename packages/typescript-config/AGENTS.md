@@ -9,11 +9,11 @@ This package provides shared TypeScript configuration bases (`tsconfig.json`) ac
 ## Configurations
 
 - `base.json`: Base configuration for Node.js services and shared libraries. Enables `strict`, `noUncheckedIndexedAccess`, `isolatedModules`, `module: ESNext`, and `moduleResolution: bundler`.
-- `nextjs.json`: Extended configuration tailored for Next.js 15 App Router applications (`apps/client`, `apps/admin`). Includes Next.js plugins and JSX options.
+- `nextjs.json`: Extended configuration tailored for Next.js 16 App Router applications (`apps/client`, `apps/admin`). Includes Next.js plugins and JSX options.
 - `react-library.json`: Configuration for React component libraries.
 
 ## Rules
 
 - **Do Not Weaken Strictness**: Never disable `strict` or `noUncheckedIndexedAccess`.
 - **Global Impact**: Any modification to `base.json` or `nextjs.json` directly affects every workspace.
-- **Verification**: Run `pnpm check-types` from the repository root after any edit to verify that all 13 workspaces compile cleanly.
+- **Verification**: Run `pnpm check-types` from the repository root after any edit to verify that all 21 workspaces compile cleanly.

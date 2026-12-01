@@ -4,13 +4,20 @@
   "main": "./src/index.ts",
   "type": "module",
   "scripts": {
-    "check-types": "tsc --noEmit"
+    "topics:init": "tsx src/init-topics.ts",
+    "schemas:init": "tsx src/init-schemas.ts",
+    "dlq": "tsx src/dlq/cli.ts",
+    "check-types": "tsc --noEmit",
+    "test": "tsx tests/consumer-dlq.test.ts && tsx tests/consumer-batch.test.ts && tsx tests/dlq-replayer.test.ts && tsx tests/schema-registry.test.ts"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "^24.3.1"
+    "@types/node": "^24.3.1",
+    "tsx": "^4.20.5"
   },
   "dependencies": {
+    "@repo/monitoring": "workspace:*",
+    "@repo/opensearch": "workspace:*",
     "kafkajs": "^2.2.4"
   }
 }

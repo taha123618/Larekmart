@@ -6,14 +6,25 @@ import {
   getProducts,
   updateProduct,
 } from "../controllers/product.controller";
-import { shouldBeAdmin } from "../middleware/authMiddleware";
+import {
+  backfillSearchIndexHandler,
+  searchProducts,
+} from "../controllers/search.controller";
+import {
+  shouldBeAdmin,
+  shouldBeSellerOrAdmin,
+} from "../middleware/authMiddleware";
 
 const router: Router = Router();
 
-router.post("/", createProduct);
-router.put("/:id", shouldBeAdmin, updateProduct);
-router.delete("/:id", shouldBeAdmin, deleteProduct);
+router.post("/", shouldBeSellerOrAdmin, createProduct);
+router.post("/backfill-search", shouldBeAdmin, backfillSearchIndexHandler);
+router.put("/:id", shouldBeSellerOrAdmin, updateProduct);
+router.patch("/:id", shouldBeSellerOrAdmin, updateProduct);
+router.delete("/:id", shouldBeSellerOrAdmin, deleteProduct);
 router.get("/", getProducts);
+// Must be registered before "/:id" so it is not captured as a product id.
+router.get("/search", searchProducts);
 router.get("/:id", getProduct);
 
 export default router;

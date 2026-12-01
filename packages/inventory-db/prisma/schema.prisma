@@ -1,0 +1,133 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum WarehouseStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum InventoryItemStatus {
+  ACTIVE
+  LOW_STOCK
+  OUT_OF_STOCK
+  INACTIVE
+}
+
+enum InventoryMovementType {
+  PURCHASE
+  RESTOCK
+  RESERVE
+  RELEASE
+  SALE
+  RETURN
+  ADJUSTMENT
+  DAMAGE
+  TRANSFER_IN
+  TRANSFER_OUT
+}
+
+enum InventoryReservationStatus {
+  RESERVED
+  CONFIRMED
+  RELEASED
+  EXPIRED
+}
+
+model Warehouse {
+  id        String          @id @default(cuid())
+  name      String
+  code      String          @unique
+  status    WarehouseStatus @default(ACTIVE)
+  address   String?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  items     InventoryItem[]
+
+  @@index([status])
+  @@map("warehouses")
+}
+
+model InventoryItem {
+  id                String                       @id @default(cuid())
+  productId         Int
+  variantId         String
+  warehouseId       String
+  quantity          Int                          @default(0)
+  reservedQuantity  Int                          @default(0)
+  soldQuantity      Int                          @default(0)
+  availableQuantity Int                          @default(0)
+  reorderPoint      Int                          @default(0)
+  status            InventoryItemStatus          @default(ACTIVE)
+  version           Int                          @default(0)
+  createdAt         DateTime                     @default(now())
+  updatedAt         DateTime                     @updatedAt
+  warehouse         Warehouse?                   @relation(fields: [warehouseId], references: [id])
+  reservations      InventoryReservation[]
+  movements         InventoryMovement[]
+
+  @@unique([productId, variantId, warehouseId])
+  @@index([productId])
+  @@index([warehouseId])
+  @@index([status])
+  @@map("inventory_items")
+}
+
+model InventoryReservation {
+  id              String                        @id @default(cuid())
+  userId          String
+  inventoryItemId String
+  quantity        Int
+  referenceType   String
+  referenceId     String
+  status          InventoryReservationStatus   @default(RESERVED)
+  expiresAt       DateTime
+  createdAt       DateTime                      @default(now())
+  updatedAt       DateTime                      @updatedAt
+  inventoryItem   InventoryItem                 @relation(fields: [inventoryItemId], references: [id])
+
+  @@index([inventoryItemId, status])
+  @@index([userId, status])
+  @@index([expiresAt, status])
+  @@unique([referenceType, referenceId, inventoryItemId])
+  @@map("inventory_reservations")
+}
+
+model InventoryMovement {
+  id              String                @id @default(cuid())
+  inventoryItemId String
+  type            InventoryMovementType
+  quantity        Int
+  referenceType   String?
+  referenceId     String?
+  reason          String?
+  metadata        Json?
+  createdAt       DateTime              @default(now())
+  inventoryItem   InventoryItem         @relation(fields: [inventoryItemId], references: [id])
+
+  @@index([inventoryItemId, createdAt])
+  @@index([type, createdAt])
+  @@index([referenceType, referenceId])
+  @@map("inventory_movements")
+}
+
+model OutboxEvent {
+  id            String   @id @default(uuid()) @db.Uuid
+  aggregatetype String   @map("aggregatetype") @db.VarChar(255)
+  aggregateid   String   @map("aggregateid") @db.VarChar(255)
+  type          String   @map("type") @db.VarChar(255)
+  payload       Json     @map("payload")
+  timestamp     DateTime @default(now()) @map("timestamp") @db.Timestamptz(6)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt])
+  @@index([type])
+  @@map("outbox_events")
+}

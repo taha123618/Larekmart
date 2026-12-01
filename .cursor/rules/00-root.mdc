@@ -16,15 +16,44 @@ mirror for Cursor; when they disagree, `AGENTS.md` wins.
 
 ## Golden Rules
 - **Monorepo:** pnpm 9 + Turborepo. Use `pnpm` and `pnpm --filter <workspace>` — never npm or yarn.
+- **MLOps Work:** Load `.agents/skills/mlops-standards/SKILL.md` before any ML/AI feature. `pnpm audit:mlops` must pass. Full rules in `AGENTS.md § 4.5`.
+- **DevSecOps Work:** Load `.agents/skills/devsecops-standards/SKILL.md` before any container, Kubernetes, CI/CD, or security change. `pnpm test:dast` must pass all 8 OWASP phases. Full rules in `AGENTS.md § 4.6`.
+- **Skills Sync:** After editing any skill in `.agents/skills/`, run `pnpm skills:sync`.
 - **Boundaries:** apps depend on packages; packages never depend on apps. Never import one app's code into another.
 - **Contracts:** shared types and Zod schemas live in `@repo/types`.
 - **Service integration is Kafka-only.** No direct HTTP calls between backend services.
   Producers send `{ value: payload }`; consumers read `message.value`.
 - **Auth is Clerk.** Backends gate routes with `shouldBeUser` / `shouldBeAdmin`; admin
-  requires `sessionClaims.metadata.role === "admin"`.
+  requires `sessionClaims.metadata.role === "admin"`. Never use `CLERK_SECRET_KEY` as an
+  HMAC key: verify direct Bearer tokens with `CLERK_JWT_KEY` (RS256) or an explicit
+  `CLERK_JWT_HMAC_KEY` test fixture, and enforce `exp`/`nbf`. Dev identity bypasses must be
+  explicit opt-in env flags, never implied by a missing `NODE_ENV`.
+- **Trust boundaries.** Strip client identity headers at the gateway, never let the internal
+  secret grant admin to a proxied user, and never key rate limits on client-supplied headers.
+  `TRUST_PROXY` must match the real proxy hop count.
 - **Never** commit secrets or `.env` files, edit `packages/product-db/generated/**`, or
   weaken TypeScript strictness.
 - **Scope your instructions:** read the `AGENTS.md` in the workspace you are editing
   (`apps/*/AGENTS.md`, `packages/*/AGENTS.md`) before making changes.
-- **Verify:** `pnpm check-types` always; add `pnpm build` (Next apps, payment-service)
-  and `pnpm lint` (admin, client) when relevant. No test runner is configured.
+- **Verify:** `pnpm check-types` always; add `pnpm build` (frontend apps: client, admin, seller, plus payment-service)
+  and `pnpm lint` (client, admin, seller) when relevant; run test suites with `pnpm test` (`docs/TESTING.md`).
+- **Chaos:** multi-database sagas and mixed traffic are validated with the Chaos Mesh
+  manifests in `infrastructure/chaos/` (including `flash-sale-mixed-traffic.yaml`, which runs
+  order-plane latency and catalog replica lag in parallel during checkout). Keep the manifests,
+  README, and docs/plans in sync.
+- **Hyperscale Flash-Sale Hardening:** Asynchronous Redis <1ms claim + HTTP 202 Accepted + Kafka
+  SKU-keyed micro-batching into PostgreSQL (`batchReserveInventory`), dynamic bulkhead thresholds
+  at the gateway, and PgBouncer :6432 connection multiplexing. See `docs/plans/hyperscale-flash-sale-architecture-hardening.md`.
+- **Distributed Order Saga & Stock Compensation:** Eager stock release on Stripe session expiration (`payment.failed`)
+  and full Redis Stock Gatekeeper restoration on `order.cancelled`, eliminating phantom stock depletion. See `docs/plans/distributed-order-saga-and-stock-compensation.md`.
+- **OpenSearch Real-Time Bulk Indexing:** Kafka `subscribeBatch` (100 docs per batch) with OpenSearch `_bulk`
+  API in `search-service`, cutting 99% HTTP overhead and Redis cache invalidation churn. See `docs/plans/opensearch-real-time-bulk-indexing-pipeline.md`.
+- **Multi-Pod WebSocket Synchronization:** Go `notification-service` bridges real-time WebSocket clients across
+  scaled pods using a shared Redis Pub/Sub channel (`notifications:ws:broadcast`) with local userMap filtering,
+  loop suppression, and fail-open resilience. See `docs/plans/notification-service-redis-pubsub-websocket-sync.md`.
+- **Plans & Architecture Index:** Always consult authoritative plans in `docs/plans/` before designing
+  complex features (Hyperscale, Security Audit, Commission & Payout, Outbox, Idempotency).
+- **Mandatory Senior Engineering Quality Gates:** Every new feature and infrastructure change must pass:
+  - *DevOps & Cloud Architect* (`.agents/skills/docker-devops/SKILL.md`): Analyze the entire project first, justify every infrastructure component against real bottlenecks/reliability needs, produce a prioritized assessment (`Current State`, `Problems & Gaps`, `Recommended Architecture`, `Critical` -> `Future`) with per-service evaluation, and enforce Turbo prune multi-stage non-root Docker builds, K8s Kustomize manifests with CPU/memory limits and health probes, Prometheus + Node Exporter/Grafana/Alertmanager observability, structured JSON logging without credentials, OpenTelemetry W3C tracing, GitOps evaluation (only if justified), backup/DR restore tests, CI/CD automation, and final validation.
+  - *SQA Engineer* (`.agents/skills/testing/SKILL.md`): Analyze the full architecture, auth/RBAC, APIs, DB schemas/migrations, UI flows, real-time/queues, and existing coverage first, prioritize critical business flows across the 15-Pillar quality strategy (Unit, Integration, API, Playwright E2E across Chromium/Firefox/WebKit, DB, RBAC, Validation, DAST `pnpm test:dast`, k6 flash-sale benchmarks), 100% test pass, 0 TS errors.
+  - *Cybersecurity Engineer*: Zero-trust perimeter header sanitization, RS256 JWT validation, constant-time secret comparison, 100% parameterized SQL, and strict file upload magic-byte verification with quarantine.

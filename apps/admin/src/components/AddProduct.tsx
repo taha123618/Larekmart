@@ -7,6 +7,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useForm } from "react-hook-form";
+import { useState } from "react";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -29,26 +30,16 @@ import {
 import { Button } from "./ui/button";
 import { Textarea } from "./ui/textarea";
 import { Checkbox } from "./ui/checkbox";
-import { ScrollArea } from "./ui/scroll-area";
 import { CategoryType, colors, ProductFormSchema, sizes } from "@repo/types";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import { useAuth } from "@clerk/nextjs";
-
-// const categories = [
-//   "T-shirts",
-//   "Shoes",
-//   "Accessories",
-//   "Bags",
-//   "Dresses",
-//   "Jackets",
-//   "Gloves",
-// ] as const;
+import { uploadProductImage } from "@/services/media.service";
+import { getApiGatewayUrl } from "@/services/gateway.service";
 
 const fetchCategories = async () => {
-  const res = await fetch(
-    `${process.env.NEXT_PUBLIC_PRODUCT_SERVICE_URL}/categories`,
-  );
+  const productServiceUrl = getApiGatewayUrl();
+  const res = await fetch(`${productServiceUrl}/api/v1/categories`);
 
   if (!res.ok) {
     throw new Error("Failed to fetch categories!");
@@ -58,6 +49,17 @@ const fetchCategories = async () => {
 };
 
 const AddProduct = () => {
+  // Stable owner id grouping draft media uploaded in this session, before
+  // the product row exists. media-service's product.created consumer
+  // reassigns ownership to the real product id once the product is created.
+  const [draftOwnerId] = useState(() => {
+    // crypto.randomUUID() (browser Crypto API) — no Node deps in client code.
+    if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+      return `draft-${crypto.randomUUID()}`;
+    }
+    return `draft-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  });
+
   const form = useForm<z.infer<typeof ProductFormSchema>>({
     resolver: zodResolver(ProductFormSchema),
     defaultValues: {
@@ -72,7 +74,7 @@ const AddProduct = () => {
     },
   });
 
-  const { isPending, error, data } = useQuery({
+  const { data } = useQuery({
     queryKey: ["categories"],
     queryFn: fetchCategories,
   });
@@ -81,18 +83,16 @@ const AddProduct = () => {
 
   const mutation = useMutation({
     mutationFn: async (data: z.infer<typeof ProductFormSchema>) => {
+      const productServiceUrl = getApiGatewayUrl();
       const token = await getToken();
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_PRODUCT_SERVICE_URL}/products`,
-        {
-          method: "POST",
-          body: JSON.stringify(data),
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
+      const res = await fetch(`${productServiceUrl}/api/v1/products`, {
+        method: "POST",
+        body: JSON.stringify(data),
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
         },
-      );
+      });
       if (!res.ok) {
         throw new Error("Failed to create product!");
       }
@@ -106,16 +106,19 @@ const AddProduct = () => {
   });
 
   return (
-    <SheetContent>
-      <ScrollArea className="h-screen">
-        <SheetHeader>
-          <SheetTitle className="mb-4">Add Product</SheetTitle>
-          <SheetDescription asChild>
-            <Form {...form}>
-              <form
-                className="space-y-8"
-                onSubmit={form.handleSubmit((data) => mutation.mutate(data))}
-              >
+    <SheetContent className="overflow-y-auto sm:max-w-2xl">
+      <SheetHeader className="pb-4 border-b">
+        <SheetTitle>Add Product</SheetTitle>
+        <SheetDescription>
+          Publish a new merchandise product item with variants and media assets.
+        </SheetDescription>
+      </SheetHeader>
+      <div className="py-4">
+        <Form {...form}>
+          <form
+            className="space-y-6"
+            onSubmit={form.handleSubmit((data) => mutation.mutate(data))}
+          >
                 <FormField
                   control={form.control}
                   name="name"
@@ -332,45 +335,67 @@ const AddProduct = () => {
                               </div>
                               <Input
                                 type="file"
-                                accept="image/*"
+                                accept="image/jpeg,image/png,image/webp"
                                 onChange={async (e) => {
                                   const file = e.target.files?.[0];
                                   if (file) {
+                                    // Client-side pre-checks only; media-service
+                                    // re-validates size, MIME, and magic bytes.
+                                    const MAX_SIZE_BYTES = 10 * 1024 * 1024;
+                                    if (file.size > MAX_SIZE_BYTES) {
+                                      toast.error(
+                                        "Image file size exceeds the 10MB limit!",
+                                      );
+                                      e.target.value = "";
+                                      return;
+                                    }
+                                    const ALLOWED_MIME_TYPES = [
+                                      "image/jpeg",
+                                      "image/png",
+                                      "image/webp",
+                                    ];
+                                    if (
+                                      !ALLOWED_MIME_TYPES.includes(file.type)
+                                    ) {
+                                      toast.error(
+                                        "Only JPEG, PNG, and WebP images are permitted!",
+                                      );
+                                      e.target.value = "";
+                                      return;
+                                    }
+
                                     try {
-                                      const formData = new FormData();
-                                      formData.append("file", file);
-                                      formData.append(
-                                        "upload_preset",
-                                        "ecommerce",
+                                      // Presigned direct-to-storage upload via
+                                      // media-service; returns a mediaId that the
+                                      // product references instead of a URL.
+                                      const mediaId = await uploadProductImage(
+                                        file,
+                                        draftOwnerId,
+                                        getToken,
                                       );
-
-                                      const res = await fetch(
-                                        `https://api.cloudinary.com/v1_1/${process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME}/image/upload`,
-                                        {
-                                          method: "POST",
-                                          body: formData,
-                                        },
+                                      const currentImages =
+                                        form.getValues("images") || {};
+                                      form.setValue("images", {
+                                        ...currentImages,
+                                        [color]: mediaId,
+                                      });
+                                      toast.success(
+                                        "Image uploaded — processing variants in background",
                                       );
-                                      const data = await res.json();
-
-                                      if (data.secure_url) {
-                                        const currentImages =
-                                          form.getValues("images") || {};
-                                        form.setValue("images", {
-                                          ...currentImages,
-                                          [color]: data.secure_url,
-                                        });
-                                      }
                                     } catch (error) {
                                       console.log(error);
-                                      toast.error("Upload failed!");
+                                      toast.error(
+                                        error instanceof Error
+                                          ? error.message
+                                          : "Upload failed!",
+                                      );
                                     }
                                   }
                                 }}
                               />
                               {field.value?.[color] ? (
                                 <span className="text-green-600 text-sm">
-                                  Image selected
+                                  Uploaded ✓
                                 </span>
                               ) : (
                                 <span className="text-red-600 text-sm">
@@ -384,18 +409,16 @@ const AddProduct = () => {
                     </FormItem>
                   )}
                 />
-                <Button
-                  type="submit"
-                  disabled={mutation.isPending}
-                  className="disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {mutation.isPending ? "Submitting..." : "Submit"}
-                </Button>
-              </form>
-            </Form>
-          </SheetDescription>
-        </SheetHeader>
-      </ScrollArea>
+            <Button
+              type="submit"
+              disabled={mutation.isPending}
+              className="w-full disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {mutation.isPending ? "Submitting..." : "Submit"}
+            </Button>
+          </form>
+        </Form>
+      </div>
     </SheetContent>
   );
 };

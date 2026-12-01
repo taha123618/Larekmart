@@ -1,0 +1,260 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: larekmart
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: larekmart
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    # Allow DNS resolution via kube-dns / CoreDNS in kube-system
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-frontends-and-gateway
+  namespace: larekmart
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: ["frontend", "api-gateway", "client", "admin", "seller"]
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 3002
+        - protocol: TCP
+          port: 3003
+        - protocol: TCP
+          port: 3004
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-gateway-to-backend-services
+  namespace: larekmart
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: ["backend"]
+  policyTypes:
+    - Ingress
+  ingress:
+    # Only API Gateway can initiate HTTP connections to backend services (Zero Trust)
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: api-gateway
+      ports:
+        - protocol: TCP
+          port: 8000
+        - protocol: TCP
+          port: 8001
+        - protocol: TCP
+          port: 8002
+        - protocol: TCP
+          port: 8003
+        - protocol: TCP
+          port: 8004
+        - protocol: TCP
+          port: 8005
+        - protocol: TCP
+          port: 8006
+        - protocol: TCP
+          port: 8007
+        - protocol: TCP
+          port: 8008
+        - protocol: TCP
+          port: 8009
+        - protocol: TCP
+          port: 8010
+        - protocol: TCP
+          port: 8011
+        - protocol: TCP
+          port: 8012
+        - protocol: TCP
+          port: 8013
+        - protocol: TCP
+          port: 8014
+        - protocol: TCP
+          port: 8015
+        - protocol: TCP
+          port: 8016
+        - protocol: TCP
+          port: 8017
+        - protocol: TCP
+          port: 8018
+        - protocol: TCP
+          port: 8019
+        - protocol: TCP
+          port: 8020
+        - protocol: TCP
+          port: 8021
+        - protocol: TCP
+          port: 8022
+        - protocol: TCP
+          port: 8023
+        - protocol: TCP
+          port: 8024
+        - protocol: TCP
+          port: 8025
+        - protocol: TCP
+          port: 8026
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-prometheus-scrape
+  namespace: larekmart
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    # Allow Prometheus scrapers to poll metrics
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 9090
+        - protocol: TCP
+          port: 8000
+        - protocol: TCP
+          port: 8001
+        - protocol: TCP
+          port: 8002
+        - protocol: TCP
+          port: 8003
+        - protocol: TCP
+          port: 8004
+        - protocol: TCP
+          port: 8005
+        - protocol: TCP
+          port: 8006
+        - protocol: TCP
+          port: 8007
+        - protocol: TCP
+          port: 8008
+        - protocol: TCP
+          port: 8009
+        - protocol: TCP
+          port: 8010
+        - protocol: TCP
+          port: 8011
+        - protocol: TCP
+          port: 8012
+        - protocol: TCP
+          port: 8013
+        - protocol: TCP
+          port: 8014
+        - protocol: TCP
+          port: 8015
+        - protocol: TCP
+          port: 8016
+        - protocol: TCP
+          port: 8017
+        - protocol: TCP
+          port: 8018
+        - protocol: TCP
+          port: 8019
+        - protocol: TCP
+          port: 8020
+        - protocol: TCP
+          port: 8021
+        - protocol: TCP
+          port: 8022
+        - protocol: TCP
+          port: 8023
+        - protocol: TCP
+          port: 8024
+        - protocol: TCP
+          port: 8025
+        - protocol: TCP
+          port: 8026
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-cluster-egress
+  namespace: larekmart
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    # Allow communication to Kafka, Redis, PgBouncer, MongoDB, MySQL, and OpenSearch within namespace
+    - to:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 9092   # Kafka
+        - protocol: TCP
+          port: 6379   # Redis
+        - protocol: TCP
+          port: 6432   # PgBouncer
+        - protocol: TCP
+          port: 5432   # PostgreSQL
+        - protocol: TCP
+          port: 27017  # MongoDB
+        - protocol: TCP
+          port: 3306   # MySQL
+        - protocol: TCP
+          port: 9200   # OpenSearch
+        - protocol: TCP
+          port: 8081   # Schema Registry
+        - protocol: TCP
+          port: 4317   # OTel Collector gRPC
+        - protocol: TCP
+          port: 4318   # OTel Collector HTTP
+        - protocol: TCP
+          port: 3100   # Loki
+        - protocol: TCP
+          port: 8080   # API Gateway
+    # Allow HTTPS egress for external third-party APIs (Stripe, Clerk, Resend)
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.169.254/32 # Block AWS instance metadata service (SSRF prevention)
+      ports:
+        - protocol: TCP
+          port: 443

@@ -1,0 +1,73 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: larekmart-common-config
+  namespace: larekmart
+data:
+  NODE_ENV: "production"
+  APP_ENV: "production"
+  LOG_LEVEL: "info"
+  PORT: "8000"
+
+  # API Gateway is fronted by the ingress controller: trust exactly one proxy
+  # hop so client IPs are resolved without accepting arbitrary X-Forwarded-For.
+  TRUST_PROXY: "1"
+  CORS_ORIGIN: "https://larekmart.com,https://admin.larekmart.com,https://seller.larekmart.com"
+
+  # Kafka Message Bus
+  KAFKA_BROKERS: "kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092"
+  KAFKA_CLIENT_ID: "larekmart-production"
+
+  # Redis Cache & Queues
+  REDIS_URL: "redis://redis-master.larekmart.svc.cluster.local:6379"
+
+  # OpenSearch
+  OPENSEARCH_NODE: "http://opensearch.larekmart.svc.cluster.local:9200"
+
+  # PostgreSQL Host (Cloud SQL / RDS / In-cluster Operator)
+  POSTGRES_HOST: "postgres-cluster.larekmart.svc.cluster.local"
+  POSTGRES_READ_REPLICA_HOST: "postgres-replica.larekmart.svc.cluster.local"
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: "postgres"
+
+  # MongoDB Host (Atlas / MongoDB Community Operator)
+  MONGODB_HOST: "mongodb-service.larekmart.svc.cluster.local"
+  MONGODB_PORT: "27017"
+  MONGODB_DATABASE: "larekmart_orders"
+
+  # Frontend Dynamic Runtime Ingress Endpoints
+  CLIENT_API_GATEWAY_URL: ""
+  CLIENT_WS_URL: "wss://larekmart.com/ws"
+  ADMIN_API_GATEWAY_URL: ""
+  ADMIN_WS_URL: "wss://admin.larekmart.com/ws"
+  SELLER_API_GATEWAY_URL: ""
+  SELLER_WS_URL: "wss://seller.larekmart.com/ws"
+
+  # Internal Service Discovery URLs
+  PRODUCT_SERVICE_URL: "http://product-service.larekmart.svc.cluster.local:8000"
+  ORDER_SERVICE_URL: "http://order-service.larekmart.svc.cluster.local:8001"
+  PAYMENT_SERVICE_URL: "http://payment-service.larekmart.svc.cluster.local:8002"
+  AUTH_SERVICE_URL: "http://auth-service.larekmart.svc.cluster.local:8003"
+  ANALYTIC_SERVICE_URL: "http://analytic-service.larekmart.svc.cluster.local:8004"
+  NOTIFICATION_SERVICE_URL: "http://notification-service.larekmart.svc.cluster.local:8005"
+  SEARCH_SERVICE_URL: "http://search-service.larekmart.svc.cluster.local:8006"
+  INVENTORY_SERVICE_URL: "http://inventory-service.larekmart.svc.cluster.local:8007"
+  RECOMMENDATION_SERVICE_URL: "http://recommendation-service.larekmart.svc.cluster.local:8008"
+  CART_SERVICE_URL: "http://cart-service.larekmart.svc.cluster.local:8009"
+  CATALOG_SERVICE_URL: "http://catalog-service.larekmart.svc.cluster.local:8010"
+  SHIPPING_SERVICE_URL: "http://shipping-service.larekmart.svc.cluster.local:8011"
+  USER_SERVICE_URL: "http://user-service.larekmart.svc.cluster.local:8012"
+  MEDIA_SERVICE_URL: "http://media-service.larekmart.svc.cluster.local:8013"
+  REVIEW_SERVICE_URL: "http://review-service.larekmart.svc.cluster.local:8014"
+  WISHLIST_SERVICE_URL: "http://wishlist-service.larekmart.svc.cluster.local:8015"
+  PROMOTION_SERVICE_URL: "http://promotion-service.larekmart.svc.cluster.local:8016"
+  TAX_SERVICE_URL: "http://tax-service.larekmart.svc.cluster.local:8017"
+  RETURN_SERVICE_URL: "http://return-service.larekmart.svc.cluster.local:8018"
+  PRICING_SERVICE_URL: "http://pricing-service.larekmart.svc.cluster.local:8019"
+  VENDOR_SERVICE_URL: "http://vendor-service.larekmart.svc.cluster.local:8020"
+  SELLER_SERVICE_URL: "http://seller-service.larekmart.svc.cluster.local:8021"
+  COMMISSION_SERVICE_URL: "http://commission-service.larekmart.svc.cluster.local:8022"
+  PAYOUT_SERVICE_URL: "http://payout-service.larekmart.svc.cluster.local:8023"
+  FRAUD_SERVICE_URL: "http://fraud-service.larekmart.svc.cluster.local:8024"
+  SUPPORT_SERVICE_URL: "http://support-service.larekmart.svc.cluster.local:8025"
+  CHAT_SERVICE_URL: "http://chat-service.larekmart.svc.cluster.local:8026"

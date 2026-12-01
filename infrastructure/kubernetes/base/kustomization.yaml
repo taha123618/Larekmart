@@ -1,0 +1,63 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: larekmart
+
+resources:
+  - namespace.yaml
+  - configmaps/common-config.yaml
+  - configmaps/redis-cluster-config.yaml
+  - secrets/secret-templates.yaml
+  - secrets/secret-store.yaml
+  - secrets/external-secrets.yaml
+  - ingress.yaml
+  - frontends/client.yaml
+  - frontends/admin.yaml
+  - frontends/seller.yaml
+  - services/api-gateway.yaml
+  - services/product-service.yaml
+  - services/order-service.yaml
+  - services/payment-service.yaml
+  - services/auth-service.yaml
+  - services/analytic-service.yaml
+  - services/notification-service.yaml
+  - services/search-service.yaml
+  - services/inventory-service.yaml
+  - services/recommendation-service.yaml
+  - services/cart-service.yaml
+  - services/catalog-service.yaml
+  - services/shipping-service.yaml
+  - services/user-service.yaml
+  - services/media-service.yaml
+  - services/review-service.yaml
+  - services/wishlist-service.yaml
+  - services/promotion-service.yaml
+  - services/tax-service.yaml
+  - services/return-service.yaml
+  - services/pricing-service.yaml
+  - services/vendor-service.yaml
+  - services/seller-service.yaml
+  - services/commission-service.yaml
+  - services/payout-service.yaml
+  - services/fraud-service.yaml
+  - services/support-service.yaml
+  - services/chat-service.yaml
+  - workers/email-service.yaml
+  - autoscaling/hpa.yaml
+  - autoscaling/keda-scaledobjects.yaml
+  - pdb/pod-disruption-budgets.yaml
+  - rbac/service-accounts.yaml
+  - security/kyverno-policies.yaml
+  - network-policies/network-policies.yaml
+  - mlops/mlops-rbac.yaml
+  - mlops/mlops-network-policy.yaml
+  - mlops/mlflow-server.yaml
+  - mlops/retraining-cronjobs.yaml
+  - messaging/kafka-cluster.yaml
+  - messaging/schema-registry.yaml
+  - messaging/debezium-cdc.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: larekmart
+      app.kubernetes.io/managed-by: kustomize

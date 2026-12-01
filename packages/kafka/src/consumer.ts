@@ -1,11 +1,330 @@
-import type { Kafka, Consumer } from "kafkajs";
+import type { Kafka, Consumer, Producer } from "kafkajs";
+import {
+  createLogger,
+  captureError,
+  measureAsync,
+  extractTraceContext,
+  runWithTraceContext,
+} from "@repo/monitoring";
+import { getTopicPartitionCount } from "./init-topics.js";
+import { schemaRegistry } from "./schema-registry/client.js";
 
-export const createConsumer = (kafka: Kafka, groupId: string) => {
-  const consumer: Consumer = kafka.consumer({ groupId });
+/** Delay before the first retry during consumer connect/subscribe; doubles on every attempt. */
+const RETRY_BASE_DELAY_MS = 2_000;
+/** Upper bound so a permanently down broker does not back off into a hang. */
+const RETRY_MAX_DELAY_MS = 30_000;
+/** Total retry budget for broker operations during cluster elections and cold monorepo boot. */
+const RETRY_MAX_ATTEMPTS = 8;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export interface ConsumerRetryOptions {
+  /**
+   * Whether to route failed messages to `<topic>.dlq` upon terminal failure.
+   * Defaults to `true`.
+   */
+  enableDlq?: boolean;
+  /**
+   * Maximum handler execution retries before terminal DLQ routing.
+   * Defaults to `3`.
+   */
+  maxRetries?: number;
+  /**
+   * Initial backoff delay for handler retries in milliseconds.
+   * Defaults to `1000`.
+   */
+  initialRetryDelayMs?: number;
+  /**
+   * Exponential backoff multiplier.
+   * Defaults to `2`.
+   */
+  backoffMultiplier?: number;
+  /**
+   * Suffix appended to topic name for dead-letter queue.
+   * Defaults to `".dlq"`.
+   */
+  dlqTopicSuffix?: string;
+}
+
+export interface KafkaBatchItem<T = unknown> {
+  topic: string;
+  partition: number;
+  offset: string;
+  key?: Buffer | string | null;
+  value: T;
+  rawPayload: string;
+  timestamp: string;
+  headers: Record<string, string | undefined>;
+}
+
+export interface KafkaBatchConsumerConfig<T = unknown> {
+  topicName: string;
+  batchSize?: number;
+  topicHandler: (batch: KafkaBatchItem<T>[]) => Promise<void>;
+}
+
+/**
+ * Identifies deterministic poison pills (e.g. malformed JSON or schema validation failures)
+ * that should bypass retry loops and route immediately to the DLQ.
+ */
+function isPoisonPill(error: unknown): boolean {
+  if (error instanceof SyntaxError) {
+    return true; // Malformed JSON payload
+  }
+  if (error && typeof error === "object" && "name" in error) {
+    const errName = String(error.name);
+    if (errName === "ZodError" || errName === "ValidationError") {
+      return true; // Schema decoding failure
+    }
+  }
+  return false;
+}
+
+export const createConsumer = (
+  kafka: Kafka,
+  groupId: string,
+  options: ConsumerRetryOptions = {},
+) => {
+  const logger = createLogger(`kafka-consumer:${groupId}`);
+  const consumer: Consumer = kafka.consumer({
+    groupId,
+    retry: {
+      retries: 8,
+      initialRetryTime: 300,
+      maxRetryTime: 30_000,
+    },
+    sessionTimeout: 45_000,
+    rebalanceTimeout: 60_000,
+    heartbeatInterval: 5_000,
+    maxBytesPerPartition: 1_048_576,
+  });
+
+  const {
+    enableDlq = true,
+    maxRetries = 3,
+    initialRetryDelayMs = 1_000,
+    backoffMultiplier = 2,
+    dlqTopicSuffix = ".dlq",
+  } = options;
+
+  let dlqProducer: Producer | null = null;
+
+  const getDlqProducer = async (): Promise<Producer> => {
+    if (!dlqProducer) {
+      dlqProducer = kafka.producer();
+      await dlqProducer.connect();
+      logger.info(`Kafka DLQ producer connected for group [${groupId}]`);
+    }
+    return dlqProducer;
+  };
+
+  const dispatchToDlq = async (params: {
+    topic: string;
+    partition: number;
+    offset: string;
+    key?: Buffer | string | null;
+    rawPayload: string;
+    error: unknown;
+    attemptCount: number;
+    isPoisonPill: boolean;
+  }): Promise<void> => {
+    if (!enableDlq) return;
+
+    const dlqTopic = `${params.topic}${dlqTopicSuffix}`;
+    const errorMessage =
+      params.error instanceof Error
+        ? params.error.message
+        : String(params.error);
+    const errorName =
+      params.error instanceof Error ? params.error.name : "UnknownError";
+    const errorStack =
+      params.error instanceof Error && params.error.stack
+        ? params.error.stack.slice(0, 1000)
+        : "";
+
+    try {
+      const producer = await getDlqProducer();
+      await producer.send({
+        topic: dlqTopic,
+        messages: [
+          {
+            key: params.key ?? undefined,
+            value: params.rawPayload,
+            headers: {
+              "x-original-topic": params.topic,
+              "x-original-partition": String(params.partition),
+              "x-original-offset": params.offset,
+              "x-consumer-group": groupId,
+              "x-error-message": errorMessage,
+              "x-error-name": errorName,
+              "x-error-stack": errorStack,
+              "x-attempt-count": String(params.attemptCount),
+              "x-is-poison-pill": String(params.isPoisonPill),
+              "x-failed-at": new Date().toISOString(),
+            },
+          },
+        ],
+      });
+
+      logger.warn(`Forwarded message to DLQ topic [${dlqTopic}]`, {
+        originalTopic: params.topic,
+        partition: params.partition,
+        offset: params.offset,
+        attemptCount: params.attemptCount,
+        isPoisonPill: params.isPoisonPill,
+        error: errorMessage,
+      });
+    } catch (dlqErr) {
+      captureError(dlqErr, {
+        serviceName: `kafka-consumer:${groupId}`,
+        logger,
+        context: `consumer.dlq_dispatch_failed:${params.topic}`,
+      });
+    }
+  };
+
+  const retry = async <T>(
+    operation: () => Promise<T>,
+    context: string,
+  ): Promise<T> => {
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= RETRY_MAX_ATTEMPTS; attempt++) {
+      try {
+        return await operation();
+      } catch (error) {
+        lastError = error;
+        if (attempt === RETRY_MAX_ATTEMPTS) break;
+        const delay = Math.min(
+          RETRY_BASE_DELAY_MS * 2 ** (attempt - 1),
+          RETRY_MAX_DELAY_MS,
+        );
+        logger.warn(
+          `Kafka consumer ${context} failed (attempt ${attempt}/${RETRY_MAX_ATTEMPTS}); retrying in ${delay}ms`,
+          { error: String(error) },
+        );
+        await sleep(delay);
+      }
+    }
+    throw lastError;
+  };
+
+  const ensureTopicsExist = async (topicNames: string[]) => {
+    if (typeof (kafka as any).admin !== "function") return;
+    try {
+      const admin = kafka.admin();
+      await admin.connect();
+      try {
+        const existingTopics = await admin.listTopics();
+        const existingSet = new Set(existingTopics);
+        const existingNormalized = new Set(
+          existingTopics.map((t) => t.replace(/\./g, "_")),
+        );
+        const missingTopics = topicNames.filter(
+          (t) =>
+            !existingSet.has(t) &&
+            !existingNormalized.has(t.replace(/\./g, "_")),
+        );
+        if (missingTopics.length > 0) {
+          logger.info(
+            `Auto-creating missing topics before consumer subscribe: ${missingTopics.join(", ")}`,
+          );
+          try {
+            await admin.createTopics({
+              topics: missingTopics.map((topic) => ({
+                topic,
+                numPartitions: getTopicPartitionCount(topic),
+                replicationFactor: 1,
+              })),
+              waitForLeaders: true,
+              timeout: 15_000,
+            });
+            await sleep(500);
+          } catch (createErr) {
+            logger.warn(
+              `Could not auto-create missing topics: ${String(createErr)}`,
+            );
+          }
+        }
+      } finally {
+        await admin.disconnect().catch(() => {});
+      }
+    } catch (err) {
+      logger.warn(
+        `Failed to verify or auto-create topics before subscription: ${String(err)}`,
+      );
+    }
+  };
+
+  let isConsumerRunning = false;
+  let autoRecoveryTimer: NodeJS.Timeout | null = null;
+  const registeredHandlers = new Map<string, (message: any) => Promise<void>>();
+
+  if (
+    typeof (consumer as any).on === "function" &&
+    (consumer as any).events?.CRASH
+  ) {
+    (consumer as any).on((consumer as any).events.CRASH, async (event: any) => {
+      const err = event?.payload?.error;
+      const willRestart = Boolean(event?.payload?.restart);
+      if (willRestart) {
+        logger.warn(
+          `Kafka consumer group [${groupId}] encountered a recoverable connection reset and is auto-restarting: ${err?.message || String(err)}`,
+        );
+      } else {
+        logger.error(
+          `Kafka consumer crashed for group [${groupId}] (autoRestart=false):`,
+          {
+            error: err?.message || String(err),
+            name: err?.name,
+          },
+        );
+      }
+
+      // If KafkaJS does not restart (e.g. KafkaJSGroupCoordinatorNotFound or transient network partitions)
+      if (!willRestart && registeredHandlers.size > 0) {
+        if (autoRecoveryTimer) {
+          clearTimeout(autoRecoveryTimer);
+        }
+        isConsumerRunning = false;
+        autoRecoveryTimer = setTimeout(async () => {
+          try {
+            logger.info(
+              `Attempting auto-recovery for crashed consumer group [${groupId}]...`,
+            );
+            await connect();
+            const topicsToResubscribe = Array.from(
+              registeredHandlers.entries(),
+            ).map(([topicName, topicHandler]) => ({
+              topicName,
+              topicHandler,
+            }));
+            await subscribe(topicsToResubscribe);
+            logger.info(
+              `Consumer group [${groupId}] successfully auto-recovered after crash`,
+            );
+          } catch (recoveryErr) {
+            logger.warn(
+              `Auto-recovery attempt failed for consumer group [${groupId}] (will retry on next event):`,
+              { error: String(recoveryErr) },
+            );
+          }
+        }, 5_000);
+      }
+    });
+  }
 
   const connect = async () => {
-    await consumer.connect();
-    console.log("Kafka consumer connected:" + groupId);
+    try {
+      await retry(() => consumer.connect(), "connect");
+      logger.info(`Kafka consumer connected for group [${groupId}]`);
+    } catch (error) {
+      captureError(error, {
+        serviceName: `kafka-consumer:${groupId}`,
+        logger,
+        context: "consumer.connect",
+      });
+      throw error;
+    }
   };
 
   const subscribe = async (
@@ -14,32 +333,394 @@ export const createConsumer = (kafka: Kafka, groupId: string) => {
       topicHandler: (message: any) => Promise<void>;
     }[],
   ) => {
-    await consumer.subscribe({
-      topics: topics.map((topic) => topic.topicName),
-      fromBeginning: true,
-    });
+    for (const item of topics) {
+      registeredHandlers.set(item.topicName, item.topicHandler);
+    }
 
-    await consumer.run({
-      eachMessage: async ({ topic, partition, message }) => {
+    if (isConsumerRunning) {
+      logger.info(
+        `Kafka consumer for group [${groupId}] is already running. Stopping consumer to update subscriptions: ${topics.map((t) => t.topicName).join(", ")}`,
+      );
+      if (typeof (consumer as any).stop === "function") {
         try {
-          const topicConfig = topics.find((t) => t.topicName === topic);
-          if (topicConfig) {
-            const value = message.value?.toString();
+          await consumer.stop();
+        } catch (stopErr) {
+          logger.warn(
+            `Error stopping consumer before re-subscribe: ${String(stopErr)}`,
+          );
+        }
+      }
+      isConsumerRunning = false;
+    }
 
-            if (value) {
-              await topicConfig.topicHandler(JSON.parse(value));
+    const allTopicNames = Array.from(registeredHandlers.keys());
+    await ensureTopicsExist(allTopicNames);
+    try {
+      await retry(async () => {
+        try {
+          await consumer.subscribe({
+            topics: allTopicNames,
+            fromBeginning: true,
+          });
+        } catch (subErr: any) {
+          if (
+            subErr?.name === "KafkaJSNonRetriableError" &&
+            String(subErr?.message).includes(
+              "Cannot subscribe to topic while consumer is running",
+            ) &&
+            typeof (consumer as any).stop === "function"
+          ) {
+            logger.warn(
+              `Caught active consumer running state; stopping consumer and retrying subscribe...`,
+            );
+            await consumer.stop();
+            await consumer.subscribe({
+              topics: allTopicNames,
+              fromBeginning: true,
+            });
+            return;
+          }
+          if (
+            String(subErr?.message).includes(
+              "This server does not host this topic-partition",
+            ) ||
+            subErr?.name === "KafkaJSProtocolError"
+          ) {
+            logger.warn(
+              `Kafka cluster metadata propagation delay detected (${subErr?.message}); verifying broker topics before retry...`,
+            );
+            await ensureTopicsExist(allTopicNames);
+          }
+          throw subErr;
+        }
+      }, "subscribe");
+
+      isConsumerRunning = true;
+      await consumer.run({
+        eachMessage: async ({ topic, partition, message }) => {
+          const handler = registeredHandlers.get(topic);
+          if (!handler) return;
+
+          const rawValue = message.value?.toString();
+          if (!rawValue) return;
+
+          // Extract W3C Trace Context from Kafka message headers
+          const carrier: Record<string, string> = {};
+          if (message.headers) {
+            for (const [k, v] of Object.entries(message.headers)) {
+              if (v !== undefined && v !== null) {
+                carrier[k] = Buffer.isBuffer(v) ? v.toString("utf8") : String(v);
+              }
             }
           }
-        } catch (error) {
-          console.log("Error processing message", error);
-        }
-      },
-    });
+          const traceContext = extractTraceContext(carrier);
+
+          await runWithTraceContext(traceContext, async () => {
+            const offset = message.offset;
+            let parsed: unknown;
+
+            // Step 1: Parse Payload (Confluent Schema Registry wire-format & JSON)
+            try {
+              if (message.value) {
+                const decoded = schemaRegistry.decodeMessage(message.value);
+                parsed =
+                  typeof decoded.payload === "string"
+                    ? JSON.parse(decoded.payload)
+                    : decoded.payload;
+              } else {
+                parsed = JSON.parse(rawValue);
+              }
+            } catch (parseError) {
+              captureError(parseError, {
+                serviceName: `kafka-consumer:${groupId}`,
+                logger,
+                context: `consumer.poison_pill_syntax_error:${topic}:partition-${partition}`,
+              });
+
+              await dispatchToDlq({
+                topic,
+                partition,
+                offset,
+                key: message.key,
+                rawPayload: rawValue,
+                error: parseError,
+                attemptCount: 1,
+                isPoisonPill: true,
+              });
+              return; // Poison pill handled; commit offset to prevent stalling partition
+            }
+
+            // Step 2: Handler execution with exponential backoff retries
+            let lastError: unknown;
+            let attempt = 1;
+
+            while (attempt <= maxRetries) {
+              try {
+                await measureAsync(`kafka.handle.${topic}`, async () => {
+                  await handler(parsed);
+                });
+                return; // Success!
+              } catch (handlerError) {
+                lastError = handlerError;
+
+                // Check if handler error is a deterministic poison pill (e.g. Zod validation failure)
+                if (isPoisonPill(handlerError)) {
+                  logger.warn(
+                    `Detected deterministic poison pill in handler for [${topic}], skipping retries`,
+                    { error: String(handlerError), attempt },
+                  );
+                  break;
+                }
+
+                if (attempt < maxRetries) {
+                  const delay = Math.min(
+                    initialRetryDelayMs * backoffMultiplier ** (attempt - 1),
+                    30_000,
+                  );
+                  logger.warn(
+                    `Handler for [${topic}] failed (attempt ${attempt}/${maxRetries}); retrying in ${delay}ms`,
+                    { error: String(handlerError) },
+                  );
+                  await sleep(delay);
+                }
+                attempt++;
+              }
+            }
+
+            // Step 3: Terminal failure -> dispatch to DLQ
+            captureError(lastError, {
+              serviceName: `kafka-consumer:${groupId}`,
+              logger,
+              context: `consumer.terminal_failure:${topic}:partition-${partition}`,
+            });
+
+            await dispatchToDlq({
+              topic,
+              partition,
+              offset,
+              key: message.key,
+              rawPayload: rawValue,
+              error: lastError,
+              attemptCount: attempt > maxRetries ? maxRetries : attempt,
+              isPoisonPill: isPoisonPill(lastError),
+            });
+          });
+        },
+      });
+    } catch (error) {
+      captureError(error, {
+        serviceName: `kafka-consumer:${groupId}`,
+        logger,
+        context: "consumer.subscribe",
+      });
+      throw error;
+    }
+  };
+
+  const subscribeBatch = async (topics: KafkaBatchConsumerConfig[]) => {
+    await ensureTopicsExist(topics.map((t) => t.topicName));
+    try {
+      await retry(
+        () =>
+          consumer.subscribe({
+            topics: topics.map((topic) => topic.topicName),
+            fromBeginning: true,
+          }),
+        "subscribeBatch",
+      );
+
+      await consumer.run({
+        eachBatchAutoResolve: false,
+        eachBatch: async ({
+          batch,
+          resolveOffset,
+          heartbeat,
+          commitOffsetsIfNecessary,
+          isRunning,
+          isStale,
+        }) => {
+          const topicConfig = topics.find((t) => t.topicName === batch.topic);
+          if (!topicConfig) return;
+
+          const batchChunkLimit = topicConfig.batchSize || 100;
+          const validItems: KafkaBatchItem[] = [];
+
+          for (const message of batch.messages) {
+            if (!isRunning() || isStale()) break;
+
+            const rawValue = message.value?.toString();
+            if (!rawValue) {
+              resolveOffset(message.offset);
+              continue;
+            }
+
+            // Step 1: Poison-Pill syntax parsing check (Confluent wire-format & JSON)
+            let parsed: unknown;
+            try {
+              if (message.value) {
+                const decoded = schemaRegistry.decodeMessage(message.value);
+                parsed =
+                  typeof decoded.payload === "string"
+                    ? JSON.parse(decoded.payload)
+                    : decoded.payload;
+              } else {
+                parsed = JSON.parse(rawValue);
+              }
+            } catch (parseError) {
+              captureError(parseError, {
+                serviceName: `kafka-consumer:${groupId}`,
+                logger,
+                context: `consumer.batch_poison_pill:${batch.topic}:partition-${batch.partition}`,
+              });
+
+              await dispatchToDlq({
+                topic: batch.topic,
+                partition: batch.partition,
+                offset: message.offset,
+                key: message.key,
+                rawPayload: rawValue,
+                error: parseError,
+                attemptCount: 1,
+                isPoisonPill: true,
+              });
+
+              resolveOffset(message.offset);
+              continue;
+            }
+
+            const headersRecord: Record<string, string | undefined> = {};
+            if (message.headers) {
+              for (const [k, v] of Object.entries(message.headers)) {
+                headersRecord[k] = v?.toString();
+              }
+            }
+
+            validItems.push({
+              topic: batch.topic,
+              partition: batch.partition,
+              offset: message.offset,
+              key: message.key,
+              value: parsed,
+              rawPayload: rawValue,
+              timestamp: message.timestamp,
+              headers: headersRecord,
+            });
+          }
+
+          if (validItems.length === 0) {
+            await commitOffsetsIfNecessary();
+            return;
+          }
+
+          // Process in configured chunks
+          for (let i = 0; i < validItems.length; i += batchChunkLimit) {
+            if (!isRunning() || isStale()) break;
+
+            const chunk = validItems.slice(i, i + batchChunkLimit);
+            await heartbeat();
+
+            let attempt = 1;
+            let lastError: unknown;
+
+            while (attempt <= maxRetries) {
+              try {
+                await measureAsync(
+                  `kafka.handle_batch.${batch.topic}`,
+                  async () => {
+                    await topicConfig.topicHandler(chunk);
+                  },
+                );
+                lastError = undefined;
+                break;
+              } catch (handlerError) {
+                lastError = handlerError;
+                if (isPoisonPill(handlerError)) {
+                  logger.warn(
+                    `Detected deterministic poison pill in batch handler for [${batch.topic}], routing chunk to DLQ`,
+                    { error: String(handlerError) },
+                  );
+                  break;
+                }
+
+                if (attempt < maxRetries) {
+                  const delay = Math.min(
+                    initialRetryDelayMs * backoffMultiplier ** (attempt - 1),
+                    30_000,
+                  );
+                  logger.warn(
+                    `Batch handler for [${batch.topic}] failed (attempt ${attempt}/${maxRetries}); retrying in ${delay}ms`,
+                    { error: String(handlerError), batchSize: chunk.length },
+                  );
+                  await sleep(delay);
+                  await heartbeat();
+                }
+                attempt++;
+              }
+            }
+
+            if (lastError && attempt > maxRetries) {
+              captureError(lastError, {
+                serviceName: `kafka-consumer:${groupId}`,
+                logger,
+                context: `consumer.batch_terminal_failure:${batch.topic}:partition-${batch.partition}`,
+              });
+
+              for (const item of chunk) {
+                await dispatchToDlq({
+                  topic: item.topic,
+                  partition: item.partition,
+                  offset: item.offset,
+                  key: item.key,
+                  rawPayload: item.rawPayload,
+                  error: lastError,
+                  attemptCount: maxRetries,
+                  isPoisonPill: isPoisonPill(lastError),
+                });
+              }
+            }
+
+            for (const item of chunk) {
+              resolveOffset(item.offset);
+            }
+            await heartbeat();
+          }
+
+          await commitOffsetsIfNecessary();
+        },
+      });
+    } catch (error) {
+      captureError(error, {
+        serviceName: `kafka-consumer:${groupId}`,
+        logger,
+        context: "consumer.subscribeBatch",
+      });
+      throw error;
+    }
   };
 
   const disconnect = async () => {
-    await consumer.disconnect();
+    try {
+      if (autoRecoveryTimer) {
+        clearTimeout(autoRecoveryTimer);
+        autoRecoveryTimer = null;
+      }
+      isConsumerRunning = false;
+      registeredHandlers.clear();
+      if (dlqProducer) {
+        await dlqProducer.disconnect();
+        dlqProducer = null;
+      }
+      await consumer.disconnect();
+      logger.info(`Kafka consumer disconnected for group [${groupId}]`);
+    } catch (error) {
+      captureError(error, {
+        serviceName: `kafka-consumer:${groupId}`,
+        logger,
+        context: "consumer.disconnect",
+      });
+      throw error;
+    }
   };
 
-  return { connect, subscribe, disconnect };
+  return { connect, subscribe, subscribeBatch, disconnect };
 };

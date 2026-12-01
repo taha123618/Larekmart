@@ -11,7 +11,9 @@ Stripe product sync driven by Kafka. It emits `payment.successful` after verifyi
 ## Where things live
 
 - `src/index.ts` — Hono server bootstrap, middleware, route mounting, health, test route.
-- `src/routes/` — session route, webhook route.
+- `src/routes/` — session route, webhook route, operations route (`/api/v1/payments`).
+- `src/adapters/` — multi-provider payment adapters (`STRIPE`, `JAZZCASH`, `EASYPAISA`, `COD`) with constant-time HMAC verification.
+- `src/services/` — batch payment reconciliation & COD collection/remittance lifecycle (`reconciliation-cod.service.ts`).
 - `src/middleware/` — auth middleware (`shouldBeUser`, `shouldBeAdmin`) built with
   `@hono/clerk-auth`.
 - `src/utils/subscriptions.ts` — Kafka subscriptions for Stripe product sync and order
@@ -41,9 +43,13 @@ Stripe product sync driven by Kafka. It emits `payment.successful` after verifyi
 - Custom checkout UI mode (`ui_mode: "custom"`).
 - Prices fetched live from Stripe; do not hardcode price objects when the existing code
   fetches them.
+- Pre-checkout lease and vendor gates: validate `expiresAt` before creating sessions.
+- Idempotency support: respects `Idempotency-Key` or `x-idempotency-key` request headers, passing `{ idempotencyKey }` to `stripe.checkout.sessions.create` to prevent duplicate Stripe session charges upon client network retries.
+- Risk Context Ingestion: Session creation extracts client IP, User-Agent, and `deviceFingerprint` into Stripe session metadata, providing telemetry for downstream `fraud-service` risk evaluation.
 - Webhook signature verification must use
   `stripe.webhooks.constructEvent(body, sig, webhookSecret)` with raw request text, not
   parsed JSON.
+- Webhook Idempotency: Acquires an atomic lease in State Redis (`stripe:event:{id}`, 24h TTL) before dispatching `payment.successful`, returning `{ received: true, duplicate: true }` on replay to prevent duplicate downstream order creation and event ingestion.
 - Send amounts in the smallest currency unit (cents); the codebase multiplies by `100` where
   appropriate.
 
@@ -80,5 +86,4 @@ Stripe product sync driven by Kafka. It emits `payment.successful` after verifyi
 
 - `pnpm --filter payment-service check-types`
 - `pnpm --filter payment-service build`
-- Manual flows against running Stripe test keys + Kafka.
-- No test runner exists yet.
+- `pnpm --filter payment-service test` (SQA security/webhook suite + multi-provider/reconciliation/COD operations suite)

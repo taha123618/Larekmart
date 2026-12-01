@@ -1,0 +1,51 @@
+# ==============================================================================
+# Larekmart - Catalog Service Dockerfile
+# Hardened multi-stage build adhering to Docker Hardened Images (DHI) standards.
+# ==============================================================================
+
+ARG BASE_IMAGE=node:20-alpine
+ARG BUILD_BASE_IMAGE=larekmart-base-node:latest
+# For enterprise DHI environments: docker build --build-arg BASE_IMAGE=dhi.io/node:20 .
+
+# Stage 1: Base build environment pre-configured with pnpm and turbo
+FROM ${BUILD_BASE_IMAGE} AS base
+
+# Stage 2: Turbo pruning to isolate workspace
+FROM base AS builder
+WORKDIR /app
+COPY . .
+RUN turbo prune catalog-service --docker
+
+# Stage 3: Install dependencies and generate Prisma clients
+FROM base AS installer
+WORKDIR /app
+COPY --from=builder /app/out/json/ .
+COPY --from=builder /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
+RUN pnpm install --frozen-lockfile
+
+COPY --from=builder /app/out/full/ .
+RUN pnpm --filter @repo/catalog-db db:generate
+RUN pnpm turbo run build --filter=catalog-service...
+
+# Stage 4: Minimal hardened production runner (clean runtime, no corepack/pnpm)
+FROM ${BASE_IMAGE} AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+
+# Security: Run as unprivileged system user
+RUN (getent group nodejs || addgroup -g 1001 -S nodejs 2>/dev/null || addgroup --system --gid 1001 nodejs) && \
+    (getent passwd fastifyjs || adduser -u 1001 -S -G nodejs fastifyjs 2>/dev/null || adduser --system --uid 1001 --ingroup nodejs fastifyjs 2>/dev/null || adduser --system --uid 1001 -G nodejs fastifyjs)
+USER fastifyjs
+
+# The internal @repo/* packages are consumed as TypeScript sources (their package
+# `exports` point at ./src/*.ts), so a compiled dist/ cannot run under plain node:
+# it would fail to resolve the workspace packages at runtime. The runtime image
+# therefore keeps the workspace layout and runs the sources through tsx.
+COPY --from=installer --chown=fastifyjs:nodejs /app/node_modules ./node_modules
+COPY --from=installer --chown=fastifyjs:nodejs /app/packages ./packages
+COPY --from=installer --chown=fastifyjs:nodejs /app/apps/catalog-service ./apps/catalog-service
+
+WORKDIR /app/apps/catalog-service
+
+EXPOSE 8010
+CMD ["node", "--import", "tsx", "src/index.ts"]
