@@ -88,6 +88,7 @@ export async function registerRateLimitMiddleware(
       return policy.limit;
     },
     timeWindow: "1 minute",
+    skipOnError: true,
     redis: redis.client as any,
     keyGenerator: (req) => {
       // Never trust client-supplied identity headers here: x-user-id is stripped
