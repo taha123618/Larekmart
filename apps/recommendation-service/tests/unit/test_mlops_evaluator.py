@@ -45,9 +45,8 @@ def test_recommendation_registry_persists_manifest(tmp_path: Path):
 
 
 async def test_recommendation_mlops_status_endpoint():
-    from httpx import ASGITransport, AsyncClient
-
     from app.main import app
+    from httpx import ASGITransport, AsyncClient
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         resp = await client.get("/api/v1/recommendations/mlops/status")
