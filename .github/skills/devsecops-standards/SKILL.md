@@ -1,8 +1,4 @@
-# DevSecOps Standards — Larekmart
-
-## Metadata
-
-```yaml
+---
 name: devsecops-standards
 description: >
   Enterprise-grade DevSecOps standards for every feature, service, infrastructure
@@ -50,7 +46,9 @@ triggers:
   - soc2
   - gdpr
   - iso27001
-```
+---
+
+# DevSecOps Standards — Larekmart
 
 ---
 

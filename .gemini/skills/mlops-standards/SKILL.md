@@ -1,8 +1,4 @@
-# MLOps Standards — Larekmart
-
-## Metadata
-
-```yaml
+---
 name: mlops-standards
 description: >
   Enterprise-grade MLOps standards for every AI/ML feature added to Larekmart.
@@ -34,7 +30,9 @@ triggers:
   - celery worker
   - retraining
   - model registry
-```
+---
+
+# MLOps Standards — Larekmart
 
 ---
 
