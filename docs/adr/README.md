@@ -11,6 +11,7 @@ This directory documents the significant architectural decisions made in Larekma
 | [0003](./0003-clerk-authentication.md)                             | Centralized Authentication and Role Management via Clerk                 | Accepted | 2025-01-25 |
 | [0004](./0004-product-reviews-and-reputation-engine.md)            | Product Reviews, Reputation Engine & Verified Purchase Architecture      | Accepted | 2026-10-14 |
 | [0005](./0005-seller-vendor-management-and-delegated-authority.md) | Seller and Vendor Management, Platform Controls, and Delegated Authority | Accepted | 2026-10-25 |
+| [0007](./0007-search-engine-opensearch-vs-typesense.md)            | Search Engine Selection (OpenSearch vs. Typesense)                       | Accepted | 2026-12-07 |
 
 ## Adding an ADR
 
