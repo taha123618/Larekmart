@@ -170,23 +170,23 @@ Every request enters through one **API Gateway** (`:8080`), which handles authen
 
 ### Marketplace, Finance, AI & Operations Services (`apps/`)
 
-| Service                      | Stack / DB                     | Port   | Responsibility                                          |
-| ---------------------------- | ------------------------------ | ------ | ------------------------------------------------------- |
-| **`email-service`**          | Node.js, Nodemailer            | —      | Headless Kafka worker sending welcome & receipt emails  |
-| **`analytic-service`**       | Go 1.22, ClickHouse, Postgres  | `8004` | Event ingestion, OLAP time-series, KPI summaries        |
-| **`notification-service`**   | Go 1.22, Postgres, WebSocket   | `8005` | Multi-channel notifications & real-time WebSocket hub   |
-| **`recommendation-service`** | Python FastAPI, pgvector       | `8008` | Personalized & trending product recommendations         |
-| **`vendor-service`**         | NestJS 11, Postgres            | `8020` | Vendor legal entities & KYB document verification       |
-| **`seller-service`**         | Fastify 5, Postgres            | `8021` | Storefront branding, policies, seller staff permissions |
-| **`commission-service`**     | Fastify 5, Postgres            | `8022` | Marketplace fee rules & order commission calculations   |
-| **`payout-service`**         | NestJS 11, Postgres            | `8023` | Double-entry seller ledger, holds, settlement batches   |
-| **`fraud-service`**          | Python FastAPI, scikit-learn   | `8024` | Velocity checks, ML anomaly scoring, risk cases         |
-| **`support-service`**        | NestJS 11, Postgres, Socket.IO | `8025` | Omnichannel support tickets, SLAs, escalations          |
-| **`chat-service`**           | Fastify 5, Postgres, Socket.IO | `8026` | Real-time buyer–seller and support messaging            |
+| Service                      | Stack / DB                     | Port   | Responsibility                                                     |
+| ---------------------------- | ------------------------------ | ------ | ------------------------------------------------------------------ |
+| **`email-service`**          | Node.js, Nodemailer            | —      | Headless Kafka worker sending welcome & receipt emails             |
+| **`analytic-service`**       | Go 1.22, ClickHouse, Postgres  | `8004` | Event ingestion, OLAP time-series, KPI summaries, HLL unique views |
+| **`notification-service`**   | Go 1.22, Postgres, WebSocket   | `8005` | Multi-channel notifications & real-time WebSocket hub              |
+| **`recommendation-service`** | Python FastAPI, pgvector       | `8008` | Personalized & Top-K Count-Min Sketch trending recommendations     |
+| **`vendor-service`**         | NestJS 11, Postgres            | `8020` | Vendor legal entities & KYB document verification                  |
+| **`seller-service`**         | Fastify 5, Postgres            | `8021` | Storefront branding, policies, seller staff permissions            |
+| **`commission-service`**     | Fastify 5, Postgres            | `8022` | Marketplace fee rules & order commission calculations              |
+| **`payout-service`**         | NestJS 11, Postgres            | `8023` | Double-entry seller ledger, holds, settlement batches              |
+| **`fraud-service`**          | Python FastAPI, scikit-learn   | `8024` | Velocity checks, HLL/CMS abuse tracking, ML anomaly scoring        |
+| **`support-service`**        | NestJS 11, Postgres, Socket.IO | `8025` | Omnichannel support tickets, SLAs, escalations                     |
+| **`chat-service`**           | Fastify 5, Postgres, Socket.IO | `8026` | Real-time buyer–seller and support messaging                       |
 
 ### Shared Internal Packages (`packages/`)
 
-- **Messaging & Infra**: `@repo/kafka` (KafkaJS wrapper, retries, DLQ, attestation), `@repo/redis` (locks, rate limits, RYW leases), `@repo/opensearch`, `@repo/monitoring` (structured logs, `/metrics`, `/health`, OpenTelemetry).
+- **Messaging & Infra**: `@repo/kafka` (KafkaJS wrapper, retries, DLQ, attestation), `@repo/redis` (locks, rate limits, RYW leases, HyperLogLog, Bloom Filter, Count-Min Sketch), `@repo/opensearch`, `@repo/monitoring` (structured logs, `/metrics`, `/health`, OpenTelemetry).
 - **Contracts & Tooling**: `@repo/types` (shared TypeScript types & Zod schemas), `@repo/typescript-config`, `@repo/eslint-config`, `@repo/e2e` (Playwright tests).
 - **Database Packages**: `@repo/product-db`, `@repo/inventory-db`, `@repo/order-db`, `@repo/cart-db`, `@repo/catalog-db`, `@repo/shipping-db`, `@repo/user-db`, `@repo/vendor-db`, `@repo/support-db`.
 

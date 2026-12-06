@@ -11,6 +11,9 @@ import {
   CatalogCacheKeys,
   SingleFlightGroup,
   getCachedOrFetch,
+  markCatalogBloomWarmed,
+  registerKnownCatalogKey,
+  mightCatalogKeyExist,
 } from "../src/cache/catalog-cache.js";
 import { healthRoutes } from "../src/routes/health.routes.js";
 import { configureFastifyPlugins } from "../src/plugins/fastify.js";
@@ -353,7 +356,7 @@ async function runCatalogServiceTests(): Promise<void> {
   try {
     // 8A. Call with forcePrimary: true -> must bypass cache and pass forcePrimary=true
     await catalogService.getProducts(
-      { page: 1, limit: 24 },
+      { page: 1, limit: 24, sort: "newest", availability: "all" },
       { forcePrimary: true },
     );
     assert.equal(
@@ -364,7 +367,7 @@ async function runCatalogServiceTests(): Promise<void> {
 
     // 8B. Call with forcePrimary: false -> must pass forcePrimary=false
     await catalogService.getProducts(
-      { page: 1, limit: 24 },
+      { page: 1, limit: 24, sort: "newest", availability: "all" },
       { forcePrimary: false },
     );
     assert.equal(
@@ -413,6 +416,21 @@ async function runCatalogServiceTests(): Promise<void> {
   console.log(
     "  ✓ 25 concurrent misses coalesced into exactly 1 underlying execution via SingleFlightGroup",
   );
+
+  // ---------------------------------------------------------------------------
+  // TEST 10: Bloom Filter Negative-Lookup Gate
+  // ---------------------------------------------------------------------------
+  console.log("\n10. Testing Bloom filter negative-lookup protection...");
+  markCatalogBloomWarmed(true);
+  registerKnownCatalogKey("prod_bloom_known");
+  assert.equal(mightCatalogKeyExist("prod_bloom_known"), true);
+  const unknownResult = await catalogService.getProductById(
+    "definitely_missing_sku_999999",
+    { forcePrimary: false },
+  );
+  assert.equal(unknownResult, null);
+  markCatalogBloomWarmed(false);
+  console.log("  ✓ Warmed Bloom filter short-circuits unknown catalog lookups");
 
   console.log("\n==================================================");
   console.log("🎉 ALL CATALOG SERVICE SQA TESTS PASSED (100%)");

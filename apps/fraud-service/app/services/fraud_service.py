@@ -25,6 +25,10 @@ from app.observability.metrics import (
 )
 from app.providers import get_risk_provider
 from app.redis.velocity import velocity_tracker
+from app.redis.probabilistic import CountMinSketch, DistinctAccountHLL
+
+_ip_frequency_cms = CountMinSketch(epsilon=0.002, delta=0.01)
+_distinct_accounts_hll = DistinctAccountHLL()
 from app.schemas.fraud import (
     AssessRiskRequest,
     AssessRiskResponse,
@@ -171,6 +175,15 @@ class FraudService:
                 logger.warn("External risk provider evaluation failed; continuing", error=str(pe))
 
         # 3. scikit-learn Anomaly Detection (only if not already failing closed)
+        if request.ipAddress:
+            _ip_frequency_cms.increment(request.ipAddress)
+            if request.userId:
+                distinct_on_ip = await _distinct_accounts_hll.record_account(
+                    f"ip:{request.ipAddress}", request.userId
+                )
+                if distinct_on_ip > 5:
+                    signals.append("HIGH_IP_ACCOUNT_FANOUT")
+
         if not rule_result.fail_mode_used:
             user_velocity = (
                 await velocity_tracker.get_velocity(f"user:{request.userId}")

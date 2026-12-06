@@ -119,6 +119,8 @@ func main() {
 		r.Get("/events", analyticsHandler.GetRecentEvents)
 		r.Get("/insights", handlers.HandleInsightsSummary)
 		r.Post("/insights", handlers.HandleInsightsSummary)
+		r.Get("/unique-views", handlers.NewUniqueViewsHandler(redisClient))
+		r.Post("/unique-views", handlers.NewUniqueViewsHandler(redisClient))
 	})
 
 	server := &http.Server{

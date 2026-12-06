@@ -1,5 +1,6 @@
 import { getOpenSearchClient } from "../opensearch/client.js";
 import { buildAutocompleteQuery } from "@repo/opensearch";
+import { BloomFilter, CountMinSketch } from "@repo/redis";
 import {
   getCachedSuggestions,
   setCachedSuggestions,
@@ -13,9 +14,27 @@ import type {
 } from "@repo/types";
 import type { OpenSearchSearchResponse } from "@repo/opensearch";
 
+export const queryFrequencySketch = new CountMinSketch({
+  epsilon: 0.002,
+  delta: 0.01,
+});
+export const knownSuggestionBloom = new BloomFilter({
+  expectedItems: 100_000,
+  falsePositiveRate: 0.01,
+});
+
+export function getQueryFrequencyEstimate(query: string): number {
+  const normalized = query.trim().toLowerCase();
+  return normalized ? queryFrequencySketch.estimate(normalized) : 0;
+}
+
 export class SuggestionService {
   async getSuggestions(params: SuggestionQuery): Promise<SuggestionResponse> {
     const startTime = Date.now();
+    const normalizedQuery = (params.q || "").trim().toLowerCase();
+    if (normalizedQuery) {
+      queryFrequencySketch.increment(normalizedQuery);
+    }
 
     // 1. Check Redis Cache
     const cached = await getCachedSuggestions(params);
@@ -53,6 +72,7 @@ export class SuggestionService {
         const item = hit._source;
         if (!item?.id || seen.has(item.id)) continue;
         seen.add(item.id);
+        knownSuggestionBloom.add(String(item.id));
         suggestions.push(item);
         if (suggestions.length >= params.limit) break;
       }

@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.cache.redis import RecommendationCache
 from app.core.config import get_settings
 from app.repositories.interaction_repository import InteractionRepository
+from app.services.trending_sketch import TrendingTopKSketch
 
 
 class TrendingService:
@@ -20,6 +21,13 @@ class TrendingService:
         self.cache = cache
         self.interaction_repo = InteractionRepository(session)
         self.settings = get_settings()
+        self.trending_sketch = TrendingTopKSketch(k=50)
+
+    def record_interaction(self, product_id: str | int, weight: int = 1) -> int:
+        return self.trending_sketch.record(product_id, weight)
+
+    def get_fast_trending_ids(self, limit: int = 20) -> list[tuple[str, int]]:
+        return self.trending_sketch.top_k(limit)
 
     async def calculate_trending_products(
         self,

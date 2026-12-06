@@ -1572,87 +1572,98 @@ All requests route through `api-gateway` on port `8080`.
 Centralized edge routing, operations, and dynamic runtime governance endpoints.
 
 ### `GET /api/v1/admin/feature-flags`
+
 - **Auth**: Admin (`requireAdmin`)
 - **Response**: `{ success: true, count: number, data: FeatureFlagDefinition[] }`
 - **Description**: Lists all dynamic feature flags stored in Redis.
 
 ### `GET /api/v1/admin/feature-flags/:key`
+
 - **Auth**: Admin (`requireAdmin`)
 - **Response**: `{ success: true, data: FeatureFlagDefinition }`
 - **Description**: Retrieves single feature flag definition by key.
 
 ### `POST /api/v1/admin/feature-flags`
+
 - **Auth**: Admin (`requireAdmin`)
 - **Body**: `FeatureFlagDefinition` (`key`, `enabled`, `defaultValue`, `variations?`, `rules?`, `rollout?`, `description?`)
 - **Response**: `200 OK` with `{ success: true, message: string, data: FeatureFlagDefinition }`
 - **Side Effect**: Persists flag to Redis and broadcasts invalidation over `ff:global:events:invalidation`.
 
 ### `PATCH /api/v1/admin/feature-flags/:key/toggle`
+
 - **Auth**: Admin (`requireAdmin`)
 - **Body**: `{ enabled: boolean }`
 - **Response**: `200 OK` with `{ success: true, message: string, enabled: boolean }`
 
 ### `PATCH /api/v1/admin/feature-flags/:key/rollout`
+
 - **Auth**: Admin (`requireAdmin`)
 - **Body**: `{ percentage: number }` (0 to 100)
 - **Response**: `200 OK` with `{ success: true, message: string, percentage: number }`
 
 ### `DELETE /api/v1/admin/feature-flags/:key`
+
 - **Auth**: Admin (`requireAdmin`)
 - **Response**: `200 OK` with `{ success: true, message: string }`
 
 ### `POST /api/v1/admin/feature-flags/:key/evaluate`
+
 - **Auth**: Admin (`requireAdmin`)
 - **Body**: `{ context?: EvaluationContext, defaultValue?: any }`
 - **Response**: `200 OK` with `{ success: true, data: EvaluationResult }`
 - **Description**: Simulates/tests how a feature flag evaluates under arbitrary user/attribute contexts.
 
 ### `GET /api/v1/admin/dlq/topics`
+
 - **Auth**: Admin (`requireAdmin`)
 - **Response**: `{ success: true, topics: DlqTopicSummary[] }`
 - **Description**: Returns all dead-letter topics with live backlog counts.
 
 ### `POST /api/v1/admin/dlq/replay`
+
 - **Auth**: Admin (`requireAdmin`)
 - **Body**: `{ recordId, dlqTopic, partition, offset, targetTopic?, modifiedPayload? }`
 - **Response**: `200 OK` with `{ success: true, message: string }`
 - **Description**: Safely replays a dead-letter message with provenance tracking headers.
 
 ### `GET /api/v1/admin/canary/runs`
+
 - **Auth**: Admin (`requireAdmin`)
 - **Query**: `scenario` (`read` | `checkout`), `limit` (default: 50)
 - **Response**: `200 OK` with `{ success: true, count: number, data: CanaryProbeRun[] }`
 - **Description**: Fetches recent synthetic health probe runs and step waterfalls from Redis.
 
 ### `GET /api/v1/admin/canary/sla`
+
 - **Auth**: Admin (`requireAdmin`)
 - **Response**: `200 OK` with `{ success: true, data: { read: CanarySlaStats, checkout: CanarySlaStats } }`
 - **Description**: Returns rolling SLA uptime percentages, average/P95 latencies, and consecutive failure counts.
 
 ### `POST /api/v1/admin/canary/trigger`
+
 - **Auth**: Admin (`requireAdmin`)
 - **Body**: `{ scenario?: "read" | "checkout" }`
 - **Response**: `200 OK` with `{ success: true, message: string, data: CanaryProbeRun }`
 - **Description**: Triggers an immediate on-demand synthetic canary journey verification.
 
-
 ---
 
 ## 14-Service Operational & Intelligence Extensions (v2.1)
 
-| Service | New Endpoints / Capabilities |
-| :--- | :--- |
-| `order-service` | `POST /orders/:id/split`, `POST /orders/:id/partial-fulfillment`, `GET /orders/:id/fulfillments`, `POST/GET /orders/:id/backorders`, `POST/GET /orders/:id/amendments` |
-| `payment-service` | `POST /api/v1/payments/providers/intent` (Stripe/JazzCash/EasyPaisa/COD), `POST /api/v1/payments/reconcile`, `GET /api/v1/payments/reconcile/summary`, `POST /api/v1/payments/cod/{collect,remit}`, `GET /api/v1/payments/cod/:orderId` |
-| `inventory-service` | `POST/GET /api/v1/inventory/transfers`, `POST/GET /api/v1/inventory/cycle-counts`, `PUT /api/v1/inventory/safety-stock`, `GET /api/v1/inventory/safety-stock/:productId` |
-| `shipping-service` | `POST/GET /api/v1/shipping/shipments/:id/attempts`, `GET /api/v1/shipping/couriers/performance`, `POST /api/v1/shipping/return-pickups`, `PATCH /api/v1/shipping/return-pickups/:id` |
-| `pricing-service` | `PUT /api/v1/prices/floors`, `POST /api/v1/prices/floors/validate`, `POST /api/v1/prices/experiments`, `GET /api/v1/prices/experiments/:id/assign`, `POST /api/v1/prices/approvals/bulk`, `POST /api/v1/prices/approvals/:id/review` |
-| `promotion-service` | `POST /api/v1/promotions/attribution`, `GET /api/v1/promotions/:campaignId/analytics`, `PUT/GET /api/v1/promotions/:campaignId/stacking-policy`, `POST /api/v1/promotions/:campaignId/forecast` |
-| `seller-service` | `POST /api/v1/sellers/:sellerId/sla-scorecard`, `POST/GET /api/v1/sellers/:sellerId/staff-audit` |
-| `vendor-service` | `GET /api/v1/vendors/:vendorId/kyb/expiration`, `POST/GET /api/v1/vendors/:vendorId/kyb/renewals` |
-| `fraud-service` | `POST /api/v1/internal/fraud/ato/assess`, `GET /api/v1/internal/fraud/devices/{fingerprint}` |
-| `review-service` | `POST /api/v1/reviews/quality/evaluate`, `POST /api/v1/reviews/moderation/image` |
-| `search-service` | `PUT/GET /api/v1/search/merchandising/rules`, `POST/GET /api/v1/search/analytics/zero-results` |
-| `recommendation-service` | `POST /api/v1/recommendations/experiments`, `GET /api/v1/recommendations/experiments/{id}/assign`, `POST /api/v1/recommendations/experiments/{id}/attribution`, `GET /api/v1/recommendations/experiments/{id}/results` |
-| `notification-service` | `FrequencyDigestManager` (hourly/daily caps, digest queue, retry visibility) in `internal/services/digest_frequency.go` |
-| `analytic-service` | `GET /analytics/insights` (cohort retention, funnel conversion, seller profitability) in `internal/handlers/insights.go` |
+| Service                  | New Endpoints / Capabilities                                                                                                                                                                                                                   |
+| :----------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `order-service`          | `POST /orders/:id/split`, `POST /orders/:id/partial-fulfillment`, `GET /orders/:id/fulfillments`, `POST/GET /orders/:id/backorders`, `POST/GET /orders/:id/amendments`                                                                         |
+| `payment-service`        | `POST /api/v1/payments/providers/intent` (Stripe/JazzCash/EasyPaisa/COD), `POST /api/v1/payments/reconcile`, `GET /api/v1/payments/reconcile/summary`, `POST /api/v1/payments/cod/{collect,remit}`, `GET /api/v1/payments/cod/:orderId`        |
+| `inventory-service`      | `POST/GET /api/v1/inventory/transfers`, `POST/GET /api/v1/inventory/cycle-counts`, `PUT /api/v1/inventory/safety-stock`, `GET /api/v1/inventory/safety-stock/:productId`                                                                       |
+| `shipping-service`       | `POST/GET /api/v1/shipping/shipments/:id/attempts`, `GET /api/v1/shipping/couriers/performance`, `POST /api/v1/shipping/return-pickups`, `PATCH /api/v1/shipping/return-pickups/:id`                                                           |
+| `pricing-service`        | `PUT /api/v1/prices/floors`, `POST /api/v1/prices/floors/validate`, `POST /api/v1/prices/experiments`, `GET /api/v1/prices/experiments/:id/assign`, `POST /api/v1/prices/approvals/bulk`, `POST /api/v1/prices/approvals/:id/review`           |
+| `promotion-service`      | `POST /api/v1/promotions/attribution`, `GET /api/v1/promotions/:campaignId/analytics`, `PUT/GET /api/v1/promotions/:campaignId/stacking-policy`, `POST /api/v1/promotions/:campaignId/forecast`                                                |
+| `seller-service`         | `POST /api/v1/sellers/:sellerId/sla-scorecard`, `POST/GET /api/v1/sellers/:sellerId/staff-audit`                                                                                                                                               |
+| `vendor-service`         | `GET /api/v1/vendors/:vendorId/kyb/expiration`, `POST/GET /api/v1/vendors/:vendorId/kyb/renewals`                                                                                                                                              |
+| `fraud-service`          | `POST /api/v1/internal/fraud/ato/assess`, `GET /api/v1/internal/fraud/devices/{fingerprint}`                                                                                                                                                   |
+| `review-service`         | `POST /api/v1/reviews/quality/evaluate`, `POST /api/v1/reviews/moderation/image`                                                                                                                                                               |
+| `search-service`         | `PUT/GET /api/v1/search/merchandising/rules`, `POST/GET /api/v1/search/analytics/zero-results`                                                                                                                                                 |
+| `recommendation-service` | `POST /api/v1/recommendations/experiments`, `GET /api/v1/recommendations/experiments/{id}/assign`, `POST /api/v1/recommendations/experiments/{id}/attribution`, `GET /api/v1/recommendations/experiments/{id}/results`                         |
+| `notification-service`   | `FrequencyDigestManager` (hourly/daily caps, digest queue, retry visibility) in `internal/services/digest_frequency.go`                                                                                                                        |
+| `analytic-service`       | `GET /analytics/insights` (cohort retention, funnel conversion, seller profitability) in `internal/handlers/insights.go`; `GET/POST /analytics/unique-views` (Redis HyperLogLog unique viewer tracking) in `internal/handlers/unique_views.go` |

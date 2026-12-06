@@ -8,6 +8,8 @@ import {
   getCached,
   setCached,
   getCachedOrFetch,
+  mightCatalogKeyExist,
+  registerKnownCatalogKey,
 } from "../cache/catalog-cache.js";
 import { catalogRepository } from "../repositories/catalog.repository.js";
 import { databaseContext } from "../utils/database-context.js";
@@ -78,6 +80,9 @@ export class CatalogService {
 
     // Bypass cache if client has active Read-Your-Writes consistency lease
     if (!forcePrimary) {
+      if (!mightCatalogKeyExist(idOrSlug)) {
+        return null;
+      }
       return getCachedOrFetch(cacheKey, async () => {
         let product = await catalogRepository.findProductById(
           idOrSlug,
@@ -88,6 +93,11 @@ export class CatalogService {
             idOrSlug,
             forcePrimary,
           );
+        }
+        if (product) {
+          registerKnownCatalogKey(idOrSlug);
+          if (product.id) registerKnownCatalogKey(String(product.id));
+          if (product.slug) registerKnownCatalogKey(String(product.slug));
         }
         return product;
       });

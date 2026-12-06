@@ -1,11 +1,14 @@
 import { productProjector } from "../read-model/product-projector.js";
 import { logger } from "../observability/metrics.js";
+import { registerKnownCatalogKey } from "../cache/catalog-cache.js";
 
 export async function handleProductCreated(payload: any): Promise<void> {
   try {
     if (!payload) return;
     const target = payload.value !== undefined ? payload.value : payload;
     await productProjector.projectProductUpsert(target, "product.created");
+    if (target?.id) registerKnownCatalogKey(String(target.id));
+    if (target?.slug) registerKnownCatalogKey(String(target.slug));
   } catch (error) {
     logger.error("Error handling product.created in catalog-service", {
       error: String(error),
@@ -18,6 +21,8 @@ export async function handleProductUpdated(payload: any): Promise<void> {
     if (!payload) return;
     const target = payload.value !== undefined ? payload.value : payload;
     await productProjector.projectProductUpsert(target, "product.updated");
+    if (target?.id) registerKnownCatalogKey(String(target.id));
+    if (target?.slug) registerKnownCatalogKey(String(target.slug));
   } catch (error) {
     logger.error("Error handling product.updated in catalog-service", {
       error: String(error),

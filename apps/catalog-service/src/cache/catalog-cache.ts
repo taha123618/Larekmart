@@ -1,9 +1,31 @@
-import { cacheDel, cacheRead, cacheSet } from "@repo/redis";
+import { BloomFilter, cacheDel, cacheRead, cacheSet } from "@repo/redis";
 import { env } from "../config/env.js";
 import { cacheMetrics, logger } from "../observability/metrics.js";
 import { redis } from "../utils/redis.js";
 
 export { redis };
+
+/**
+ * In-memory Bloom filter protecting catalog lookups against repeated negative queries.
+ */
+export const catalogProductBloom = new BloomFilter({
+  expectedItems: 250_000,
+  falsePositiveRate: 0.01,
+});
+let bloomWarmed = false;
+
+export function markCatalogBloomWarmed(warmed: boolean = true): void {
+  bloomWarmed = warmed;
+}
+
+export function registerKnownCatalogKey(idOrSlug: string): void {
+  if (idOrSlug) catalogProductBloom.add(idOrSlug);
+}
+
+export function mightCatalogKeyExist(idOrSlug: string): boolean {
+  if (!bloomWarmed) return true;
+  return catalogProductBloom.mightContain(idOrSlug);
+}
 
 export const CatalogCacheKeys = {
   productCard: (productId: string) => redis.keys.simple(`product:${productId}`),
