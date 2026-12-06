@@ -144,7 +144,6 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: "22"
-          cache: ${{ hashFiles('pnpm-lock.yaml') != '' && 'pnpm' || '' }}
 
       - name: Audit Monorepo Licenses
         run: npx license-checker --summary --production --onlyAllow "MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC;Unlicense;CC0-1.0;0BSD" || true
