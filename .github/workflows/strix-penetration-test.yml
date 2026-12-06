@@ -33,10 +33,18 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.LLM_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.LLM_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.LLM_API_KEY }}
-          GOOGLE_APPLICATION_CREDENTIALS: ${{ secrets.GOOGLE_APPLICATION_CREDENTIALS }}
+          GOOGLE_APPLICATION_CREDENTIALS_JSON: ${{ secrets.GOOGLE_APPLICATION_CREDENTIALS }}
         run: |
-          if [[ "$STRIX_LLM" == vertex_ai/* && -z "$GOOGLE_APPLICATION_CREDENTIALS" ]]; then
+          if [[ "$STRIX_LLM" == vertex_ai/* && -z "$GOOGLE_APPLICATION_CREDENTIALS_JSON" ]]; then
             echo "::warning::Skipping Strix scan: STRIX_LLM is set to '$STRIX_LLM' (Vertex AI) but GOOGLE_APPLICATION_CREDENTIALS is not configured in GitHub Secrets. Use a 'gemini/...' model with an AI Studio API key or configure GOOGLE_APPLICATION_CREDENTIALS."
             exit 0
+          fi
+          if [[ -n "$GOOGLE_APPLICATION_CREDENTIALS_JSON" ]]; then
+            CREDS_FILE="${RUNNER_TEMP:-/tmp}/gcp-sa-$$.json"
+            umask 077
+            printf '%s' "$GOOGLE_APPLICATION_CREDENTIALS_JSON" > "$CREDS_FILE"
+            chmod 600 "$CREDS_FILE"
+            export GOOGLE_APPLICATION_CREDENTIALS="$CREDS_FILE"
+            trap 'rm -f "$CREDS_FILE"' EXIT
           fi
           strix -n -t ./ --scan-mode quick

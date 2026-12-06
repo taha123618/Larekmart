@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable,
   uuid,
@@ -68,6 +69,11 @@ export const wishlistItems = pgTable(
       .notNull(),
   },
   (table) => [
+    uniqueIndex("wishlist_items_unique_item_idx").on(
+      table.wishlistId,
+      table.productId,
+      sql`COALESCE(${table.variantId}, '')`,
+    ),
     index("wishlist_items_wishlist_idx").on(table.wishlistId),
     index("wishlist_items_product_idx").on(table.productId),
   ],

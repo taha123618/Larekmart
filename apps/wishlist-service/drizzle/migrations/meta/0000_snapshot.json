@@ -1,5 +1,5 @@
 {
-  "id": "fdb680b0-9cec-4c24-beff-68c4a32331cc",
+  "id": "ab6a8019-8fe9-43bc-a2b2-89ce4b43bfc1",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -194,6 +194,33 @@
         }
       },
       "indexes": {
+        "wishlist_items_unique_item_idx": {
+          "name": "wishlist_items_unique_item_idx",
+          "columns": [
+            {
+              "expression": "wishlist_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "product_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "COALESCE(\"variant_id\", '')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "wishlist_items_wishlist_idx": {
           "name": "wishlist_items_wishlist_idx",
           "columns": [
