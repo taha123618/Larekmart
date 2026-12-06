@@ -4,6 +4,7 @@ import { reservationRepository } from "../repositories/reservation.repository.js
 import { promotionEvaluator } from "./promotion-evaluator.js";
 import { redis } from "../utils/redis.js";
 import { cacheRead, cacheSet, cacheDel } from "@repo/redis";
+import { promotionProbabilistic } from "./promotion-probabilistic.js";
 import {
   publishPromotionCreated,
   publishPromotionActivated,
@@ -125,13 +126,27 @@ export class PromotionService {
       };
     }
 
-    // Check customer usage
-    const customerUsageCount =
-      await reservationRepository.getCustomerUsageCount(
+    const actorId = input.userId ?? input.guestId;
+    if (actorId) {
+      void promotionProbabilistic.trackCampaignUniqueUser(
         promotion.id,
-        input.userId,
-        input.guestId,
+        actorId,
       );
+    }
+
+    // Fast-detect prior/duplicate attempts per (campaignId, userId) via CuckooFilter
+    const mightHaveAttempt = actorId
+      ? promotionProbabilistic.hasCampaignUserAttempt(promotion.id, actorId)
+      : false;
+
+    const customerUsageCount =
+      actorId && mightHaveAttempt
+        ? await reservationRepository.getCustomerUsageCount(
+            promotion.id,
+            input.userId,
+            input.guestId,
+          )
+        : 0;
 
     // Fetch full promotion details (rules, targets)
     const fullPromo = await promotionRepository.findById(promotion.id);
@@ -270,8 +285,58 @@ export class PromotionService {
       coupon = couponResult.coupon;
     }
 
-    const { reservation, exhausted } =
-      await reservationRepository.createReservation(input, promo, coupon);
+    const actorId = input.userId ?? input.guestId;
+    const maxPerCustomer = promo.rules?.maxPerCustomer ?? 1;
+    const duplicateSuspected = actorId
+      ? promotionProbabilistic.hasCampaignUserAttempt(promo.id, actorId)
+      : false;
+
+    if (duplicateSuspected && maxPerCustomer === 1 && !input.orderId) {
+      const usageCount = await reservationRepository.getCustomerUsageCount(
+        promo.id,
+        input.userId,
+        input.guestId,
+      );
+      if (usageCount >= maxPerCustomer) {
+        throw new Error(
+          `Customer usage limit of ${maxPerCustomer} exceeded for this promotion`,
+        );
+      }
+    }
+
+    let addedToFilter = false;
+    if (actorId && !input.orderId) {
+      addedToFilter = promotionProbabilistic.recordCampaignUserAttempt(
+        promo.id,
+        actorId,
+      );
+    }
+
+    let reservationResult: {
+      reservation: PromotionReservation;
+      exhausted?: boolean;
+    };
+    try {
+      reservationResult = await reservationRepository.createReservation(
+        input,
+        promo,
+        coupon,
+      );
+    } catch (error) {
+      if (actorId && addedToFilter) {
+        promotionProbabilistic.removeCampaignUserAttempt(promo.id, actorId);
+      }
+      throw error;
+    }
+
+    const { reservation, exhausted } = reservationResult;
+
+    if (actorId) {
+      if (!addedToFilter && !duplicateSuspected) {
+        promotionProbabilistic.recordCampaignUserAttempt(promo.id, actorId);
+      }
+      void promotionProbabilistic.trackCampaignUniqueUser(promo.id, actorId);
+    }
 
     recordPromotionReservation(promo.id);
 
@@ -306,6 +371,25 @@ export class PromotionService {
     const { redemption, reservation, exhausted } =
       await reservationRepository.commitReservation(id, orderId);
 
+    const actorId = reservation.userId ?? reservation.guestId;
+    if (actorId) {
+      if (
+        !promotionProbabilistic.hasCampaignUserAttempt(
+          reservation.promotionId,
+          actorId,
+        )
+      ) {
+        promotionProbabilistic.recordCampaignUserAttempt(
+          reservation.promotionId,
+          actorId,
+        );
+      }
+      void promotionProbabilistic.trackCampaignUniqueUser(
+        reservation.promotionId,
+        actorId,
+      );
+    }
+
     recordPromotionRedemption(reservation.promotionId);
 
     await publishPromotionRedeemed({
@@ -339,6 +423,13 @@ export class PromotionService {
 
     const released = await reservationRepository.releaseReservation(id);
     if (released) {
+      const actorId = released.userId ?? released.guestId;
+      if (actorId) {
+        promotionProbabilistic.removeCampaignUserAttempt(
+          released.promotionId,
+          actorId,
+        );
+      }
       await publishPromotionReservationReleased({
         reservationId: released.id,
         promotionId: released.promotionId,
@@ -436,6 +527,10 @@ export class PromotionService {
 
   async getOverview(): Promise<PromotionOverviewResponse> {
     return await promotionRepository.getOverview();
+  }
+
+  async getCampaignUniqueUsers(campaignId: string): Promise<number> {
+    return await promotionProbabilistic.getCampaignUniqueUsers(campaignId);
   }
 
   async getAllPromotions(params: {

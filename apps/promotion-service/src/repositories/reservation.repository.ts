@@ -7,6 +7,7 @@ import {
 } from "../db/schema.js";
 import { budgetRepository } from "./budget.repository.js";
 import { couponRepository } from "./coupon.repository.js";
+import { promotionProbabilistic } from "../services/promotion-probabilistic.js";
 import type {
   PromotionReservation,
   PromotionRedemption,
@@ -399,7 +400,16 @@ export class ReservationRepository {
 
     let releasedCount = 0;
     for (const item of expiredList) {
-      await this.releaseReservation(item.id);
+      const released = await this.releaseReservation(item.id);
+      if (released) {
+        const actorId = released.userId ?? released.guestId;
+        if (actorId) {
+          promotionProbabilistic.removeCampaignUserAttempt(
+            released.promotionId,
+            actorId,
+          );
+        }
+      }
       releasedCount++;
     }
 

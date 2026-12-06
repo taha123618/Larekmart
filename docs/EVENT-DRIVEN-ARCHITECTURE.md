@@ -1567,6 +1567,14 @@ For high-velocity, ephemeral UI streaming (such as in-app WebSocket pushes where
   ```
 - **Guarantees**: Instant local delivery, peer forwarding, loop suppression via `origin_instance_id`, non-blocking publication with 2s timeout, and fail-open local fallback. Reference: [docs/plans/notification-service-redis-pubsub-websocket-sync.md](plans/notification-service-redis-pubsub-websocket-sync.md).
 
+### `product.viewed`
+
+- **Purpose**: Buffers high-volume product/category/storefront view spikes asynchronously via Kafka (`ANALYTICS_TOPICS.PRODUCT_VIEWED` / `ProductViewedSchema` in `@repo/types`).
+- **Consumers**:
+  - `analytic-service` (`internal/ingestion/consumer.go` → `redisClient.TrackUniqueView`) records unique visitors in daily Redis HyperLogLogs (`~12 KB` per key).
+  - `recommendation-service` (`app/messaging/consumers/event_consumer.py` → `TrendingTopKSketch`) updates Top-K trending product estimates.
+- **Payload Fields**: `productId`, `viewedAt` (required), optional `userId`, `visitorId`, `sessionId`, `entityType` (`"product" | "category" | "storefront"`), `day` (`YYYY-MM-DD`), `categorySlug`, `source`, `eventId`, `metadata`.
+
 ## Adding or changing an event
 
 1. Decide whether the change is additive (new optional field) or breaking (rename,

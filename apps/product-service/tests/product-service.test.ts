@@ -5,8 +5,21 @@ import {
   shouldBeSellerOrAdmin,
 } from "../src/middleware/authMiddleware.js";
 import { toProductEventPayload } from "../src/search/product-payload.js";
-import { ProductFormSchema, GATEWAY_HEADERS } from "@repo/types";
+import {
+  ProductFormSchema,
+  ProductViewedSchema,
+  ANALYTICS_TOPICS,
+  GATEWAY_HEADERS,
+} from "@repo/types";
 import type { Product } from "@repo/product-db";
+import {
+  productBloom,
+  markProductBloomWarmed,
+  registerKnownProductId,
+  mightProductIdExist,
+} from "../src/cache/catalog-cache.js";
+import { emitProductViewed, producer } from "../src/utils/kafka.js";
+import { redis } from "../src/utils/redis.js";
 
 function createMockResponse() {
   return {
@@ -350,11 +363,111 @@ async function runProductServiceTests() {
       "  ✓ SEC-02 seller attribution & cross-seller mutation guards verified",
     );
 
+    // -------------------------------------------------------------------------
+    // TEST 7: BloomFilter Negative-Lookup Protection for Product IDs
+    // -------------------------------------------------------------------------
+    console.log(
+      "\n7. Testing BloomFilter negative-lookup protection on product IDs...",
+    );
+    productBloom.clear();
+    markProductBloomWarmed(false);
+
+    assert.equal(
+      mightProductIdExist(99999999),
+      true,
+      "Unwarmed BloomFilter must pass through (return true)",
+    );
+
+    registerKnownProductId(42);
+    registerKnownProductId("108");
+    markProductBloomWarmed(true);
+
+    assert.equal(
+      mightProductIdExist(42),
+      true,
+      "Registered numeric product ID must pass BloomFilter",
+    );
+    assert.equal(
+      mightProductIdExist("108"),
+      true,
+      "Registered string product ID must pass BloomFilter",
+    );
+    assert.equal(
+      mightProductIdExist(99999999),
+      false,
+      "Unregistered product ID must be rejected by warmed BloomFilter",
+    );
+    console.log("  ✓ BloomFilter negative-lookup protection verified");
+
+    // -------------------------------------------------------------------------
+    // TEST 8: Asynchronous Kafka product.viewed Emitter (Zero-Throw Offline)
+    // -------------------------------------------------------------------------
+    console.log(
+      "\n8. Testing asynchronous product.viewed Kafka event emitter...",
+    );
+    const originalSend = producer.send.bind(producer);
+    const sentEvents: Array<{ topic: string; value: unknown }> = [];
+
+    try {
+      (producer as any).send = async (
+        topic: string,
+        message: { value: unknown },
+      ) => {
+        sentEvents.push({ topic, value: message.value });
+      };
+
+      emitProductViewed({
+        productId: 42,
+        userId: "user_viewer_1",
+        visitorId: "vis_123",
+        sessionId: "sess_abc",
+        categorySlug: "electronics",
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      assert.equal(
+        sentEvents.length,
+        1,
+        "One product.viewed event must be sent",
+      );
+      assert.equal(
+        sentEvents[0]?.topic,
+        ANALYTICS_TOPICS.PRODUCT_VIEWED,
+        "Event topic must be ANALYTICS_TOPICS.PRODUCT_VIEWED",
+      );
+      const parsedView = ProductViewedSchema.safeParse(sentEvents[0]?.value);
+      assert.equal(
+        parsedView.success,
+        true,
+        "Emitted payload must satisfy ProductViewedSchema",
+      );
+
+      // Verify zero-throw when Kafka rejects asynchronously (offline)
+      (producer as any).send = async () => {
+        throw new Error("Kafka broker offline");
+      };
+      emitProductViewed({ productId: 42 });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      // Verify zero-throw when producer.send throws synchronously
+      (producer as any).send = () => {
+        throw new Error("Kafka producer disconnected");
+      };
+      emitProductViewed({ productId: 42 });
+    } finally {
+      (producer as any).send = originalSend;
+    }
+    console.log(
+      "  ✓ Asynchronous product.viewed emitter & offline zero-throw verified",
+    );
+
     console.log("\n==================================================");
     console.log("🎉 ALL PRODUCT SERVICE SQA TESTS PASSED (100%)");
     console.log("==================================================");
   } finally {
     process.env.INTERNAL_SERVICE_SECRET = originalSecret;
+    await redis.close().catch(() => {});
   }
 }
 

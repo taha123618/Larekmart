@@ -148,25 +148,25 @@ Every request enters through one **API Gateway** (`:8080`), which handles authen
 
 ### Core Commerce Services (`apps/`)
 
-| Service                 | Stack / DB                 | Port   | Responsibility                                              |
-| ----------------------- | -------------------------- | ------ | ----------------------------------------------------------- |
-| **`product-service`**   | Express 5, Postgres        | `8000` | Product & category catalog writes                           |
-| **`order-service`**     | Fastify 5, MongoDB         | `8001` | Checkout saga orchestration, outbox events, order history   |
-| **`payment-service`**   | Hono 4, Stripe SDK         | `8002` | Stripe checkout/webhooks, refunds, multi-provider & COD ops |
-| **`auth-service`**      | Express 5, Clerk SDK       | `8003` | Admin user management synced with Clerk                     |
-| **`search-service`**    | Fastify 5, OpenSearch      | `8006` | Full-text product search, autocomplete, faceting            |
-| **`inventory-service`** | Hono 4, Postgres, Redis    | `8007` | Stock counters, Redis flash-sale gatekeeper, reservations   |
-| **`cart-service`**      | Express 5, MongoDB         | `8009` | Guest & user carts, coupons, cart merge                     |
-| **`catalog-service`**   | Fastify 5, Postgres        | `8010` | Read-optimized storefront catalog & replica projections     |
-| **`shipping-service`**  | Koa, Postgres              | `8011` | Carrier rates (TCS, Leopards, DHL, FedEx), labels, tracking |
-| **`user-service`**      | Fastify 5, Postgres        | `8012` | Customer profiles, saved addresses, preferences             |
-| **`media-service`**     | Hono 4, Postgres, S3/MinIO | `8013` | Presigned uploads, image variants, cleanup workers          |
-| **`review-service`**    | Fastify 5, Postgres        | `8014` | Verified-purchase reviews, ratings, moderation              |
-| **`wishlist-service`**  | Fastify 5, Postgres        | `8015` | Multiple wishlists, share tokens, price/restock alerts      |
-| **`promotion-service`** | Hono 4, Postgres           | `8016` | Campaigns, coupons, budget reservations                     |
-| **`tax-service`**       | Fastify 5, MySQL (`3306`)  | `8017` | Jurisdiction tax rules, quotes, exemptions                  |
-| **`return-service`**    | Koa 2, MySQL (`3307`)      | `8018` | Return eligibility, inspections, refund saga triggers       |
-| **`pricing-service`**   | Fastify 5, Postgres        | `8019` | B2B/B2C price lists, tiered pricing, multi-currency FX      |
+| Service                 | Stack / DB                 | Port   | Responsibility                                                                         |
+| ----------------------- | -------------------------- | ------ | -------------------------------------------------------------------------------------- |
+| **`product-service`**   | Express 5, Postgres        | `8000` | Product & category catalog writes, BloomFilter lookup guard, `product.viewed` emission |
+| **`order-service`**     | Fastify 5, MongoDB         | `8001` | Checkout saga orchestration, outbox events, order history                              |
+| **`payment-service`**   | Hono 4, Stripe SDK         | `8002` | Stripe checkout/webhooks, refunds, multi-provider & COD ops                            |
+| **`auth-service`**      | Express 5, Clerk SDK       | `8003` | Admin user management synced with Clerk                                                |
+| **`search-service`**    | Fastify 5, OpenSearch      | `8006` | Full-text product search, autocomplete, faceting                                       |
+| **`inventory-service`** | Hono 4, Postgres, Redis    | `8007` | Stock counters, Redis flash-sale gatekeeper, reservations                              |
+| **`cart-service`**      | Express 5, MongoDB         | `8009` | Guest & user carts, coupons, cart merge                                                |
+| **`catalog-service`**   | Fastify 5, Postgres        | `8010` | Read-optimized storefront catalog & replica projections                                |
+| **`shipping-service`**  | Koa, Postgres              | `8011` | Carrier rates (TCS, Leopards, DHL, FedEx), labels, tracking                            |
+| **`user-service`**      | Fastify 5, Postgres        | `8012` | Customer profiles, saved addresses, preferences                                        |
+| **`media-service`**     | Hono 4, Postgres, S3/MinIO | `8013` | Presigned uploads, image variants, cleanup workers                                     |
+| **`review-service`**    | Fastify 5, Postgres        | `8014` | Verified-purchase reviews, CuckooFilter vote/report dedup, HLL unique reviewers/voters |
+| **`wishlist-service`**  | Fastify 5, Postgres        | `8015` | Multiple wishlists, share tokens, price/restock alerts                                 |
+| **`promotion-service`** | Hono 4, Postgres           | `8016` | Campaigns, coupons, CuckooFilter replay protection, HLL unique campaign users          |
+| **`tax-service`**       | Fastify 5, MySQL (`3306`)  | `8017` | Jurisdiction tax rules, quotes, exemptions                                             |
+| **`return-service`**    | Koa 2, MySQL (`3307`)      | `8018` | Return eligibility, inspections, refund saga triggers                                  |
+| **`pricing-service`**   | Fastify 5, Postgres        | `8019` | B2B/B2C price lists, tiered pricing, multi-currency FX                                 |
 
 ### Marketplace, Finance, AI & Operations Services (`apps/`)
 
@@ -180,13 +180,13 @@ Every request enters through one **API Gateway** (`:8080`), which handles authen
 | **`seller-service`**         | Fastify 5, Postgres            | `8021` | Storefront branding, policies, seller staff permissions            |
 | **`commission-service`**     | Fastify 5, Postgres            | `8022` | Marketplace fee rules & order commission calculations              |
 | **`payout-service`**         | NestJS 11, Postgres            | `8023` | Double-entry seller ledger, holds, settlement batches              |
-| **`fraud-service`**          | Python FastAPI, scikit-learn   | `8024` | Velocity checks, HLL/CMS abuse tracking, ML anomaly scoring        |
+| **`fraud-service`**          | Python FastAPI, scikit-learn   | `8024` | Velocity checks, HLL/CMS/Cuckoo abuse tracking, ML anomaly scoring |
 | **`support-service`**        | NestJS 11, Postgres, Socket.IO | `8025` | Omnichannel support tickets, SLAs, escalations                     |
 | **`chat-service`**           | Fastify 5, Postgres, Socket.IO | `8026` | Real-time buyer–seller and support messaging                       |
 
 ### Shared Internal Packages (`packages/`)
 
-- **Messaging & Infra**: `@repo/kafka` (KafkaJS wrapper, retries, DLQ, attestation), `@repo/redis` (locks, rate limits, RYW leases, HyperLogLog, Bloom Filter, Count-Min Sketch), `@repo/opensearch`, `@repo/monitoring` (structured logs, `/metrics`, `/health`, OpenTelemetry).
+- **Messaging & Infra**: `@repo/kafka` (KafkaJS wrapper, retries, DLQ, attestation), `@repo/redis` (locks, rate limits, RYW leases, HyperLogLog, Bloom & Cuckoo Filters, Count-Min Sketch), `@repo/opensearch`, `@repo/monitoring` (structured logs, `/metrics`, `/health`, OpenTelemetry).
 - **Contracts & Tooling**: `@repo/types` (shared TypeScript types & Zod schemas), `@repo/typescript-config`, `@repo/eslint-config`, `@repo/e2e` (Playwright tests).
 - **Database Packages**: `@repo/product-db`, `@repo/inventory-db`, `@repo/order-db`, `@repo/cart-db`, `@repo/catalog-db`, `@repo/shipping-db`, `@repo/user-db`, `@repo/vendor-db`, `@repo/support-db`.
 

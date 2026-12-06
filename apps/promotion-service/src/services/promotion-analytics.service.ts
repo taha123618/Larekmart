@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { promotionProbabilistic } from "./promotion-probabilistic.js";
 
 export type StackingPolicyMode = "EXCLUSIVE" | "STACKABLE" | "PRIORITY_ORDER";
 
@@ -56,14 +57,25 @@ export function recordCampaignAttribution(
     createdAt: new Date().toISOString(),
   };
   attributionLedger.push(evt);
+  void promotionProbabilistic.trackCampaignUniqueUser(
+    input.campaignId,
+    input.userId,
+  );
   return evt;
+}
+
+export async function getCampaignUniqueUsersCount(
+  campaignId: string,
+): Promise<number> {
+  return await promotionProbabilistic.getCampaignUniqueUsers(campaignId);
 }
 
 export function getCampaignAnalytics(campaignId: string) {
   const events = attributionLedger.filter((e) => e.campaignId === campaignId);
   const totalRevenue = events.reduce((s, e) => s + e.orderRevenue, 0);
   const totalDiscount = events.reduce((s, e) => s + e.discountGranted, 0);
-  const roas = totalDiscount > 0 ? Number((totalRevenue / totalDiscount).toFixed(2)) : 0;
+  const roas =
+    totalDiscount > 0 ? Number((totalRevenue / totalDiscount).toFixed(2)) : 0;
 
   return {
     campaignId,
@@ -86,15 +98,21 @@ export function setStackingPolicy(
   return cfg;
 }
 
-export function getStackingPolicy(campaignId: string): StackingPolicyConfig | null {
+export function getStackingPolicy(
+  campaignId: string,
+): StackingPolicyConfig | null {
   return stackingPolicies.get(campaignId) ?? null;
 }
 
-export function forecastCampaignBudget(input: z.infer<typeof BudgetForecastSchema>) {
+export function forecastCampaignBudget(
+  input: z.infer<typeof BudgetForecastSchema>,
+) {
   const remainingBudget = Math.max(0, input.totalBudget - input.budgetUsed);
   const dailyBurnRate = input.budgetUsed / input.daysElapsed;
   const projectedDaysRemaining =
-    dailyBurnRate > 0 ? Number((remainingBudget / dailyBurnRate).toFixed(1)) : null;
+    dailyBurnRate > 0
+      ? Number((remainingBudget / dailyBurnRate).toFixed(1))
+      : null;
 
   return {
     campaignId: input.campaignId,

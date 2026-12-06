@@ -1,9 +1,10 @@
-"""Probabilistic data structures for fraud-service: HyperLogLog & Count-Min Sketch."""
+"""Probabilistic data structures for fraud-service: HyperLogLog, Count-Min Sketch, and Cuckoo Filter."""
 
 from __future__ import annotations
 
 import hashlib
 import math
+import random
 from typing import Final
 
 from app.redis.velocity import get_redis
@@ -80,3 +81,107 @@ class CountMinSketch:
 
     def reset(self) -> None:
         self._table = [0] * (self.width * self.depth)
+
+
+class CuckooFilter:
+    """Space-efficient probabilistic set supporting add, contains, and delete with bounded kicks."""
+
+    def __init__(
+        self,
+        num_buckets: int = 1024,
+        bucket_size: int = 4,
+        fingerprint_bits: int = 16,
+        max_kicks: int = 500,
+        seed: int | None = 42,
+    ) -> None:
+        if num_buckets < 1:
+            raise ValueError("num_buckets must be >= 1")
+        if bucket_size < 1:
+            raise ValueError("bucket_size must be >= 1")
+        if not 1 <= fingerprint_bits <= 32:
+            raise ValueError("fingerprint_bits must be between 1 and 32")
+        if max_kicks < 1:
+            raise ValueError("max_kicks must be >= 1")
+
+        # Power-of-two bucket count ensures XOR alternate-index calculation is an involution.
+        self.num_buckets: int = 1 << (num_buckets - 1).bit_length()
+        self.bucket_size: int = bucket_size
+        self.fingerprint_bits: int = fingerprint_bits
+        self.max_kicks: int = max_kicks
+        self._fp_mask: int = (1 << fingerprint_bits) - 1
+        self._buckets: list[list[int]] = [[] for _ in range(self.num_buckets)]
+        self._count: int = 0
+        self._rng = random.Random(seed)
+
+    def _fingerprint(self, item: str) -> int:
+        h1, _ = _hash_pair(item)
+        # Keep fingerprints non-zero in [1, (1 << fingerprint_bits) - 1].
+        if self._fp_mask == 1:
+            return 1
+        return (h1 % self._fp_mask) + 1
+
+    def _index_pair(self, item: str) -> tuple[int, int, int]:
+        fp = self._fingerprint(item)
+        _, h2 = _hash_pair(item)
+        i1 = h2 & (self.num_buckets - 1)
+        i2 = self._alt_index(i1, fp)
+        return fp, i1, i2
+
+    def _alt_index(self, index: int, fp: int) -> int:
+        fp_hash = int.from_bytes(
+            hashlib.blake2b(fp.to_bytes(4, "big"), digest_size=8).digest(),
+            "big",
+        )
+        return (index ^ fp_hash) & (self.num_buckets - 1)
+
+    def add(self, item: str) -> bool:
+        if not item:
+            return False
+        fp, i1, i2 = self._index_pair(item)
+        if len(self._buckets[i1]) < self.bucket_size:
+            self._buckets[i1].append(fp)
+            self._count += 1
+            return True
+        if len(self._buckets[i2]) < self.bucket_size:
+            self._buckets[i2].append(fp)
+            self._count += 1
+            return True
+
+        idx = i1 if self._rng.randrange(2) == 0 else i2
+        for _ in range(self.max_kicks):
+            slot = self._rng.randrange(self.bucket_size)
+            fp, self._buckets[idx][slot] = self._buckets[idx][slot], fp
+            idx = self._alt_index(idx, fp)
+            if len(self._buckets[idx]) < self.bucket_size:
+                self._buckets[idx].append(fp)
+                self._count += 1
+                return True
+        return False
+
+    def contains(self, item: str) -> bool:
+        if not item:
+            return False
+        fp, i1, i2 = self._index_pair(item)
+        return fp in self._buckets[i1] or fp in self._buckets[i2]
+
+    def delete(self, item: str) -> bool:
+        if not item:
+            return False
+        fp, i1, i2 = self._index_pair(item)
+        if fp in self._buckets[i1]:
+            self._buckets[i1].remove(fp)
+            self._count -= 1
+            return True
+        if fp in self._buckets[i2]:
+            self._buckets[i2].remove(fp)
+            self._count -= 1
+            return True
+        return False
+
+    @property
+    def count(self) -> int:
+        return self._count
+
+    def reset(self) -> None:
+        self._buckets = [[] for _ in range(self.num_buckets)]
+        self._count = 0

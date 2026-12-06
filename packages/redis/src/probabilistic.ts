@@ -223,3 +223,188 @@ export class CountMinSketch {
     return this.table.byteLength;
   }
 }
+
+// ─── In-Memory Cuckoo Filter (2-Choice Fingerprint Buckets with Delete) ───────
+
+export interface CuckooFilterOptions {
+  /** Expected number of distinct items (default: 100_000). */
+  expectedItems?: number;
+  /** Number of fingerprint slots per bucket (default: 4). */
+  bucketSize?: number;
+  /** Bits per fingerprint, between 4 and 16 (default: 12). */
+  fingerprintBits?: number;
+  /** Maximum relocation kicks before reporting capacity full (default: 500). */
+  maxKicks?: number;
+}
+
+function nextPowerOfTwo(n: number): number {
+  let p = 1;
+  while (p < n) p <<= 1;
+  return p;
+}
+
+function hashFingerprint32(fp: number): number {
+  let h = fp >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+/**
+ * Space-efficient probabilistic set supporting fast lookups AND element deletion
+ * via 2-choice cuckoo hashing with compact fingerprints.
+ */
+export class CuckooFilter {
+  public readonly bucketCount: number;
+  public readonly bucketSize: number;
+  public readonly fingerprintBits: number;
+  public readonly maxKicks: number;
+  private readonly fingerprintMask: number;
+  private readonly buckets: Uint16Array;
+  private _size = 0;
+
+  constructor(options: CuckooFilterOptions = {}) {
+    const n = Math.max(1, Math.floor(options.expectedItems ?? 100_000));
+    this.bucketSize = Math.max(
+      1,
+      Math.min(16, Math.floor(options.bucketSize ?? 4)),
+    );
+    this.fingerprintBits = Math.max(
+      4,
+      Math.min(16, Math.floor(options.fingerprintBits ?? 12)),
+    );
+    this.maxKicks = Math.max(1, Math.floor(options.maxKicks ?? 500));
+    this.fingerprintMask = (1 << this.fingerprintBits) - 1;
+
+    // Size buckets to next power of 2 at <=85% target load factor for reliable inserts
+    const minBuckets = Math.ceil(n / (this.bucketSize * 0.85));
+    this.bucketCount = Math.max(2, nextPowerOfTwo(minBuckets));
+    this.buckets = new Uint16Array(this.bucketCount * this.bucketSize);
+  }
+
+  private fingerprint(value: string): number {
+    const fp = murmurMix32(value) & this.fingerprintMask;
+    return fp === 0 ? 1 : fp;
+  }
+
+  private indexHash(value: string): number {
+    return (fnv1a32(value) & (this.bucketCount - 1)) >>> 0;
+  }
+
+  private altIndex(index: number, fp: number): number {
+    const offset = (hashFingerprint32(fp) | 1) & (this.bucketCount - 1);
+    return (index ^ offset) >>> 0;
+  }
+
+  private insertIntoBucket(bucketIdx: number, fp: number): boolean {
+    const base = bucketIdx * this.bucketSize;
+    for (let slot = 0; slot < this.bucketSize; slot++) {
+      if (this.buckets[base + slot] === 0) {
+        this.buckets[base + slot] = fp;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private bucketContains(bucketIdx: number, fp: number): boolean {
+    const base = bucketIdx * this.bucketSize;
+    for (let slot = 0; slot < this.bucketSize; slot++) {
+      if (this.buckets[base + slot] === fp) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private removeFromBucket(bucketIdx: number, fp: number): boolean {
+    const base = bucketIdx * this.bucketSize;
+    for (let slot = 0; slot < this.bucketSize; slot++) {
+      if (this.buckets[base + slot] === fp) {
+        this.buckets[base + slot] = 0;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Inserts an item into the filter. Returns `false` if the filter is full
+   * (exceeded `maxKicks` relocations).
+   */
+  public add(value: string): boolean {
+    let fp = this.fingerprint(value);
+    const i1 = this.indexHash(value);
+    const i2 = this.altIndex(i1, fp);
+
+    if (this.insertIntoBucket(i1, fp) || this.insertIntoBucket(i2, fp)) {
+      this._size++;
+      return true;
+    }
+
+    let idx = Math.random() < 0.5 ? i1 : i2;
+    for (let kick = 0; kick < this.maxKicks; kick++) {
+      const slot = Math.floor(Math.random() * this.bucketSize);
+      const pos = idx * this.bucketSize + slot;
+      const evicted = this.buckets[pos]!;
+      this.buckets[pos] = fp;
+      fp = evicted;
+
+      idx = this.altIndex(idx, fp);
+      if (this.insertIntoBucket(idx, fp)) {
+        this._size++;
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  public mightContain(value: string): boolean {
+    const fp = this.fingerprint(value);
+    const i1 = this.indexHash(value);
+    if (this.bucketContains(i1, fp)) return true;
+    const i2 = this.altIndex(i1, fp);
+    return this.bucketContains(i2, fp);
+  }
+
+  /**
+   * Removes one occurrence of an item from the filter. Returns `true` if a
+   * matching fingerprint was found and removed, `false` otherwise.
+   */
+  public delete(value: string): boolean {
+    const fp = this.fingerprint(value);
+    const i1 = this.indexHash(value);
+    if (this.removeFromBucket(i1, fp)) {
+      this._size--;
+      return true;
+    }
+    const i2 = this.altIndex(i1, fp);
+    if (this.removeFromBucket(i2, fp)) {
+      this._size--;
+      return true;
+    }
+    return false;
+  }
+
+  public clear(): void {
+    this.buckets.fill(0);
+    this._size = 0;
+  }
+
+  public get size(): number {
+    return this._size;
+  }
+
+  public get capacity(): number {
+    return this.bucketCount * this.bucketSize;
+  }
+
+  public get loadFactor(): number {
+    return this._size / this.capacity;
+  }
+
+  public get byteSize(): number {
+    return this.buckets.byteLength;
+  }
+}

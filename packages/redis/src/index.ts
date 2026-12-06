@@ -157,17 +157,19 @@ export type {
   RuleOperator,
 } from "./feature-flags.js";
 
-// Probabilistic data structures (HyperLogLog, Bloom Filter, Count-Min Sketch)
+// Probabilistic data structures (HyperLogLog, Bloom Filter, Count-Min Sketch, Cuckoo Filter)
 export {
   hllAdd,
   hllCount,
   hllMerge,
   BloomFilter,
   CountMinSketch,
+  CuckooFilter,
 } from "./probabilistic.js";
 export type {
   BloomFilterOptions,
   CountMinSketchOptions,
+  CuckooFilterOptions,
 } from "./probabilistic.js";
 
 // Shared types

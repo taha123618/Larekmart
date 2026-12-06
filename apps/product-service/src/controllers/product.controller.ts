@@ -9,7 +9,11 @@ import {
   setCachedProduct,
   setCachedProducts,
   invalidateCatalogCache,
+  markProductBloomWarmed,
+  mightProductIdExist,
+  registerKnownProductId,
 } from "../cache/catalog-cache.js";
+import { emitProductViewed } from "../utils/kafka.js";
 
 const logger = createLogger("product-service:controller");
 
@@ -71,6 +75,7 @@ export const createProduct = async (req: Request, res: Response) => {
 
   logger.info(`Product created successfully with ID: ${product.id}`);
 
+  registerKnownProductId(product.id);
   await invalidateCatalogCache();
   res.status(201).json(product);
 };
@@ -142,6 +147,7 @@ export const updateProduct = async (req: Request, res: Response) => {
   );
 
   logger.info(`Product updated successfully with ID: ${productId}`);
+  registerKnownProductId(updatedProduct.id);
   await invalidateCatalogCache();
   return res.status(200).json(updatedProduct);
 };
@@ -215,7 +221,10 @@ export const getProducts = async (req: Request, res: Response) => {
   };
 
   const cached = await getCachedProducts(query);
-  if (cached) return res.status(200).json(cached);
+  if (cached) {
+    for (const p of cached) registerKnownProductId(p.id);
+    return res.status(200).json(cached);
+  }
 
   const orderBy = (() => {
     switch (sort) {
@@ -235,9 +244,7 @@ export const getProducts = async (req: Request, res: Response) => {
     async () => {
       return await prisma.product.findMany({
         where: {
-          category: category
-            ? { slug: category as string }
-            : undefined,
+          category: category ? { slug: category as string } : undefined,
           name: search
             ? { contains: search as string, mode: "insensitive" }
             : undefined,
@@ -249,9 +256,36 @@ export const getProducts = async (req: Request, res: Response) => {
     },
   );
 
+  for (const p of products) registerKnownProductId(p.id);
+  if (!query.category && !query.search && !query.limit && !query.sellerId) {
+    markProductBloomWarmed(true);
+  }
   await setCachedProducts(query, products);
   res.status(200).json(products);
 };
+
+function emitViewForProduct(
+  req: Request,
+  product: { id: number; categorySlug?: string | null },
+): void {
+  const headerString = (name: string): string | undefined => {
+    const val = req.headers?.[name];
+    return typeof val === "string" && val.trim().length > 0
+      ? val.trim()
+      : undefined;
+  };
+  const userId = req.userId ?? headerString("x-user-id") ?? null;
+  const visitorId = headerString("x-visitor-id");
+  const sessionId = headerString("x-session-id") ?? null;
+
+  emitProductViewed({
+    productId: product.id,
+    userId,
+    visitorId,
+    sessionId,
+    categorySlug: product.categorySlug ?? undefined,
+  });
+}
 
 export const getProduct = async (req: Request, res: Response) => {
   const { id } = req.params;
@@ -260,8 +294,16 @@ export const getProduct = async (req: Request, res: Response) => {
     return res.status(400).json({ message: "Invalid product ID format" });
   }
 
+  if (!mightProductIdExist(productId)) {
+    return res.status(200).json(null);
+  }
+
   const cached = await getCachedProduct(productId);
-  if (cached) return res.status(200).json(cached);
+  if (cached) {
+    registerKnownProductId(productId);
+    emitViewForProduct(req, cached);
+    return res.status(200).json(cached);
+  }
 
   const { result: product } = await measureAsync(
     "db.product.findUnique",
@@ -275,7 +317,9 @@ export const getProduct = async (req: Request, res: Response) => {
   // A null here means "no such product", not "not cached yet", so caching it
   // would only delay a subsequent real result.
   if (product) {
+    registerKnownProductId(product.id);
     await setCachedProduct(productId, product);
+    emitViewForProduct(req, product);
   }
 
   return res.status(200).json(product);

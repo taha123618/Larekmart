@@ -19,6 +19,8 @@ import {
   ReviewFraudCaseSchema,
   FraudRuleSchema,
   FRAUD_TOPICS,
+  ProductViewedSchema,
+  ANALYTICS_TOPICS,
 } from "../src/index.js";
 
 async function runSchemaTests() {
@@ -604,6 +606,42 @@ async function runSchemaTests() {
   console.log(
     "✓ Fraud & Risk Scoring domain contracts and Kafka topics verified",
   );
+
+  // 16. ProductViewed Kafka Event Contract
+  console.log("16. Testing ProductViewedSchema & ANALYTICS_TOPICS...");
+  assert.equal(ANALYTICS_TOPICS.PRODUCT_VIEWED, "product.viewed");
+  const validProductView = {
+    productId: "prod_123",
+    userId: "usr_456",
+    visitorId: "vis_789",
+    sessionId: "sess_abc",
+    entityType: "product" as const,
+    day: "2026-12-06",
+    source: "search",
+    viewedAt: "2026-12-06T18:53:16Z",
+  };
+  assert.equal(
+    ProductViewedSchema.safeParse(validProductView).success,
+    true,
+    "Valid ProductViewedPayload must parse",
+  );
+  assert.equal(
+    ProductViewedSchema.safeParse({
+      productId: 42,
+      viewedAt: "2026-12-06T18:53:16Z",
+    }).success,
+    true,
+    "Numeric productId ProductViewedPayload must parse",
+  );
+  assert.equal(
+    ProductViewedSchema.safeParse({
+      productId: "",
+      viewedAt: "2026-12-06T18:53:16Z",
+    }).success,
+    false,
+    "Empty productId must fail ProductViewedSchema validation",
+  );
+  console.log("✓ ProductViewedSchema and ANALYTICS_TOPICS verified");
 
   console.log("\n=======================================================");
   console.log(" All Domain Schema SQA Test Cases Passed Successfully! ");

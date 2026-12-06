@@ -6,6 +6,7 @@ import { eligibilityRepository } from "../repositories/eligibility.repository.js
 import { voteRepository } from "../repositories/vote.repository.js";
 import { reportRepository } from "../repositories/report.repository.js";
 import { summaryService } from "./summary.service.js";
+import { reviewCache } from "../cache/review-cache.js";
 import {
   publishReviewCreated,
   publishReviewUpdated,
@@ -83,8 +84,9 @@ export class ReviewService {
       media: input.media,
     });
 
-    // 4. Mark purchase eligibility as reviewed
+    // 4. Mark purchase eligibility as reviewed & track unique reviewer in HLL
     await eligibilityRepository.markAsReviewed(userId, productId);
+    await reviewCache.trackUniqueReviewer(productId, userId);
 
     // 5. Update rating summary if approved
     if (status === "APPROVED") {
@@ -205,7 +207,21 @@ export class ReviewService {
       throw new Error("You cannot vote on your own review.");
     }
 
+    const hadRecentVote = reviewCache.hasRecentVote(reviewId, userId);
     const result = await voteRepository.castVote(reviewId, userId, voteType);
+
+    if (result.action === "added") {
+      reviewCache.recordVote(reviewId, userId);
+      await reviewCache.trackUniqueVoter(review.productId, userId);
+    } else if (result.action === "removed") {
+      reviewCache.removeVote(reviewId, userId);
+    } else if (result.action === "switched") {
+      if (!hadRecentVote) {
+        reviewCache.recordVote(reviewId, userId);
+      }
+      await reviewCache.trackUniqueVoter(review.productId, userId);
+    }
+
     const updatedReview = await reviewRepository.getReviewById(reviewId);
 
     return {
@@ -227,12 +243,23 @@ export class ReviewService {
       throw new Error("Review not found.");
     }
 
+    if (reviewCache.hasRecentReport(reviewId, userId)) {
+      const alreadyReported = await reportRepository.hasUserReported(
+        reviewId,
+        userId,
+      );
+      if (alreadyReported) {
+        throw new Error("You have already reported this review.");
+      }
+    }
+
     const report = await reportRepository.createReport(
       reviewId,
       userId,
       reason,
       details,
     );
+    reviewCache.recordReport(reviewId, userId);
     const flagged = await reportRepository.flagReviewIfThresholdReached(
       reviewId,
       env.REPORT_FLAG_THRESHOLD,

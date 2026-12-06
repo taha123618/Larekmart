@@ -1,6 +1,7 @@
 import assert from "assert";
 import { reviews } from "../src/db/schema.js";
 import { getTableConfig } from "drizzle-orm/pg-core";
+import { runReviewProbabilisticTests } from "./review-probabilistic.test.js";
 
 async function runReviewSummaryTests() {
   console.log("=== Review Service Performance & Summary Test Suite ===\n");
@@ -104,6 +105,8 @@ async function runReviewSummaryTests() {
   console.log("\n=======================================================");
   console.log(" All Review Service Performance & Summary Tests Passed! ");
   console.log("=======================================================\n");
+
+  await runReviewProbabilisticTests();
 }
 
 runReviewSummaryTests().catch((err) => {

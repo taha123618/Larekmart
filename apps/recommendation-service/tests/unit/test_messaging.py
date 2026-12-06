@@ -4,8 +4,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from app.messaging.consumers.event_consumer import (
     _generate_event_id,
     handle_product_event,
+    handle_user_interaction_event,
     register_all_consumers,
 )
+from app.services.trending_service import get_trending_sketch
 from app.messaging.publishers.event_publisher import KafkaProducerManager
 
 
@@ -94,4 +96,27 @@ async def test_kafka_consumer_concurrent_batch_processing() -> None:
 
     assert len(handled_items) == 5
     assert set(handled_items) == {1, 2, 3, 4, 5}
+
+
+@pytest.mark.asyncio
+async def test_product_viewed_records_in_trending_top_k_sketch() -> None:
+    sketch = get_trending_sketch()
+    before = sketch.estimate("9001")
+
+    with patch(
+        "app.messaging.consumers.event_consumer.process_interaction_event",
+        new=AsyncMock(),
+    ) as mock_process:
+        await handle_user_interaction_event(
+            "product.viewed",
+            {"productId": "9001", "userId": "usr_1", "viewedAt": "2026-12-06T18:53:16Z"},
+        )
+        await handle_user_interaction_event(
+            "product.viewed",
+            {"productId": 9001, "visitorId": "vis_2", "viewedAt": "2026-12-06T18:53:17Z"},
+        )
+
+    assert sketch.estimate("9001") >= before + 2
+    assert mock_process.await_count == 2
+
 

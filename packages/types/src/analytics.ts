@@ -1,3 +1,35 @@
+import { z } from "zod";
+
+export const ANALYTICS_TOPICS = {
+  PRODUCT_VIEWED: "product.viewed",
+} as const;
+
+/**
+ * `product.viewed` Kafka event contract.
+ *
+ * Buffers product view spikes asynchronously via Kafka so `analytic-service`
+ * updates Redis HyperLogLog unique visitor counters and `recommendation-service`
+ * updates its in-memory `TrendingTopKSketch` without synchronous HTTP hops.
+ */
+export const ProductViewedSchema = z.object({
+  productId: z.union([z.string().min(1), z.number().int().positive()]),
+  userId: z.string().min(1).nullable().optional(),
+  visitorId: z.string().min(1).optional(),
+  sessionId: z.string().min(1).nullable().optional(),
+  entityType: z.enum(["product", "category", "storefront"]).optional(),
+  day: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  categorySlug: z.string().min(1).optional(),
+  source: z.string().min(1).optional(),
+  eventId: z.string().min(1).optional(),
+  viewedAt: z.string().min(1),
+  metadata: z.record(z.string(), z.unknown()).optional(),
+});
+
+export type ProductViewedPayload = z.infer<typeof ProductViewedSchema>;
+
 export type AnalyticsSummaryType = {
   totalRevenue: number;
   totalOrders: number;

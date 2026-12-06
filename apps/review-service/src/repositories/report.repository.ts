@@ -1,4 +1,4 @@
-import { eq, sql, desc } from "drizzle-orm";
+import { and, eq, sql, desc } from "drizzle-orm";
 import { db } from "../db/connection.js";
 import { reviewReports, reviews } from "../db/schema.js";
 
@@ -25,6 +25,21 @@ export class ReportRepository {
     }
 
     return report;
+  }
+
+  async hasUserReported(reviewId: string, userId: string): Promise<boolean> {
+    const [existing] = await db
+      .select({ id: reviewReports.id })
+      .from(reviewReports)
+      .where(
+        and(
+          eq(reviewReports.reviewId, reviewId),
+          eq(reviewReports.userId, userId),
+        ),
+      )
+      .limit(1);
+
+    return Boolean(existing);
   }
 
   async getReportCount(reviewId: string): Promise<number> {

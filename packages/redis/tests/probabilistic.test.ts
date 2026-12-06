@@ -3,6 +3,7 @@ import type { Redis } from "ioredis";
 import {
   BloomFilter,
   CountMinSketch,
+  CuckooFilter,
   hllAdd,
   hllCount,
   hllMerge,
@@ -99,3 +100,90 @@ assert.equal(
 );
 assert.equal(await hllCount(mockRedis, "views:all"), 3);
 console.log("  ✔ Redis HLL helpers (hllAdd, hllCount, hllMerge) verified");
+
+// 4. CuckooFilter: add, mightContain (zero false negatives), delete, bounded FPR, maxKicks
+const cuckoo = new CuckooFilter({
+  expectedItems: 5000,
+  bucketSize: 4,
+  fingerprintBits: 12,
+  maxKicks: 500,
+});
+for (let i = 0; i < 5000; i++) {
+  assert.equal(
+    cuckoo.add(`session_${i}`),
+    true,
+    `Failed to insert session_${i} at loadFactor=${cuckoo.loadFactor.toFixed(3)}`,
+  );
+}
+assert.equal(cuckoo.size, 5000);
+
+for (let i = 0; i < 5000; i++) {
+  assert.equal(
+    cuckoo.mightContain(`session_${i}`),
+    true,
+    `False negative for session_${i}`,
+  );
+}
+
+let cuckooFP = 0;
+const cuckooProbes = 5000;
+for (let i = 5000; i < 5000 + cuckooProbes; i++) {
+  if (cuckoo.mightContain(`session_${i}`)) cuckooFP++;
+}
+const cuckooFpr = cuckooFP / cuckooProbes;
+assert.ok(cuckooFpr < 0.01, `CuckooFilter FPR too high: ${cuckooFpr}`);
+
+// Delete half the items and verify they are no longer reported (or at most rare fingerprint collisions)
+let deletedCount = 0;
+for (let i = 0; i < 2500; i++) {
+  if (cuckoo.delete(`session_${i}`)) deletedCount++;
+}
+assert.equal(deletedCount, 2500);
+assert.equal(cuckoo.size, 2500);
+assert.equal(cuckoo.delete("never_inserted_xyz"), false);
+
+let remainingDeletedHits = 0;
+for (let i = 0; i < 2500; i++) {
+  if (cuckoo.mightContain(`session_${i}`)) remainingDeletedHits++;
+}
+assert.ok(
+  remainingDeletedHits / 2500 < 0.01,
+  `Too many hits after delete: ${remainingDeletedHits}`,
+);
+
+// Remaining 2500 items must still be present
+for (let i = 2500; i < 5000; i++) {
+  assert.equal(
+    cuckoo.mightContain(`session_${i}`),
+    true,
+    `Deleted item collided and evicted session_${i}`,
+  );
+}
+
+// Bounded maxKicks: tiny filter eventually returns false when full
+const tinyCuckoo = new CuckooFilter({
+  expectedItems: 4,
+  bucketSize: 2,
+  fingerprintBits: 8,
+  maxKicks: 10,
+});
+let insertedTiny = 0;
+let hitFull = false;
+for (let i = 0; i < 100; i++) {
+  if (tinyCuckoo.add(`tiny_${i}`)) {
+    insertedTiny++;
+  } else {
+    hitFull = true;
+    break;
+  }
+}
+assert.equal(hitFull, true, "Tiny CuckooFilter should return false when full");
+assert.ok(insertedTiny > 0 && insertedTiny <= tinyCuckoo.capacity);
+
+tinyCuckoo.clear();
+assert.equal(tinyCuckoo.size, 0);
+assert.equal(tinyCuckoo.mightContain("tiny_0"), false);
+
+console.log(
+  `  ✔ CuckooFilter verified (byteSize=${cuckoo.byteSize}B, FPR=${(cuckooFpr * 100).toFixed(3)}%, deleted=${deletedCount})`,
+);
