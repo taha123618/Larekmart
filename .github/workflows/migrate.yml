@@ -48,19 +48,19 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "22"
-          cache: "pnpm"
+          cache: ${{ hashFiles('pnpm-lock.yaml') != '' && 'pnpm' || '' }}
 
       - name: Install Dependencies
-        run: pnpm install --frozen-lockfile
+        run: if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install --no-frozen-lockfile; fi
 
       - name: Generate Database Clients (Prisma & Drizzle)
         run: pnpm db:generate
@@ -190,7 +190,7 @@ jobs:
 
       - name: Setup uv for Python services
         if: github.event.inputs.action == 'deploy' && env.FRAUD_DATABASE_URL != ''
-        uses: astral-sh/setup-uv@v3
+        uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
 

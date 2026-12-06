@@ -62,6 +62,27 @@ export class SummaryService {
     return await summaryRepository.getAllSummaries(page, limit);
   }
 
+  async getProductEngagementStats(productId: string): Promise<{
+    productId: string;
+    uniqueReviewers: number;
+    uniqueVoters: number;
+    uniqueParticipants: number;
+  }> {
+    const [uniqueReviewers, uniqueVoters, uniqueParticipants] =
+      await Promise.all([
+        reviewCache.getUniqueReviewerCount(productId),
+        reviewCache.getUniqueVoterCount(productId),
+        reviewCache.getUniqueParticipantCount(productId),
+      ]);
+
+    return {
+      productId,
+      uniqueReviewers,
+      uniqueVoters,
+      uniqueParticipants,
+    };
+  }
+
   async recalculateAll() {
     return await summaryRepository.recalculateAll();
   }

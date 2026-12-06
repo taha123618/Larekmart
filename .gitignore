@@ -32,7 +32,6 @@ yarn-debug.log*
 yarn-error.log*
 
 #logs
-pnpm-lock.yaml
 bun.lock*
 yarn.lock*
 

@@ -144,10 +144,7 @@ export {
 export type { ReadYourWritesOptions } from "./read-your-writes.js";
 
 // Dynamic Feature Flagging Engine (OpenFeature semantics, Canary Rollouts, Targeting Rules)
-export {
-  FeatureFlagEngine,
-  createFeatureFlagEngine,
-} from "./feature-flags.js";
+export { FeatureFlagEngine, createFeatureFlagEngine } from "./feature-flags.js";
 export type {
   FeatureFlagDefinition,
   FeatureFlagRule,
@@ -159,6 +156,21 @@ export type {
   FlagValueType,
   RuleOperator,
 } from "./feature-flags.js";
+
+// Probabilistic data structures (HyperLogLog, Bloom Filter, Count-Min Sketch, Cuckoo Filter)
+export {
+  hllAdd,
+  hllCount,
+  hllMerge,
+  BloomFilter,
+  CountMinSketch,
+  CuckooFilter,
+} from "./probabilistic.js";
+export type {
+  BloomFilterOptions,
+  CountMinSketchOptions,
+  CuckooFilterOptions,
+} from "./probabilistic.js";
 
 // Shared types
 export type {

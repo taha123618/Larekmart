@@ -12,6 +12,7 @@ import {
   InFlightBulkhead,
   inFlightBulkhead,
 } from "../resilience/in-flight-bulkhead.js";
+import { recordEdgeTraffic } from "../resilience/edge-telemetry.js";
 
 const SAGA_DOWNSTREAM_SERVICES = [
   "order-service",
@@ -35,6 +36,10 @@ export async function registerRateLimitMiddleware(
 ): Promise<void> {
   // 1. In-flight Concurrency Bulkhead Guardrail
   fastify.addHook("onRequest", async (req, reply) => {
+    const visitorId =
+      (req.headers["x-user-id"] as string | undefined) || req.ip;
+    recordEdgeTraffic(req.ip, visitorId);
+
     const category = InFlightBulkhead.getCategoryForRoute(req.url);
     if (!category) return;
 

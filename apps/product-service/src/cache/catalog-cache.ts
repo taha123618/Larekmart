@@ -19,6 +19,7 @@
  * and `cache_errors_total`.
  */
 import {
+  BloomFilter,
   bumpNamespaceVersion,
   cacheRead,
   cacheSet,
@@ -32,6 +33,38 @@ import { cacheMetrics } from "../observability/metrics.js";
 const namespaceVersionFallback = { value: 1 };
 
 const NAMESPACE_VERSION_KEY = redis.keys.simple("namespace_version");
+
+/**
+ * In-memory Bloom filter protecting single-product lookups against repeated
+ * negative queries (zero false negatives).
+ */
+export const productBloom = new BloomFilter({
+  expectedItems: 250_000,
+  falsePositiveRate: 0.01,
+});
+let bloomWarmed = false;
+
+/** Marks the product Bloom filter as warmed (or resets the warmed state). */
+export function markProductBloomWarmed(warmed: boolean = true): void {
+  bloomWarmed = warmed;
+}
+
+/** Registers a known product ID in the Bloom filter. */
+export function registerKnownProductId(id: number | string): void {
+  const key = String(id).trim();
+  if (key) {
+    productBloom.add(key);
+  }
+}
+
+/**
+ * Returns `false` only when the Bloom filter is warmed and definitively knows
+ * `id` does not exist; otherwise returns `true` so callers fall through.
+ */
+export function mightProductIdExist(id: number | string): boolean {
+  if (!bloomWarmed) return true;
+  return productBloom.mightContain(String(id).trim());
+}
 
 /** Parses a positive integer env value, falling back when unset or invalid. */
 function positiveInt(value: string | undefined, fallback: number): number {

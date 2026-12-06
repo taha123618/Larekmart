@@ -6,6 +6,7 @@ import {
   getStackingPolicy,
   forecastCampaignBudget,
 } from "../src/services/promotion-analytics.service.js";
+import { runProbabilisticTests } from "./promotion-probabilistic.test.js";
 
 console.log("=== promotion-service Analytics & Forecasting Tests ===");
 
@@ -52,3 +53,6 @@ assert.equal(forecast.dailyBurnRate, 200);
 assert.equal(forecast.projectedDaysRemaining, 1);
 assert.equal(forecast.riskLevel, "CRITICAL");
 console.log("  ✔ Budget burn rate & exhaustion forecasting verified");
+
+await runProbabilisticTests();
+process.exit(0);

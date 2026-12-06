@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/segmentio/kafka-go"
+	"github.com/taha123618/Larekmart/apps/analytic-service/internal/cache"
 	"github.com/taha123618/Larekmart/apps/analytic-service/internal/metrics"
 	"github.com/taha123618/Larekmart/apps/analytic-service/internal/models"
 	"github.com/taha123618/Larekmart/apps/analytic-service/internal/observability"
@@ -28,6 +29,7 @@ var SubscribedTopics = []string{
 	"product.created",
 	"product.updated",
 	"product.deleted",
+	"product.viewed",
 	"pricing.price.updated",
 	"pricing.quote_created",
 	"inventory.stock.sold",
@@ -102,9 +104,15 @@ type KafkaConsumer struct {
 	reader      *kafka.Reader
 	store       *metrics.Store
 	batcher     *EventBatcher
+	redisClient *cache.RedisClient
 	workerCount int
 	cancel      context.CancelFunc
 	wg          sync.WaitGroup
+}
+
+// SetRedisClient wires the Redis cache client for HyperLogLog unique view tracking.
+func (c *KafkaConsumer) SetRedisClient(redisClient *cache.RedisClient) {
+	c.redisClient = redisClient
 }
 
 // NewKafkaConsumer initializes a segmentio/kafka-go reader subscribing to all domain streams.
@@ -220,6 +228,11 @@ func (c *KafkaConsumer) processMessage(msg kafka.Message) {
 	// 1. Instantly update lock-free in-memory KPI counters
 	c.store.RecordEvent(msg.Topic, userID, amount, parsed, createdAt)
 
+	// 1b. Buffer product.viewed unique visitor counts into Redis HyperLogLog
+	if msg.Topic == "product.viewed" && c.redisClient != nil {
+		c.trackProductViewHLL(parsed, userID, createdAt)
+	}
+
 	// 2. Enqueue to high-throughput batcher channel
 	c.batcher.Enqueue(models.BufferedAnalyticsEvent{
 		EventType: msg.Topic,
@@ -228,6 +241,51 @@ func (c *KafkaConsumer) processMessage(msg kafka.Message) {
 		Metadata:  parsed,
 		CreatedAt: createdAt,
 	})
+}
+
+func (c *KafkaConsumer) trackProductViewHLL(payload map[string]interface{}, userID *string, createdAt time.Time) {
+	entityType := extractStringField(payload, "entityType", "entity_type")
+	if entityType == "" {
+		entityType = "product"
+	}
+	entityID := extractStringField(payload, "productId", "product_id", "entityId", "entity_id", "id")
+	visitorID := extractStringField(payload, "visitorId", "visitor_id")
+	if visitorID == "" && userID != nil {
+		visitorID = *userID
+	}
+	if visitorID == "" {
+		visitorID = extractStringField(payload, "sessionId", "session_id")
+	}
+	if entityID == "" || visitorID == "" {
+		return
+	}
+
+	day := extractStringField(payload, "day")
+	if day == "" {
+		day = createdAt.UTC().Format("2006-01-02")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := c.redisClient.TrackUniqueView(ctx, entityType, entityID, visitorID, day); err != nil {
+		log.Warn("Failed to track unique product view in Redis HLL", map[string]interface{}{
+			"entityType": entityType,
+			"entityId":   entityID,
+			"error":      err.Error(),
+		})
+	}
+}
+
+func extractStringField(payload map[string]interface{}, keys ...string) string {
+	for _, k := range keys {
+		if val, exists := payload[k]; exists && val != nil {
+			str := fmt.Sprintf("%v", val)
+			if str != "" && str != "<nil>" {
+				return str
+			}
+		}
+	}
+	return ""
 }
 
 func extractUserID(payload map[string]interface{}) *string {

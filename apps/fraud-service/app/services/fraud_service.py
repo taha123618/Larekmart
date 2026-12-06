@@ -25,6 +25,11 @@ from app.observability.metrics import (
 )
 from app.providers import get_risk_provider
 from app.redis.velocity import velocity_tracker
+from app.redis.probabilistic import CountMinSketch, CuckooFilter, DistinctAccountHLL
+
+_ip_frequency_cms = CountMinSketch(epsilon=0.002, delta=0.01)
+_distinct_accounts_hll = DistinctAccountHLL()
+_replay_cuckoo_filter = CuckooFilter(num_buckets=2048, bucket_size=4, fingerprint_bits=16, max_kicks=500)
 from app.schemas.fraud import (
     AssessRiskRequest,
     AssessRiskResponse,
@@ -170,7 +175,30 @@ class FraudService:
             except Exception as pe:
                 logger.warn("External risk provider evaluation failed; continuing", error=str(pe))
 
-        # 3. scikit-learn Anomaly Detection (only if not already failing closed)
+        # 3. Probabilistic Replay & Anomaly Detection (only if not already failing closed)
+        replay_key = f"{workflow}:{request.entityType}:{request.entityId}"
+        if _replay_cuckoo_filter.contains(replay_key):
+            combined_score = min(100, combined_score + 40)
+            triggered_rules.append("R_REPLAY_DUPLICATE_DETECTED")
+            signals.append(
+                SignalDetail(
+                    name="REPLAY_DUPLICATE_DETECTED",
+                    scoreDelta=40,
+                    reason=f"Duplicate or replayed {request.entityType} detected for {request.entityId}",
+                )
+            )
+        else:
+            _replay_cuckoo_filter.add(replay_key)
+
+        if request.ipAddress:
+            _ip_frequency_cms.increment(request.ipAddress)
+            if request.userId:
+                distinct_on_ip = await _distinct_accounts_hll.record_account(
+                    f"ip:{request.ipAddress}", request.userId
+                )
+                if distinct_on_ip > 5:
+                    signals.append("HIGH_IP_ACCOUNT_FANOUT")
+
         if not rule_result.fail_mode_used:
             user_velocity = (
                 await velocity_tracker.get_velocity(f"user:{request.userId}")
@@ -344,6 +372,10 @@ class FraudService:
             latencyMs=latency_ms,
             createdAt=created_at_iso,
         )
+
+    def expire_replay_block(self, workflow: str, entity_type: str, entity_id: str) -> bool:
+        """Remove an expired block entry from the replay Cuckoo filter."""
+        return _replay_cuckoo_filter.delete(f"{workflow}:{entity_type}:{entity_id}")
 
     async def get_assessment(self, assessment_id: str) -> dict[str, Any] | None:
         try:

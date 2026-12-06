@@ -81,6 +81,7 @@ func main() {
 
 	// 6. Initialize & Start Kafka Consumer Ingestion Loop (concurrency aligned with KAFKA_NUM_PARTITIONS)
 	consumer := ingestion.NewKafkaConsumer(cfg.KafkaBrokers, cfg.KafkaGroupID, store, batcher, cfg.WorkerCount)
+	consumer.SetRedisClient(redisClient)
 	consumer.Start(ctx)
 	defer func() {
 		_ = consumer.Close()
@@ -119,6 +120,8 @@ func main() {
 		r.Get("/events", analyticsHandler.GetRecentEvents)
 		r.Get("/insights", handlers.HandleInsightsSummary)
 		r.Post("/insights", handlers.HandleInsightsSummary)
+		r.Get("/unique-views", handlers.NewUniqueViewsHandler(redisClient))
+		r.Post("/unique-views", handlers.NewUniqueViewsHandler(redisClient))
 	})
 
 	server := &http.Server{

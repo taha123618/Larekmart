@@ -9,6 +9,7 @@ import {
   recordBudgetExhausted,
   logger,
 } from "../../observability/metrics.js";
+import { promotionProbabilistic } from "../../services/promotion-probabilistic.js";
 
 interface OrderEventPayload {
   orderId?: string;
@@ -49,6 +50,25 @@ export async function handleOrderConfirmed(rawPayload: unknown): Promise<void> {
 
     const { redemption, reservation, exhausted } =
       await reservationRepository.commitReservation(reservationId, orderId);
+
+    const actorId = reservation.userId ?? reservation.guestId;
+    if (actorId) {
+      if (
+        !promotionProbabilistic.hasCampaignUserAttempt(
+          reservation.promotionId,
+          actorId,
+        )
+      ) {
+        promotionProbabilistic.recordCampaignUserAttempt(
+          reservation.promotionId,
+          actorId,
+        );
+      }
+      void promotionProbabilistic.trackCampaignUniqueUser(
+        reservation.promotionId,
+        actorId,
+      );
+    }
 
     recordPromotionRedemption(reservation.promotionId);
 
@@ -95,6 +115,13 @@ export async function handleOrderCancelled(rawPayload: unknown): Promise<void> {
     const released =
       await reservationRepository.releaseReservation(reservationId);
     if (released) {
+      const actorId = released.userId ?? released.guestId;
+      if (actorId) {
+        promotionProbabilistic.removeCampaignUserAttempt(
+          released.promotionId,
+          actorId,
+        );
+      }
       await publishPromotionReservationReleased({
         reservationId: released.id,
         promotionId: released.promotionId,

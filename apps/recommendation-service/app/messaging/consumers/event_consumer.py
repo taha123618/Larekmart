@@ -8,6 +8,7 @@ from app.consumers.product_consumer import process_product_event
 from app.consumers.review_consumer import process_review_event
 from app.core.config import get_settings
 from app.core.logging import get_logger
+from app.services.trending_service import get_trending_sketch
 
 logger = get_logger("event_consumer")
 
@@ -40,6 +41,11 @@ async def handle_payment_or_order_event(topic: str, payload: dict[str, Any]) -> 
 
 async def handle_user_interaction_event(topic: str, payload: dict[str, Any]) -> None:
     """Handles behavioral interactions (viewed, searched, cart, wishlist)."""
+    if topic == "product.viewed":
+        product_id = payload.get("productId") or payload.get("product_id") or payload.get("id")
+        if product_id is not None and str(product_id).strip():
+            get_trending_sketch().record(str(product_id), weight=1)
+
     event_id = _generate_event_id(topic, payload)
     await process_interaction_event(topic=topic, payload=payload, event_id=event_id)
 

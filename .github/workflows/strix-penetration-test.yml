@@ -14,19 +14,21 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0 # Required for Strix to automatically scope quick reviews to changed files on PRs
 
       - name: Install Strix
-        if: env.LLM_API_KEY != ''
+        if: env.LLM_API_KEY != '' && env.STRIX_LLM != ''
         env:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          STRIX_LLM: ${{ secrets.STRIX_LLM }}
         run: curl -sSL https://strix.ai/install | bash
 
       - name: Run Strix
-        if: env.LLM_API_KEY != ''
+        if: env.LLM_API_KEY != '' && env.STRIX_LLM != ''
         env:
           STRIX_LLM: ${{ secrets.STRIX_LLM }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.LLM_API_KEY }}
         run: strix -n -t ./ --scan-mode quick
