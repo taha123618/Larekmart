@@ -20,13 +20,13 @@ export function recordEdgeTraffic(clientIp: string, visitorId?: string): void {
   if (clientIp) {
     edgeIpFrequencySketch.increment(clientIp);
   }
-  if (visitorId) {
+  if (visitorId && redis.client?.status === "ready") {
     void hllAdd(
       redis.client,
       dailyVisitorHllKey(),
       visitorId,
       EDGE_HLL_TTL_SECONDS,
-    );
+    ).catch(() => {});
   }
 }
 
