@@ -173,7 +173,7 @@ jobs:
           kustomize-version: "5.4.1"
 
       - name: Setup Kubectl
-        uses: azure/setup-kubectl@v4
+        uses: azure/setup-kubectl@v5
 
       - name: Configure Production Kubeconfig
         if: env.KUBECONFIG_DATA != ''
