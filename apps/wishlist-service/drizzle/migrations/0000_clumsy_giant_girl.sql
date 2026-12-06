@@ -48,6 +48,7 @@ ALTER TABLE "wishlist_shares" ADD CONSTRAINT "wishlist_shares_wishlist_id_wishli
 CREATE INDEX "wishlist_events_wishlist_idx" ON "wishlist_events" USING btree ("wishlist_id");--> statement-breakpoint
 CREATE INDEX "wishlist_events_type_idx" ON "wishlist_events" USING btree ("event_type");--> statement-breakpoint
 CREATE INDEX "wishlist_events_created_idx" ON "wishlist_events" USING btree ("created_at");--> statement-breakpoint
+CREATE UNIQUE INDEX "wishlist_items_unique_item_idx" ON "wishlist_items" USING btree ("wishlist_id","product_id",COALESCE("variant_id", ''));--> statement-breakpoint
 CREATE INDEX "wishlist_items_wishlist_idx" ON "wishlist_items" USING btree ("wishlist_id");--> statement-breakpoint
 CREATE INDEX "wishlist_items_product_idx" ON "wishlist_items" USING btree ("product_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "wishlist_shares_token_idx" ON "wishlist_shares" USING btree ("share_token");--> statement-breakpoint
