@@ -13,10 +13,10 @@
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "^20.19.13",
+    "@types/node": "^26.6.11",
     "@types/uuid": "^10.0.0",
     "tsx": "^4.20.5",
-    "typescript": "^5.9.2"
+    "typescript": "^7.0.2"
   },
   "dependencies": {
     "@clerk/fastify": "^2.4.30",
