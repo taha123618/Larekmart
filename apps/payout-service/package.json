@@ -21,7 +21,7 @@
     "@repo/types": "workspace:*",
     "decimal.js": "^10.5.0",
     "drizzle-orm": "^0.40.0",
-    "fastify": "^5.12.7",
+    "fastify": "^5.12.8",
     "pg": "^8.13.3",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
