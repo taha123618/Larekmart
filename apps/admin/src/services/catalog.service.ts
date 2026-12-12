@@ -18,7 +18,7 @@
  *   - Storefront overview (full homepage layout)
  */
 
-import { getApiGatewayUrl } from "../services/gateway.service";
+import { getApiGatewayUrl } from "./gateway.service";
 
 const BASE = `${getApiGatewayUrl()}/api/v1/catalog`;
 
@@ -124,12 +124,12 @@ export interface CatalogProductQuery {
   page?: number;
   limit?: number;
   sort?:
-    | "newest"
-    | "price_asc"
-    | "price_desc"
-    | "rating"
-    | "featured"
-    | "popular";
+  | "newest"
+  | "price_asc"
+  | "price_desc"
+  | "rating"
+  | "featured"
+  | "popular";
   category?: string;
   brand?: string;
   minPrice?: number;
