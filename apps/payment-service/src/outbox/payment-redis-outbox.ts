@@ -2,6 +2,7 @@ import os from "node:os";
 import { randomUUID } from "node:crypto";
 import { withClusterLock } from "@repo/redis";
 import { createLogger } from "@repo/monitoring";
+import { paymentMetrics } from "../observability/metrics.js";
 import { producer } from "../utils/kafka.js";
 import { redis } from "../utils/redis.js";
 
@@ -69,6 +70,7 @@ export async function publishPaymentEventDurably(
 
   try {
     await kafkaProducer.send(topic, { value }, key ? { key } : undefined);
+    paymentMetrics.outboxEventsTotal.inc({ outcome: "published" });
     return "published";
   } catch (publishErr) {
     logger.warn(
@@ -88,6 +90,7 @@ export async function publishPaymentEventDurably(
     };
 
     await redisClient.rpush(pendingKey, JSON.stringify(envelope));
+    paymentMetrics.outboxEventsTotal.inc({ outcome: "queued" });
     return "queued";
   }
 }
@@ -120,9 +123,12 @@ export async function sweepPaymentRedisOutbox(
     try {
       envelope = JSON.parse(raw) as PaymentOutboxEnvelope;
     } catch {
-      logger.error("Corrupted JSON entry in payment State Redis outbox; moving to dead list");
+      logger.error(
+        "Corrupted JSON entry in payment State Redis outbox; moving to dead list",
+      );
       await redisClient.rpush(deadKey, raw);
       await redisClient.lpop(pendingKey);
+      paymentMetrics.outboxEventsTotal.inc({ outcome: "dead_lettered" });
       deadLettered++;
       continue;
     }
@@ -134,6 +140,7 @@ export async function sweepPaymentRedisOutbox(
         envelope.key ? { key: envelope.key } : undefined,
       );
       await redisClient.lpop(pendingKey);
+      paymentMetrics.outboxEventsTotal.inc({ outcome: "relayed" });
       published++;
     } catch (err) {
       const nextAttempts = (envelope.attempts ?? 0) + 1;
@@ -151,6 +158,7 @@ export async function sweepPaymentRedisOutbox(
         );
         await redisClient.rpush(deadKey, JSON.stringify(updated));
         await redisClient.lpop(pendingKey);
+        paymentMetrics.outboxEventsTotal.inc({ outcome: "dead_lettered" });
         deadLettered++;
         continue;
       }

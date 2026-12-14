@@ -28,10 +28,19 @@ spec:
         runAsUser: 1001
         runAsGroup: 1001
         fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: chat-service
           image: larekmart/chat-service:latest
           imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           ports:
             - name: http
               containerPort: 8026
@@ -48,10 +57,6 @@ spec:
               value: "production"
             - name: DATABASE_URL
               value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):5432/larekmart_chat_db?sslmode=disable"
-            - name: REDIS_URL
-              value: "redis://$(REDIS_HOST):$(REDIS_PORT)"
-            - name: KAFKA_BROKERS
-              value: "$(KAFKA_BROKER)"
             - name: INTERNAL_SERVICE_SECRET
               valueFrom:
                 secretKeyRef:

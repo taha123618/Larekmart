@@ -11,21 +11,26 @@ import webhookRoute from "./routes/webhooks.route.js";
 import operationsRoute from "./routes/operations.route.js";
 import { validateInternalServiceSecret } from "@repo/types";
 import {
-  createLogger,
+  createDbCheck,
   createHealthRegistry,
-  createMetricsRegistry,
   createHttpMonitor,
   createMemoryCheck,
 } from "@repo/monitoring";
+import { logger, metrics } from "./observability/metrics.js";
 
-const logger = createLogger("payment-service");
-const metrics = createMetricsRegistry("payment-service");
 const httpMonitor = createHttpMonitor(logger, metrics);
 const health = createHealthRegistry("payment-service", "1.0.0");
 
 health.register("memory", createMemoryCheck(512 * 1024 * 1024), {
   critical: false,
 });
+health.register(
+  "state-redis",
+  createDbCheck("State Redis", async () => {
+    if (!(await redis.ping())) throw new Error("PING did not return PONG");
+  }),
+  { critical: false },
+);
 
 const allowedOrigins = [process.env.CLIENT_URL || "http://localhost:3002"];
 
@@ -108,7 +113,9 @@ const start = async () => {
 };
 
 const shutdown = async (signal: string) => {
-  logger.info(`Received ${signal}, shutting down payment-service gracefully...`);
+  logger.info(
+    `Received ${signal}, shutting down payment-service gracefully...`,
+  );
   stopOutboxSweeper?.();
   await Promise.allSettled([
     consumer.disconnect(),

@@ -186,7 +186,7 @@ Every request enters through one **API Gateway** (`:8080`), which handles authen
 
 ### Shared Internal Packages (`packages/`)
 
-- **Messaging & Infra**: `@repo/kafka` (KafkaJS wrapper, retries, DLQ, attestation), `@repo/redis` (locks, rate limits, RYW leases, HyperLogLog, Bloom & Cuckoo Filters, Count-Min Sketch), `@repo/opensearch`, `@repo/monitoring` (structured logs, `/metrics`, `/health`, OpenTelemetry).
+- **Messaging & Infra**: `@repo/kafka` (KafkaJS wrapper, dynamic RF=3 + `min.insync.replicas=2`, retries, DLQ, attestation), `@repo/redis` (Dual-Redis State vs Cache isolation, locks, rate limits, scoped RYW leases, O(1) namespace versioning, HyperLogLog, Pub/Sub-synced Bloom & Cuckoo Filters, Count-Min Sketch), `@repo/opensearch`, `@repo/monitoring` (structured logs, bounded Prometheus `/metrics`, `/health`, OpenTelemetry).
 - **Contracts & Tooling**: `@repo/types` (shared TypeScript types & Zod schemas), `@repo/typescript-config`, `@repo/eslint-config`, `@repo/e2e` (Playwright tests).
 - **Database Packages**: `@repo/product-db`, `@repo/inventory-db`, `@repo/order-db`, `@repo/cart-db`, `@repo/catalog-db`, `@repo/shipping-db`, `@repo/user-db`, `@repo/vendor-db`, `@repo/support-db`.
 

@@ -16,7 +16,7 @@ import {
 } from "@repo/monitoring";
 import { checkOpenSearchConnection } from "./search/client.js";
 import { logger, metrics } from "./observability/metrics.js";
-import { redis } from "./utils/redis.js";
+import { redis, stateRedis } from "./utils/redis.js";
 import { startOutboxRelay } from "./outbox/outbox-relay.js";
 import {
   startProductBloomSync,
@@ -198,6 +198,7 @@ const start = async () => {
             consumer.disconnect(),
             stopProductBloomSync(),
             redis.close(),
+            stateRedis.close(),
             disconnectPrisma(),
           ]);
           logger.info("Product service shut down cleanly.");

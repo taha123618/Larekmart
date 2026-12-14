@@ -21,10 +21,26 @@ spec:
         app.kubernetes.io/part-of: larekmart
         app.kubernetes.io/component: cdc
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: debezium
           image: debezium/server:2.7.3.Final
           imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           env:
             - name: JAVA_OPTS
               value: "-Xms128m -Xmx384m -XX:+UseG1GC"
@@ -106,10 +122,26 @@ spec:
         app.kubernetes.io/part-of: larekmart
         app.kubernetes.io/component: cdc
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: debezium
           image: debezium/server:2.7.3.Final
           imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           env:
             - name: JAVA_OPTS
               value: "-Xms128m -Xmx384m -XX:+UseG1GC"

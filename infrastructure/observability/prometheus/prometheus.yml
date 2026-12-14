@@ -32,6 +32,17 @@ scrape_configs:
   - job_name: redis
     static_configs:
       - targets: ["redis-exporter:9121"]
+        labels:
+          redis_plane: cache
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+
+  - job_name: redis-state
+    static_configs:
+      - targets: ["redis-state-exporter:9122"]
+        labels:
+          redis_plane: state
     relabel_configs:
       - source_labels: [__address__]
         target_label: instance

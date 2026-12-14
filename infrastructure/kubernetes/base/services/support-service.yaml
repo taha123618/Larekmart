@@ -28,10 +28,19 @@ spec:
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: support-service
           image: larekmart/support-service:latest
           imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           ports:
             - name: http
               containerPort: 8025
@@ -50,10 +59,6 @@ spec:
               value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):5432/larekmart_support_db?sslmode=disable"
             - name: DIRECT_URL
               value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):5432/larekmart_support_db?sslmode=disable"
-            - name: REDIS_URL
-              value: "redis://$(REDIS_HOST):$(REDIS_PORT)"
-            - name: KAFKA_BROKERS
-              value: "$(KAFKA_BROKER)"
             - name: INTERNAL_SERVICE_SECRET
               valueFrom:
                 secretKeyRef:

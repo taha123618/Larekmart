@@ -28,10 +28,19 @@ spec:
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: tax-service
           image: larekmart/tax-service:latest
           imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           ports:
             - name: http
               containerPort: 8017
@@ -56,10 +65,6 @@ spec:
               value: "tax_db"
             - name: MYSQL_URL
               value: "mysql://root:$(MYSQL_PASSWORD)@$(MYSQL_HOST):3306/tax_db"
-            - name: REDIS_URL
-              value: "redis://$(REDIS_HOST):$(REDIS_PORT)"
-            - name: KAFKA_BROKERS
-              value: "$(KAFKA_BROKER)"
           resources:
             requests:
               cpu: 100m

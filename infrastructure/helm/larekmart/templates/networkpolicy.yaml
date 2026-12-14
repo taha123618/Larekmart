@@ -40,7 +40,7 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
-    # Internal cluster data plane (Kafka, Redis, Postgres, Mongo)
+    # Internal cluster data plane (Kafka, Cache/State Redis, Postgres, Mongo, MySQL, OpenSearch, Schema Registry)
     - to:
         - podSelector: {}
       ports:
@@ -49,11 +49,19 @@ spec:
         - protocol: TCP
           port: 6379
         - protocol: TCP
+          port: 6380
+        - protocol: TCP
           port: 6432
         - protocol: TCP
           port: 5432
         - protocol: TCP
           port: 27017
+        - protocol: TCP
+          port: 3306
+        - protocol: TCP
+          port: 9200
+        - protocol: TCP
+          port: 8081
         - protocol: TCP
           port: 4317
         - protocol: TCP

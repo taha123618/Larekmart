@@ -63,7 +63,7 @@
     },
     {
       "id": 3,
-      "title": "Redis Memory Usage (%)",
+      "title": "Cache Redis Memory Usage (%)",
       "type": "gauge",
       "gridPos": { "h": 6, "w": 8, "x": 16, "y": 0 },
       "datasource": "Prometheus",
@@ -82,8 +82,8 @@
       },
       "targets": [
         {
-          "expr": "(redis_memory_used_bytes / redis_memory_max_bytes) * 100",
-          "legendFormat": "Redis Memory %",
+          "expr": "(redis_memory_used_bytes{job=\"redis\"} / redis_memory_max_bytes{job=\"redis\"}) * 100",
+          "legendFormat": "Cache Redis Memory %",
           "refId": "A"
         }
       ]
@@ -113,6 +113,52 @@
           "expr": "kafka_consumergroup_lag_sum",
           "legendFormat": "{{topic}} / {{consumergroup}}",
           "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "State Redis (noeviction) Memory Usage (%)",
+      "type": "gauge",
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 13 },
+      "datasource": "Prometheus",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 65 },
+              { "color": "red", "value": 80 }
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "(redis_memory_used_bytes{job=\"redis-state\"} / redis_memory_max_bytes{job=\"redis-state\"}) * 100",
+          "legendFormat": "State Redis Memory %",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Payment & Inventory Outbox Events (5m rate)",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 16, "x": 8, "y": 13 },
+      "datasource": "Prometheus",
+      "targets": [
+        {
+          "expr": "sum by (outcome) (increase(payment_outbox_events_total[5m]))",
+          "legendFormat": "payment:{{outcome}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (outcome) (increase(inventory_outbox_events_total[5m]))",
+          "legendFormat": "inventory:{{outcome}}",
+          "refId": "B"
         }
       ]
     }

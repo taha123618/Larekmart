@@ -28,10 +28,19 @@ spec:
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: review-service
           image: larekmart/review-service:latest
           imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           ports:
             - name: http
               containerPort: 8014
@@ -46,10 +55,6 @@ spec:
               value: "8014"
             - name: DATABASE_URL
               value: "postgresql://postgres:$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/review_db?sslmode=disable"
-            - name: REDIS_URL
-              value: "redis://$(REDIS_HOST):$(REDIS_PORT)"
-            - name: KAFKA_BROKERS
-              value: "$(KAFKA_BROKER)"
           resources:
             requests:
               cpu: 100m

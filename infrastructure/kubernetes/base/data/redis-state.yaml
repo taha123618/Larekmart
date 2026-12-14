@@ -21,6 +21,10 @@ spec:
       app.kubernetes.io/name: redis-state
   template:
     metadata:
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9122"
+        prometheus.io/path: "/metrics"
       labels:
         app.kubernetes.io/name: redis-state
         app.kubernetes.io/part-of: larekmart
@@ -94,6 +98,35 @@ spec:
           volumeMounts:
             - name: redis-state-data
               mountPath: /data
+        - name: redis-state-exporter
+          image: oliver006/redis_exporter:v1.62.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: REDIS_ADDR
+              value: "redis://127.0.0.1:6380"
+            - name: REDIS_EXPORTER_WEB_LISTEN_ADDRESS
+              value: ":9122"
+          ports:
+            - name: metrics
+              containerPort: 9122
+              protocol: TCP
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
   volumeClaimTemplates:
     - metadata:
         name: redis-state-data
@@ -122,6 +155,10 @@ spec:
     - name: redis-state
       port: 6380
       targetPort: 6380
+      protocol: TCP
+    - name: metrics
+      port: 9122
+      targetPort: 9122
       protocol: TCP
   selector:
     app.kubernetes.io/name: redis-state

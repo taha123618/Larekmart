@@ -5,6 +5,7 @@ import { closeDatabase } from "./db/connection.js";
 import { startKafkaConsumers } from "./kafka/consumer.js";
 import { pricingEventProducer } from "./kafka/producer.js";
 import { startPricingOutboxRelay } from "./workers/outbox-relay.js";
+import { redis, stateRedis } from "./utils/redis.js";
 
 export { buildApp };
 
@@ -55,6 +56,7 @@ export async function startServer() {
         stopOutboxRelay();
         await app.close();
         await closeDatabase();
+        await Promise.allSettled([redis.close(), stateRedis.close()]);
         console.log("[pricing-service] Graceful shutdown complete.");
         process.exit(0);
       } catch (err) {

@@ -44,6 +44,8 @@ spec:
                 - name: ML_ARTIFACT_DIR
                   value: "/tmp/ml_artifacts/fraud"
               securityContext:
+                privileged: false
+                runAsNonRoot: true
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
                 capabilities:
@@ -116,6 +118,8 @@ spec:
                 - name: ML_ARTIFACT_DIR
                   value: "/tmp/ml_artifacts/recommendation"
               securityContext:
+                privileged: false
+                runAsNonRoot: true
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
                 capabilities:

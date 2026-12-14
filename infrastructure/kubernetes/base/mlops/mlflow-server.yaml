@@ -59,6 +59,8 @@ spec:
             - --backend-store-uri=sqlite:////mlflow/mlflow.db
             - --default-artifact-root=/mlflow/artifacts
           securityContext:
+            privileged: false
+            runAsNonRoot: true
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:

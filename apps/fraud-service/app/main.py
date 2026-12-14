@@ -11,6 +11,8 @@ from app.core.security import SecurityHeadersMiddleware
 from app.core.telemetry import setup_telemetry
 from app.kafka.consumer import start_kafka_consumer, stop_kafka_consumer
 from app.kafka.producer import stop_kafka_producer
+from app.redis.replay import close_state_redis
+from app.redis.velocity import close_redis
 
 logger = get_logger("fraud-service.main")
 
@@ -24,6 +26,8 @@ async def lifespan(app: FastAPI):
     logger.info("Shutting down fraud-service...")
     await stop_kafka_consumer()
     await stop_kafka_producer()
+    await close_state_redis()
+    await close_redis()
 
 
 def create_app() -> FastAPI:

@@ -3,7 +3,7 @@ import { app } from "./app.js";
 import { env } from "./config/env.js";
 import { logger } from "./observability/metrics.js";
 import { pool } from "./db/connection.js";
-import { redis } from "./utils/redis.js";
+import { redis, stateRedis } from "./utils/redis.js";
 import { producer, consumer } from "./utils/kafka.js";
 import { initProducer } from "./events/producers/promotion.producer.js";
 import { startKafkaConsumers } from "./events/consumers/index.js";
@@ -46,9 +46,9 @@ async function shutdown(signal: string): Promise<void> {
     logger.error("Error disconnecting Kafka producer", err);
   }
   try {
-    await redis.close();
+    await Promise.allSettled([redis.close(), stateRedis.close()]);
   } catch (err) {
-    logger.error("Error closing Redis connection", err);
+    logger.error("Error closing Redis connections", err);
   }
   try {
     await pool.end();

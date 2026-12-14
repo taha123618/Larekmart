@@ -43,6 +43,18 @@ async def get_state_redis() -> aioredis.Redis | None:
     return _state_redis_client
 
 
+async def close_state_redis() -> None:
+    """Gracefully closes the State Redis connection on service shutdown."""
+    global _state_redis_client
+    if _state_redis_client is not None:
+        try:
+            await _state_redis_client.aclose()
+        except Exception:
+            pass
+        finally:
+            _state_redis_client = None
+
+
 class DistributedReplayGuard:
     """Cross-pod atomic replay detector using Redis `SET NX EX` with CuckooFilter fallback."""
 

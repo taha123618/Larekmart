@@ -42,6 +42,18 @@ async def get_redis() -> aioredis.Redis | None:
     return _redis_client
 
 
+async def close_redis() -> None:
+    """Gracefully closes the velocity Redis connection on service shutdown."""
+    global _redis_client
+    if _redis_client is not None:
+        try:
+            await _redis_client.aclose()
+        except Exception:
+            pass
+        finally:
+            _redis_client = None
+
+
 class VelocityTracker:
     """
     Sliding window event counter using Redis Sorted Sets (ZSET).

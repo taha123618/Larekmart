@@ -21,7 +21,7 @@ name: larekmart-observability
 #   - Tempo: Distributed tracing storage & TraceQL engine (port 3200)
 #   - cAdvisor: Per-container resource utilization (port 8087)
 #   - OpenTelemetry Collector: Distributed traces & metrics ingestion (ports 4317/4318)
-#   - Exporters: Node (9100), Redis (9121), Postgres (9187), Mongo (9216)
+#   - Exporters: Node (9100), Redis Cache (9121), Redis State (9122), Postgres (9187), Mongo (9216)
 #
 # Access:
 #   - Grafana UI:           http://localhost:3001 (admin / grafana_admin_secret)
@@ -255,7 +255,7 @@ services:
       - larekmart-network
 
   # ────────────────────────────────────────────────────────────────────────────
-  # Redis Exporter — Redis metrics → Prometheus
+  # Redis Exporters — Cache Redis (:6379) & State Redis (:6380) → Prometheus
   # ────────────────────────────────────────────────────────────────────────────
   redis-exporter:
     image: oliver006/redis_exporter:v1.62.0
@@ -266,6 +266,19 @@ services:
       REDIS_ADDR: redis://redis:6379
     ports:
       - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:9121:9121"
+    networks:
+      - larekmart-network
+
+  redis-state-exporter:
+    image: oliver006/redis_exporter:v1.62.0
+    container_name: larekmart-redis-state-exporter
+    deploy: *obs-light-deploy
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: redis://redis-state:6380
+      REDIS_EXPORTER_WEB_LISTEN_ADDRESS: ":9122"
+    ports:
+      - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:9122:9122"
     networks:
       - larekmart-network
 

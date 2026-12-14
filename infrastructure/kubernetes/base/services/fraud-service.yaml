@@ -28,10 +28,19 @@ spec:
         runAsUser: 1001
         runAsGroup: 1001
         fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: fraud-service
           image: larekmart/fraud-service:latest
           imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           ports:
             - name: http
               containerPort: 8024
@@ -49,9 +58,11 @@ spec:
             - name: DATABASE_URL
               value: "postgresql+asyncpg://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):5432/fraud_db"
             - name: REDIS_URL
-              value: "redis://$(REDIS_HOST):6379/4"
+              value: "redis://redis-master.larekmart.svc.cluster.local:6379/4"
+            - name: REDIS_STATE_URL
+              value: "redis://redis-state.larekmart.svc.cluster.local:6380/4"
             - name: KAFKA_BOOTSTRAP_SERVERS
-              value: "$(KAFKA_BOOTSTRAP_SERVERS)"
+              value: "kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092"
             - name: KAFKA_ENABLED
               value: "true"
           resources:

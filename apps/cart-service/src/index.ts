@@ -10,7 +10,7 @@ import { createHttpMonitor, captureError } from "@repo/monitoring";
 import { connectCartDB, closeCartDB } from "@repo/cart-db";
 import { env } from "./config/env.js";
 import { logger, metrics } from "./observability/metrics.js";
-import { redis } from "./utils/redis.js";
+import { redis, stateRedis } from "./utils/redis.js";
 import { producer, consumer } from "./utils/kafka.js";
 import { connectKafka, disconnectKafka } from "./publishers/cart.publisher.js";
 import {
@@ -201,7 +201,7 @@ export const startServer = async (): Promise<void> => {
       stopCartExpirationWorker();
       server.close(async () => {
         await closeCartDB();
-        await redis.close();
+        await Promise.allSettled([redis.close(), stateRedis.close()]);
         await disconnectKafka();
         try {
           await consumer.disconnect();

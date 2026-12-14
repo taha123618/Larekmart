@@ -78,6 +78,11 @@ export const inventoryMetrics = {
     "inventory_low_stock_alerts_total",
     "Total number of low or out-of-stock alert events triggered",
   ),
+  outboxEventsTotal: createCounter(
+    metrics,
+    "inventory_outbox_events_total",
+    "Total number of inventory outbox events by outcome (published, outbox, relayed, failed)",
+  ),
 
   // Latency histograms
   operationDurationSeconds: createHistogram(

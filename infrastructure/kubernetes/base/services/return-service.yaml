@@ -28,10 +28,19 @@ spec:
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: return-service
           image: larekmart/return-service:latest
           imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           ports:
             - name: http
               containerPort: 8018
@@ -48,10 +57,6 @@ spec:
               value: "production"
             - name: DATABASE_URL
               value: "mysql://root:$(MYSQL_PASSWORD)@$(MYSQL_HOST):3306/return_db"
-            - name: REDIS_URL
-              value: "redis://$(REDIS_HOST):$(REDIS_PORT)"
-            - name: KAFKA_BROKERS
-              value: "$(KAFKA_BROKER)"
             - name: KAFKA_CLIENT_ID
               value: "return-service"
             - name: KAFKA_GROUP_ID

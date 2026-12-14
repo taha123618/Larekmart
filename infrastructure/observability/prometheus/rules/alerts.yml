@@ -160,23 +160,71 @@ groups:
           description: "MongoDB exporter cannot connect. Order service and cart service affected."
 
       - alert: RedisDown
-        expr: redis_up == 0
+        expr: redis_up{job="redis"} == 0
         for: 1m
         labels:
           severity: critical
         annotations:
-          summary: "Redis is DOWN"
-          description: "Redis is unreachable. Cart, recommendation caching, and session state will degrade."
+          summary: "Cache Redis is DOWN"
+          description: "Cache Redis (:6379) is unreachable. Cart, recommendation caching, and rate-limiting will degrade."
+
+      - alert: RedisStateDown
+        expr: redis_up{job="redis-state"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "CRITICAL: State Redis (noeviction) is DOWN"
+          description: "State Redis (:6380) is unreachable. Distributed locks, idempotency leases, inventory stock gatekeeper, fraud replay guards, and payment outbox buffering are degraded."
 
       - alert: RedisMemoryUsageHigh
         expr: |
-          (redis_memory_used_bytes / redis_memory_max_bytes) > 0.90
+          (redis_memory_used_bytes{job="redis"} / redis_memory_max_bytes{job="redis"}) > 0.90
+          and redis_memory_max_bytes{job="redis"} > 0
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "Redis memory at {{ $value | humanizePercentage }}"
-          description: "Redis is near the memory limit. Evictions may start and cached data may be lost."
+          summary: "Cache Redis memory at {{ $value | humanizePercentage }}"
+          description: "Cache Redis is near the memory limit. Evictions may start and cached data may be lost."
+
+      - alert: RedisStateMemoryCritical
+        expr: |
+          (redis_memory_used_bytes{job="redis-state"} / redis_memory_max_bytes{job="redis-state"}) > 0.80
+          and redis_memory_max_bytes{job="redis-state"} > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "State Redis (noeviction) memory at {{ $value | humanizePercentage }}"
+          description: "State Redis runs with maxmemory-policy=noeviction for locks, idempotency, fraud replay guards, and payment outbox buffers. Reaching 100% will fail writes with OOM; scale memory or inspect payment:outbox:dead / stale lock keys immediately."
+
+      - alert: PaymentOutboxDeadLettered
+        expr: increase(payment_outbox_events_total{outcome="dead_lettered"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "CRITICAL: Payment outbox events parked in payment:outbox:dead"
+          description: "One or more verified Stripe payment/refund events exceeded max retry attempts and were moved to payment:outbox:dead in State Redis. Inspect payment-service logs and replay immediately."
+
+      - alert: PaymentOutboxBufferingActive
+        expr: increase(payment_outbox_events_total{outcome="queued"}[5m]) > 10
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Payment service buffering events into State Redis outbox"
+          description: "More than 10 payment events fell back to State Redis outbox over 5m, indicating degraded Kafka broker connectivity from payment-service."
+
+      - alert: InventoryOutboxFallbackSpike
+        expr: increase(inventory_outbox_events_total{outcome="outbox"}[5m]) > 25
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Inventory service falling back to PostgreSQL outbox_events"
+          description: "More than 25 inventory events were written to inventory_db.outbox_events in 5m (expected in CDC mode; indicates Kafka publish degradation in direct mode)."
 
   # ══════════════════════════════════════════════════════
   # KAFKA

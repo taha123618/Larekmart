@@ -2,7 +2,7 @@ import os from "node:os";
 import { randomUUID } from "node:crypto";
 import { prisma, createInventoryOutboxEvent } from "@repo/inventory-db";
 import { withClusterLock } from "@repo/redis";
-import { logger } from "../observability/metrics.js";
+import { inventoryMetrics, logger } from "../observability/metrics.js";
 import { producer } from "../utils/kafka.js";
 import { redis } from "../utils/redis.js";
 
@@ -107,8 +107,10 @@ export async function publishInventoryEventDurably(
         type: topic,
         payload: value,
       });
+      inventoryMetrics.outboxEventsTotal.inc({ outcome: "outbox" });
       return "outbox";
     } catch (error) {
+      inventoryMetrics.outboxEventsTotal.inc({ outcome: "failed" });
       logger.error(
         `Failed to write ${topic} to inventory outbox in CDC mode`,
         error,
@@ -119,6 +121,7 @@ export async function publishInventoryEventDurably(
 
   try {
     await kafkaProducer.send(topic, { value }, key ? { key } : undefined);
+    inventoryMetrics.outboxEventsTotal.inc({ outcome: "published" });
     return "published";
   } catch (publishErr) {
     logger.warn(
@@ -133,8 +136,10 @@ export async function publishInventoryEventDurably(
         type: topic,
         payload: value,
       });
+      inventoryMetrics.outboxEventsTotal.inc({ outcome: "outbox" });
       return "outbox";
     } catch (outboxErr) {
+      inventoryMetrics.outboxEventsTotal.inc({ outcome: "failed" });
       logger.error(
         `Failed to persist fallback outbox event for ${topic}`,
         outboxErr,
@@ -199,6 +204,7 @@ export async function processInventoryOutboxBatch(
         event.aggregateid ? { key: event.aggregateid } : undefined,
       );
       await store.deleteById(event.id);
+      inventoryMetrics.outboxEventsTotal.inc({ outcome: "relayed" });
       publishedCount++;
     } catch (err) {
       logger.warn(

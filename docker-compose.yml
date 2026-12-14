@@ -604,6 +604,9 @@ services:
       - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8000:8000"
     env_file:
       - ./apps/product-service/.env
+    environment:
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
     healthcheck:
       test:
         [
@@ -618,6 +621,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -675,6 +680,9 @@ services:
       - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8002:8002"
     env_file:
       - ./apps/payment-service/.env
+    environment:
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
     healthcheck:
       test:
         [
@@ -686,6 +694,8 @@ services:
       retries: 3
       start_period: 15s
     depends_on:
+      redis-state:
+        condition: service_healthy
       kafka:
         condition: service_healthy
     networks:
@@ -1008,6 +1018,9 @@ services:
       - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8011:8011"
     env_file:
       - ./apps/shipping-service/.env
+    environment:
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
     healthcheck:
       test:
         [
@@ -1022,6 +1035,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -1158,6 +1173,9 @@ services:
       - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8014:8014"
     env_file:
       - ./apps/review-service/.env
+    environment:
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
     healthcheck:
       test:
         [
@@ -1172,6 +1190,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -1260,6 +1280,9 @@ services:
       - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8017:8017"
     env_file:
       - ./apps/tax-service/.env
+    environment:
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
     healthcheck:
       test:
         [
@@ -1274,6 +1297,8 @@ services:
       mysql:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -1295,6 +1320,8 @@ services:
       - MYSQL_HOST=mysql-returns
       - MYSQL_PORT=3306
       - DATABASE_URL=mysql://root:${MYSQL_RETURNS_ROOT_PASSWORD:-mysql_root_password_123}@mysql-returns:3306/return_db
+      - REDIS_URL=redis://redis:6379
+      - REDIS_STATE_URL=redis://redis-state:6380
     env_file:
       - ./apps/return-service/.env
     healthcheck:
@@ -1311,6 +1338,8 @@ services:
       mysql-returns:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -1434,6 +1463,9 @@ services:
       - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:${COMMISSION_SERVICE_PORT:-8022}:8022"
     env_file:
       - ./apps/commission-service/.env
+    environment:
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
     healthcheck:
       test:
         [
@@ -1448,6 +1480,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -1473,6 +1507,7 @@ services:
       - "DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/payout_db?schema=public"
       - "DIRECT_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@postgres-payout:5432/payout_db?schema=public"
       - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
       - "KAFKA_BROKERS=kafka:9092,kafka-broker-2:9092,kafka-broker-3:9092"
       - "INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-dev-shared-internal-secret-larekmart}"
     healthcheck:
@@ -1491,6 +1526,8 @@ services:
       pgbouncer:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -1513,6 +1550,7 @@ services:
     environment:
       - "DATABASE_URL=postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/fraud_db"
       - "REDIS_URL=redis://redis:6379/4"
+      - "REDIS_STATE_URL=redis://redis-state:6380/4"
       - "KAFKA_BOOTSTRAP_SERVERS=kafka:9092,kafka-broker-2:9092,kafka-broker-3:9092"
       - "INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-dev-shared-internal-secret-larekmart}"
       - "MLFLOW_TRACKING_URI=${MLFLOW_TRACKING_URI:-http://mlflow-server:5000}"
@@ -1533,6 +1571,8 @@ services:
       pgbouncer:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
