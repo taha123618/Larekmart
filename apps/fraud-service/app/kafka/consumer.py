@@ -54,13 +54,12 @@ async def _process_single_message(msg: Any, sem: asyncio.Semaphore) -> None:
 
         # Synthetic canary probe check: Drop synthetic test orders to prevent model/velocity pollution
         is_synthetic = False
-        if isinstance(payload, dict):
-            if (
-                payload.get("userId") == "usr_synthetic_canary_daemon"
-                or payload.get("isSynthetic")
-                or payload.get("x-synthetic-probe")
-            ):
-                is_synthetic = True
+        if isinstance(payload, dict) and (
+            payload.get("userId") == "usr_synthetic_canary_daemon"
+            or payload.get("isSynthetic")
+            or payload.get("x-synthetic-probe")
+        ):
+            is_synthetic = True
         if hasattr(msg, "headers") and msg.headers:
             for k, v in msg.headers:
                 if k == "x-synthetic-probe" and (v == b"true" or v == "true"):

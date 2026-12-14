@@ -1,5 +1,3 @@
-import pytest
-import numpy as np
 import pandas as pd
 from app.algorithms.collaborative import (
     compute_item_similarity_matrix,
@@ -7,7 +5,6 @@ from app.algorithms.collaborative import (
 )
 from app.algorithms.content_based import score_content_match
 from app.algorithms.ranking import CandidateScore, calculate_composite_rank
-from app.algorithms.similarity import batch_cosine_similarity, cosine_similarity, l2_normalize
 
 
 def test_collaborative_item_similarity_computation():

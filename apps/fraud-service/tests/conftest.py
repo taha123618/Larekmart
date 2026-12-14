@@ -1,7 +1,6 @@
 import os
 import pytest
 from httpx import ASGITransport, AsyncClient
-from app.core.config import get_settings
 from app.kafka.producer import stop_kafka_producer
 from app.main import app
 from app.redis.velocity import velocity_tracker

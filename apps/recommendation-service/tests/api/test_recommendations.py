@@ -4,7 +4,6 @@ from httpx import ASGITransport, AsyncClient
 
 from app.api.dependencies import get_cache, get_db
 from app.main import app
-from app.schemas.recommendation import RecommendationItem, RecommendationResponse
 
 
 @pytest.mark.asyncio

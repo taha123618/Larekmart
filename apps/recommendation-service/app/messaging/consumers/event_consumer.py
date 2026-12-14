@@ -6,7 +6,6 @@ from app.consumers.interaction_consumer import process_interaction_event
 from app.consumers.order_consumer import process_order_event
 from app.consumers.product_consumer import process_product_event
 from app.consumers.review_consumer import process_review_event
-from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.services.trending_service import get_trending_sketch
 

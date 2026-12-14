@@ -1,8 +1,8 @@
 import pytest
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.strategies.base import CandidateItem, RecommendationContext
+from app.strategies.base import RecommendationContext
 from app.strategies.category_based import CategoryBasedStrategy
 from app.strategies.popular import PopularStrategy
 from app.strategies.recently_viewed import RecentlyViewedStrategy

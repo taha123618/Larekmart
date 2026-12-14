@@ -1,4 +1,3 @@
-import os
 from functools import lru_cache
 from typing import Literal
 from pydantic import Field, model_validator
@@ -83,7 +82,7 @@ class Settings(BaseSettings):
                 )
             if self.FRAUD_DEV_AUTH_BYPASS:
                 raise ValueError(
-                    f"Production security violation: FRAUD_DEV_AUTH_BYPASS must be false in production"
+                    "Production security violation: FRAUD_DEV_AUTH_BYPASS must be false in production"
                 )
         return self
 

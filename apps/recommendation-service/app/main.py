@@ -7,7 +7,7 @@ if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
 
 import time
-from typing import Any, Callable
+from typing import Any
 import uuid
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager

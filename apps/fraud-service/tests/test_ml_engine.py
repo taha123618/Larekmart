@@ -1,4 +1,3 @@
-import pytest
 from app.engine.ml_engine import ml_engine
 from app.schemas.fraud import AssessRiskRequest
 
