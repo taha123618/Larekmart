@@ -1,8 +1,47 @@
+name: larekmart-mlops
+
+# ============================================================================
+# Larekmart MLOps Stack — MLflow Tracking Server + PostgreSQL + MinIO Artifacts
+#
+# Included by root docker-compose.yml on the shared `larekmart-network` so
+# `fraud-service` and `recommendation-service` can reach `http://mlflow-server:5000`.
+# All host ports bind to `${DEV_TOOLS_BIND_IP:-127.0.0.1}` with explicit CPU/RAM caps.
+# ============================================================================
+
+x-mlops-db-deploy: &mlops-db-deploy
+  resources:
+    limits:
+      cpus: "0.50"
+      memory: 512M
+    reservations:
+      cpus: "0.10"
+      memory: 128M
+
+x-mlops-server-deploy: &mlops-server-deploy
+  resources:
+    limits:
+      cpus: "0.75"
+      memory: 768M
+    reservations:
+      cpus: "0.15"
+      memory: 256M
+
+x-mlops-init-deploy: &mlops-init-deploy
+  resources:
+    limits:
+      cpus: "0.25"
+      memory: 256M
+    reservations:
+      cpus: "0.05"
+      memory: 64M
+
 services:
   # ─── PostgreSQL backend store for MLflow ────────────────────────────────────
   mlflow-db:
     image: postgres:16-alpine
     container_name: larekmart-mlflow-db
+    deploy: *mlops-db-deploy
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${MLFLOW_DB_USER:-mlflow}
       POSTGRES_PASSWORD: ${MLFLOW_DB_PASSWORD:-mlflow_dev_password}
@@ -10,12 +49,12 @@ services:
     volumes:
       - mlflow_db_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mlflow -d mlflow_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${MLFLOW_DB_USER:-mlflow} -d mlflow_db"]
       interval: 10s
       timeout: 5s
       retries: 5
     networks:
-      - mlops-net
+      - larekmart-network
 
   # ─── MinIO artifact store (S3-compatible) ───────────────────────────────────
   # Chainguard MinIO is a fully distroless image (no shell/curl/wget).
@@ -23,17 +62,19 @@ services:
   mlflow-minio:
     image: cgr.dev/chainguard/minio:latest
     container_name: larekmart-mlflow-minio
+    deploy: *mlops-db-deploy
+    restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-mlflow_minio_admin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-mlflow_minio_secret}
+      MINIO_ROOT_USER: ${MLFLOW_MINIO_ROOT_USER:-mlflow_minio_admin}
+      MINIO_ROOT_PASSWORD: ${MLFLOW_MINIO_ROOT_PASSWORD:-mlflow_minio_secret}
     ports:
-      - "9002:9000"   # S3 API
-      - "9003:9001"   # MinIO console UI
+      - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:9002:9000" # S3 API
+      - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:9003:9001" # MinIO console UI
     volumes:
       - mlflow_minio_data:/data
     networks:
-      - mlops-net
+      - larekmart-network
 
   # ─── Create the mlflow-artifacts bucket on first run ────────────────────────
   # Uses the custom larekmart-mlflow-server image (which already has boto3 installed)
@@ -45,12 +86,13 @@ services:
       dockerfile: infrastructure/mlops/docker/Dockerfile.mlflow-server
     image: larekmart-mlflow-server:local
     container_name: larekmart-mlflow-minio-init
+    deploy: *mlops-init-deploy
     depends_on:
       mlflow-minio:
-        condition: service_started   # distroless — no healthcheck; retry handled by script
+        condition: service_started # distroless — no healthcheck; retry handled by script
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-mlflow_minio_admin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-mlflow_minio_secret}
+      MINIO_ROOT_USER: ${MLFLOW_MINIO_ROOT_USER:-mlflow_minio_admin}
+      MINIO_ROOT_PASSWORD: ${MLFLOW_MINIO_ROOT_PASSWORD:-mlflow_minio_secret}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -89,7 +131,7 @@ services:
         sys.exit(1)
         EOF
     networks:
-      - mlops-net
+      - larekmart-network
 
   # ─── MLflow Tracking Server ──────────────────────────────────────────────────
   # Custom image extends ghcr.io/mlflow/mlflow:v2.19.0 with:
@@ -101,19 +143,20 @@ services:
       dockerfile: infrastructure/mlops/docker/Dockerfile.mlflow-server
     image: larekmart-mlflow-server:local
     container_name: larekmart-mlflow-server
+    deploy: *mlops-server-deploy
     depends_on:
       mlflow-db:
         condition: service_healthy
       mlflow-minio:
-        condition: service_started     # distroless — healthcheck not available
+        condition: service_started # distroless — healthcheck not available
       mlflow-minio-init:
         condition: service_completed_successfully
     ports:
-      - "5001:5000"   # MLflow UI: http://localhost:5001
+      - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:5001:5000" # MLflow UI: http://localhost:5001
     environment:
       MLFLOW_S3_ENDPOINT_URL: http://mlflow-minio:9000
-      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-mlflow_minio_admin}
-      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-mlflow_minio_secret}
+      AWS_ACCESS_KEY_ID: ${MLFLOW_MINIO_ROOT_USER:-mlflow_minio_admin}
+      AWS_SECRET_ACCESS_KEY: ${MLFLOW_MINIO_ROOT_PASSWORD:-mlflow_minio_secret}
     command: >
       mlflow server
       --host 0.0.0.0
@@ -127,12 +170,16 @@ services:
       retries: 5
     restart: unless-stopped
     networks:
-      - mlops-net
+      - larekmart-network
 
 volumes:
   mlflow_db_data:
+    name: larekmart_mlflow_db_data
   mlflow_minio_data:
+    name: larekmart_mlflow_minio_data
 
 networks:
-  mlops-net:
+  larekmart-network:
+    name: larekmart-network
     driver: bridge
+    attachable: true

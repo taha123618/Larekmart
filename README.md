@@ -38,7 +38,7 @@ In a traditional monolithic online store, a traffic spike during a flash sale or
 
 ## How the System Works
 
-Every request enters through one **API Gateway** (`:8080`), which handles authentication (Clerk JWTs), rate limiting, and routing. Backend services **never make direct HTTP calls to one another**—instead, they publish and consume asynchronous events over **Apache Kafka** (for example, `order.created` triggers inventory, email, analytics, and notification workflows).
+Every request enters through one **API Gateway** (`:8090` locally / Docker, `:8080` in Kubernetes), which handles authentication (Clerk JWTs), rate limiting, and routing. Backend services **never make direct HTTP calls to one another**—instead, they publish and consume asynchronous events over **Apache Kafka** (for example, `order.created` triggers inventory, email, analytics, and notification workflows).
 
 ### System Architecture Diagram
 
@@ -128,7 +128,7 @@ Every request enters through one **API Gateway** (`:8080`), which handles authen
      └──────────────┘ └───────────────┘ └───────────────┘
 ```
 
-1. **Ingress & Auth**: All browser requests hit the **API Gateway** (`:8080`), which strips untrusted client headers, verifies Clerk JWTs, applies Redis rate limits, and routes traffic to the target microservice.
+1. **Ingress & Auth**: All browser requests hit the **API Gateway** (`:8090` locally / Docker, `:8080` in Kubernetes), which strips untrusted client headers, verifies Clerk JWTs, applies Redis rate limits, and routes traffic to the target microservice.
 2. **Synchronous Reads/Writes**: Services own their own databases (PostgreSQL, MongoDB, MySQL, ClickHouse, OpenSearch) and use Redis for caching, distributed locks, and flash-sale stock gating.
 3. **Asynchronous Sagas**: When an action spans domains (such as checkout, payment, shipment, or returns), the service writes an outbox record and publishes an event to **Apache Kafka**; downstream services react independently, with retries and Dead-Letter Queues (DLQ) for failed messages.
 4. **Real-Time & Observability**: `notification-service`, `chat-service`, and `support-service` push live updates over WebSockets/Socket.IO, while all services export `/health`, `/metrics`, structured logs, and W3C trace headers.
@@ -139,12 +139,12 @@ Every request enters through one **API Gateway** (`:8080`), which handles authen
 
 ### Frontends & Gateway (`apps/`)
 
-| Workspace         | Stack                       | Port   | Purpose                                                                     |
-| ----------------- | --------------------------- | ------ | --------------------------------------------------------------------------- |
-| **`client`**      | Next.js 16, React 19, Clerk | `3002` | Customer storefront: catalog, cart, multi-provider checkout, order tracking |
-| **`admin`**       | Next.js 16, React 19, Clerk | `3003` | Admin operations: KYB review, payments/COD, DLQ, canary health              |
-| **`seller`**      | Nuxt 3, Vue 3.5, Pinia      | `3004` | Seller portal: storefront setup, orders, fulfillment, payouts               |
-| **`api-gateway`** | Fastify 5, Redis, Opossum   | `8080` | Single public entry point, JWT checks, rate limits, proxy                   |
+| Workspace         | Stack                       | Port                | Purpose                                                                     |
+| ----------------- | --------------------------- | ------------------- | --------------------------------------------------------------------------- |
+| **`client`**      | Next.js 16, React 19, Clerk | `3002`              | Customer storefront: catalog, cart, multi-provider checkout, order tracking |
+| **`admin`**       | Next.js 16, React 19, Clerk | `3003`              | Admin operations: KYB review, payments/COD, DLQ, canary health              |
+| **`seller`**      | Nuxt 3, Vue 3.5, Pinia      | `3004`              | Seller portal: storefront setup, orders, fulfillment, payouts               |
+| **`api-gateway`** | Fastify 5, Redis, Opossum   | `8090` (`8080` K8s) | Single public entry point, JWT checks, rate limits, proxy                   |
 
 ### Core Commerce Services (`apps/`)
 
@@ -244,8 +244,8 @@ docker compose up -d --build
 **Option B — Backing infrastructure in Docker + apps in local dev mode:**
 
 ```bash
-# 1. Start databases, Redis, Kafka, and OpenSearch in Docker
-docker compose up -d postgres pgbouncer postgres-analytics clickhouse mongo mysql-tax mysql-return redis redis-state kafka-1 kafka-2 kafka-3 opensearch kafka-ui
+# 1. Start databases, Redis (cache + state), Kafka, and OpenSearch in Docker
+docker compose up -d postgres pgbouncer postgres-analytics clickhouse mongo mysql mysql-returns redis redis-state kafka kafka-broker-2 kafka-broker-3 opensearch kafka-ui
 
 # 2. Generate Prisma clients and apply migrations
 pnpm db:generate
@@ -257,14 +257,15 @@ pnpm dev
 
 ### 4. Access Applications & Tools
 
-| Interface            | URL                                            |
-| -------------------- | ---------------------------------------------- |
-| Customer Storefront  | `http://localhost:3002`                        |
-| Admin Dashboard      | `http://localhost:3003`                        |
-| Seller Portal        | `http://localhost:3004`                        |
-| API Gateway          | `http://localhost:8080`                        |
-| Kafka UI (Docker)    | `http://localhost:8085` (when Compose is up)   |
-| Grafana (Monitoring) | `pnpm monitoring:up` → `http://localhost:3001` |
+| Interface            | URL                                                         |
+| -------------------- | ----------------------------------------------------------- |
+| Customer Storefront  | `http://localhost:3002`                                     |
+| Admin Dashboard      | `http://localhost:3003`                                     |
+| Seller Portal        | `http://localhost:3004`                                     |
+| API Gateway          | `http://localhost:8090`                                     |
+| Kafka UI (Docker)    | `http://localhost:8080` (when Compose is up)                |
+| Grafana (Monitoring) | `http://localhost:3001` (included in root `docker compose`) |
+| MLflow Tracking UI   | `http://localhost:5001` (included in root `docker compose`) |
 
 ---
 
@@ -307,7 +308,7 @@ bash hooks/self-check.sh # Verify safety hook rules
 
 ### Implemented & Verified in Repository
 
-- Three frontend applications (`client`, `admin`, `seller`) and unified Fastify `api-gateway` (`:8080`) with zero-trust header sanitization and Clerk JWT verification.
+- Three frontend applications (`client`, `admin`, `seller`) and unified Fastify `api-gateway` (`:8090` local/Docker, `:8080` K8s) with zero-trust header sanitization and Clerk JWT verification.
 - All 28 backend services (`:8000`–`:8026` + `email-service`), shared `@repo/*` packages, Kafka event pipelines, and outbox/DLQ tooling.
 - `payment-service` multi-provider adapters (`STRIPE`, `JAZZCASH`, `EASYPAISA`, `COD`), COD lifecycle tracking, and reconciliation endpoints wired across `api-gateway`, `client`, `seller`, and `admin`.
 - Kubernetes Kustomize overlays, Helm chart, Terraform modules, MLOps (`fraud-service`, `recommendation-service`) pipelines, and CI/CD workflows passing offline type checks, unit/contract suites, `pnpm audit:devsecops`, and `pnpm audit:mlops`.

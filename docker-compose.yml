@@ -8,6 +8,7 @@ name: larekmart
 #   - Traefik: Edge Routing, Ingress Proxy & Automated Let's Encrypt TLS
 #   - Dozzle: Live Real-Time Container Log Viewer & Nginx Reverse Proxy
 #   - Caddy: HTTP/2 & HTTP/3 Reverse Proxy with Compression
+#   - MLOps: MLflow Tracking Server, Postgres Metadata Store & MinIO Artifacts
 # Binds all infrastructure, security, observability, routing, and analytics
 # into the primary Larekmart runtime via the unified `larekmart-network`.
 # ============================================================================
@@ -21,6 +22,7 @@ include:
   - path: docker-compose.cdc.yml
   - path: docker-compose.schema-registry.yml
   - path: docker-compose.tier1-db.yml
+  - path: docker-compose.mlops.yml
 
 # ============================================================================
 # Reusable Deploy Resource Profiles (Anti-Starvation Limits & Reservations)
@@ -662,6 +664,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      redis-state:
+        condition: service_healthy
       kafka:
         condition: service_healthy
     networks:
@@ -779,6 +783,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      redis-state:
+        condition: service_healthy
       kafka:
         condition: service_healthy
       kafka-broker-2:
@@ -887,6 +893,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      redis-state:
+        condition: service_healthy
       kafka:
         condition: service_healthy
     networks:
@@ -959,6 +967,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      redis-state:
+        condition: service_healthy
       kafka:
         condition: service_healthy
     networks:
@@ -981,7 +991,7 @@ services:
       - "REDIS_URL=redis://redis:6379"
       - "REDIS_STATE_URL=redis://redis-state:6380"
       - "REDIS_KEY_PREFIX=catalog:v1:"
-      - "KAFKA_BROKERS=kafka-broker-1:9092,kafka-broker-2:9092,kafka-broker-3:9092"
+      - "KAFKA_BROKERS=kafka:9092,kafka-broker-2:9092,kafka-broker-3:9092"
       - "INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-dev-shared-internal-secret-larekmart}"
     env_file:
       - ./apps/catalog-service/.env
@@ -999,6 +1009,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -1262,6 +1274,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      redis-state:
+        condition: service_healthy
       kafka:
         condition: service_healthy
     networks:
@@ -1378,6 +1392,8 @@ services:
       postgres-pricing:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -1617,6 +1633,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      redis-state:
+        condition: service_healthy
       kafka:
         condition: service_healthy
     networks:
@@ -1658,6 +1676,8 @@ services:
       pgbouncer:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -1724,6 +1744,8 @@ services:
       start_period: 15s
     depends_on:
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
     networks:
       - larekmart-network

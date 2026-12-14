@@ -110,6 +110,9 @@ docker/
 | **`client`**             | `3002`                            | `127.0.0.1:3002`                     | Traefik Ingress     | Next.js 16 Storefront UI (`shop.localhost`)                                                                   |
 | **`admin`**              | `3003`                            | `127.0.0.1:3003`                     | Traefik Ingress     | Next.js 16 Admin Dashboard UI (`admin.localhost`)                                                             |
 | **`seller`**             | `3004`                            | `127.0.0.1:3004`                     | Traefik Ingress     | Nuxt 3 Seller Dashboard UI (`seller.localhost`)                                                               |
+| **`api-gateway`**        | `8090`                            | `127.0.0.1:8090`                     | Traefik Ingress     | Centralized Fastify 5 API Gateway (`api.localhost` / `:8090`)                                                 |
+| **`mlflow-server`**      | `5000`                            | `127.0.0.1:5001`                     | **Internal Only**   | MLflow MLOps Tracking & Model Registry UI (`docker-compose.mlops.yml`)                                        |
+| **`mlflow-minio`**       | `9000` (API), `9001` (Console)    | `127.0.0.1:9002`, `127.0.0.1:9003`   | **Internal Only**   | S3-compatible artifact store & console for MLflow models                                                      |
 | **`dozzle`**             | `8888`                            | `127.0.0.1:8888`                     | Traefik Ingress     | Real-time container log streaming (`logs.localhost` / `:8888`)                                                |
 | **`rootprint`**          | `8282`                            | `127.0.0.1:8282`                     | Traefik Ingress     | Distributed log analytics & search UI (`rootprint.localhost` / `:8282`)                                       |
 | **`minio`** (Rootprint)  | `9000` (API), `9001` (Console)    | `127.0.0.1:9010`, `127.0.0.1:9001`   | **Internal Only**   | S3-compatible index storage & web console for Quickwit/Rootprint (host 9010 avoids ClickHouse 9000 collision) |
@@ -157,7 +160,8 @@ docker/
 | `fraud-service`          | `8024`                            | `127.0.0.1:8024`                     | **Internal Only**   | Real-time risk assessment, velocity abuse detection & fraud case management                                   |
 | `support-service`        | `8025`                            | `127.0.0.1:8025`                     | **Internal Only**   | Omnichannel customer & seller support tickets, SLA engine & Socket.IO                                         |
 | `chat-service`           | `8026`                            | `127.0.0.1:8026`                     | **Internal Only**   | Real-time buyer-seller messaging, live customer support chat & Socket.IO                                      |
-| `mysql`                  | `3306`                            | `127.0.0.1:3306`                     | **Internal Only**   | MySQL 8.0 database engine for tax compliance, rules & return tracking                                         |
+| `mysql`                  | `3306`                            | `127.0.0.1:3306`                     | **Internal Only**   | MySQL 8.0 database engine for `tax-service` (`tax_db`)                                                        |
+| `mysql-returns`          | `3306`                            | `127.0.0.1:3307`                     | **Internal Only**   | Isolated MySQL 8.0 database engine for `return-service` (`return_db`)                                         |
 | `media-worker`           | None                              | None                                 | **Internal Only**   | Sharp image-processing job claimer                                                                            |
 | `media-cleanup`          | None                              | None                                 | **Internal Only**   | Session expiry, stale-job requeue, purge GC                                                                   |
 | `email-service`          | None (worker)                     | None                                 | **Internal Only**   | Consumes Kafka events, sends email notifications                                                              |
@@ -268,7 +272,7 @@ docker compose -f docker-compose.yml -f docker-compose.tier1-db.yml -f docker-co
 If developing individual services locally using `pnpm dev`, start only the databases and message bus:
 
 ```bash
-docker compose up -d postgres mongo mongo-express redis kafka opensearch kafka-ui
+docker compose up -d postgres pgbouncer postgres-analytics clickhouse mongo mysql mysql-returns redis redis-state kafka kafka-broker-2 kafka-broker-3 opensearch kafka-ui
 ```
 
 ### 4. Stop the Environment
@@ -293,7 +297,7 @@ docker compose logs -f
 
 # Follow logs of a specific service
 docker compose logs -f product-service
-docker compose logs -f kafka-broker-1
+docker compose logs -f kafka
 docker compose logs -f order-service
 ```
 

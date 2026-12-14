@@ -36,7 +36,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     ports:
       # Port 4954 avoids collision with api-gateway and kafka-ui (port 8080)
-      - "${TRIVY_PORT:-4954}:4954"
+      - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:${TRIVY_PORT:-4954}:4954"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "trivy", "version"]
