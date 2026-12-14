@@ -2,7 +2,8 @@ import { useAuthStore } from "~/stores/auth.store";
 
 type NitroOptions = NonNullable<Parameters<typeof $fetch>[1]>;
 
-export interface ApiFetchOptions extends Omit<NitroOptions, "headers" | "method"> {
+export interface ApiFetchOptions
+  extends Omit<NitroOptions, "headers" | "method"> {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   headers?: Record<string, string>;
 }
@@ -131,12 +132,21 @@ export function useApi() {
     apiFetch,
     get: <T>(url: string, opts?: ApiFetchOptions) =>
       apiFetch<T>(url, { ...opts, method: "GET" }),
-    post: <T>(url: string, body?: ApiFetchOptions["body"], opts?: ApiFetchOptions) =>
-      apiFetch<T>(url, { ...opts, method: "POST", body }),
-    put: <T>(url: string, body?: ApiFetchOptions["body"], opts?: ApiFetchOptions) =>
-      apiFetch<T>(url, { ...opts, method: "PUT", body }),
-    patch: <T>(url: string, body?: ApiFetchOptions["body"], opts?: ApiFetchOptions) =>
-      apiFetch<T>(url, { ...opts, method: "PATCH", body }),
+    post: <T>(
+      url: string,
+      body?: ApiFetchOptions["body"],
+      opts?: ApiFetchOptions,
+    ) => apiFetch<T>(url, { ...opts, method: "POST", body }),
+    put: <T>(
+      url: string,
+      body?: ApiFetchOptions["body"],
+      opts?: ApiFetchOptions,
+    ) => apiFetch<T>(url, { ...opts, method: "PUT", body }),
+    patch: <T>(
+      url: string,
+      body?: ApiFetchOptions["body"],
+      opts?: ApiFetchOptions,
+    ) => apiFetch<T>(url, { ...opts, method: "PATCH", body }),
     delete: <T>(url: string, opts?: ApiFetchOptions) =>
       apiFetch<T>(url, { ...opts, method: "DELETE" }),
   };

@@ -53,18 +53,23 @@ describe("RFC 4180 CSV Parser & Schema Validator", () => {
       {
         field: "sku",
         required: true,
-        validate: (v) => (/^[a-zA-Z0-9_-]+$/.test(v) ? null : "SKU contains invalid characters"),
+        validate: (v) =>
+          /^[a-zA-Z0-9_-]+$/.test(v) ? null : "SKU contains invalid characters",
       },
       {
         field: "price",
         required: true,
-        validate: (v) => (!isNaN(Number(v)) && Number(v) > 0 ? null : "Price must be a positive number"),
+        validate: (v) =>
+          !isNaN(Number(v)) && Number(v) > 0
+            ? null
+            : "Price must be a positive number",
         transform: (v) => Number(v),
       },
       {
         field: "stockQuantity",
         required: true,
-        validate: (v) => (!isNaN(Number(v)) && Number(v) >= 0 ? null : "Stock must be >= 0"),
+        validate: (v) =>
+          !isNaN(Number(v)) && Number(v) >= 0 ? null : "Stock must be >= 0",
         transform: (v) => Math.round(Number(v)),
       },
     ];
@@ -75,11 +80,14 @@ describe("RFC 4180 CSV Parser & Schema Validator", () => {
 
       expect(result.validRows).toBe(0);
       expect(result.errors.some((e) => e.field === "sku")).toBe(true);
-      expect(result.errors[0].message).toContain('Missing required column header: "sku"');
+      expect(result.errors[0].message).toContain(
+        'Missing required column header: "sku"',
+      );
     });
 
     it("parses valid rows and applies type transforms", () => {
-      const csv = "name,sku,price,stockQuantity\r\nGaming Mouse,SKU-GM-1,49.99,150\r\nKeyboard,SKU-KB-2,89.50,45";
+      const csv =
+        "name,sku,price,stockQuantity\r\nGaming Mouse,SKU-GM-1,49.99,150\r\nKeyboard,SKU-KB-2,89.50,45";
       const result = parseAndValidateCsv<TestProduct>(csv, rules);
 
       expect(result.errors).toHaveLength(0);

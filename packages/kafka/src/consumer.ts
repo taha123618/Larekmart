@@ -409,7 +409,9 @@ export const createConsumer = (
           if (message.headers) {
             for (const [k, v] of Object.entries(message.headers)) {
               if (v !== undefined && v !== null) {
-                carrier[k] = Buffer.isBuffer(v) ? v.toString("utf8") : String(v);
+                carrier[k] = Buffer.isBuffer(v)
+                  ? v.toString("utf8")
+                  : String(v);
               }
             }
           }

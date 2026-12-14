@@ -5,13 +5,19 @@ export interface VariantOption {
   values: string[];
 }
 
-export function calculateDiscountPercentage(originalPrice: number, salePrice: number): number {
+export function calculateDiscountPercentage(
+  originalPrice: number,
+  salePrice: number,
+): number {
   if (originalPrice <= 0 || salePrice >= originalPrice) return 0;
   const discount = ((originalPrice - salePrice) / originalPrice) * 100;
   return Math.round(discount * 10) / 10;
 }
 
-export function calculateProfitMargin(sellingPrice: number, unitCost: number): {
+export function calculateProfitMargin(
+  sellingPrice: number,
+  unitCost: number,
+): {
   grossProfit: number;
   marginPercentage: number;
   markupPercentage: number;
@@ -21,11 +27,14 @@ export function calculateProfitMargin(sellingPrice: number, unitCost: number): {
   }
   const grossProfit = Math.round((sellingPrice - unitCost) * 100) / 100;
   const marginPercentage = Math.round((grossProfit / sellingPrice) * 1000) / 10;
-  const markupPercentage = unitCost > 0 ? Math.round((grossProfit / unitCost) * 1000) / 10 : 0;
+  const markupPercentage =
+    unitCost > 0 ? Math.round((grossProfit / unitCost) * 1000) / 10 : 0;
   return { grossProfit, marginPercentage, markupPercentage };
 }
 
-export function generateVariantMatrix(options: VariantOption[]): Record<string, string>[] {
+export function generateVariantMatrix(
+  options: VariantOption[],
+): Record<string, string>[] {
   if (options.length === 0) return [];
 
   const cartesian = (arrays: string[][]): string[][] => {
@@ -48,20 +57,32 @@ export function generateVariantMatrix(options: VariantOption[]): Record<string, 
   });
 }
 
-export function generateSku(prefix: string, name: string, variantKey?: string): string {
-  const cleanPrefix = prefix.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+export function generateSku(
+  prefix: string,
+  name: string,
+  variantKey?: string,
+): string {
+  const cleanPrefix = prefix
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
   const cleanName = name
     .trim()
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "-")
     .replace(/-+/g, "-")
     .slice(0, 8);
-  const variantPart = variantKey ? `-${variantKey.toUpperCase().replace(/[^A-Z0-9]/g, "")}` : "";
+  const variantPart = variantKey
+    ? `-${variantKey.toUpperCase().replace(/[^A-Z0-9]/g, "")}`
+    : "";
   const randomSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
   return `${cleanPrefix}-${cleanName}${variantPart}-${randomSuffix}`;
 }
 
-export function evaluateStockStatus(stock: number, lowStockThreshold: number = 10): {
+export function evaluateStockStatus(
+  stock: number,
+  lowStockThreshold: number = 10,
+): {
   status: "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK";
   isLowStock: boolean;
 } {
@@ -84,7 +105,8 @@ describe("Product Calculations & Matrix Generator (Unit)", () => {
     });
 
     it("calculates gross profit, margin, and markup", () => {
-      const { grossProfit, marginPercentage, markupPercentage } = calculateProfitMargin(100, 60);
+      const { grossProfit, marginPercentage, markupPercentage } =
+        calculateProfitMargin(100, 60);
       expect(grossProfit).toBe(40);
       expect(marginPercentage).toBe(40); // 40 / 100
       expect(markupPercentage).toBe(66.7); // 40 / 60 = 66.666% -> 66.7%

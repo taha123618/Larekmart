@@ -49,20 +49,20 @@ The **Larekmart Seller Dashboard** (`apps/seller`, port `3004`) is the third pri
 
 The seller dashboard interfaces with 12 distinct backend microservices through the Fastify API Gateway. Each service enforces strict multi-tenant authorization boundaries:
 
-| Microservice | Path & Port | Scope & Responsibility | Isolation & Security Guarantee |
-| :--- | :--- | :--- | :--- |
-| **`seller-service`** | `:8021` / `POST/GET /api/v1/sellers` | Storefront branding, settings, staff RBAC, policies. | Super admin delegations & store owner verification. |
-| **`vendor-service`** | `:8020` / `GET/POST /api/v1/vendors` | Legal entities, KYB verification, documents. | Users can only access vendors where `userId === vendor.userId`. |
-| **`product-service`** | `:8000` / `/api/v1/products` | Catalog CRUD, variants, pricing, media links. | Multi-vendor ownership: `product.sellerId === req.userId` (SEC-02). |
-| **`order-service`** | `:8001` / `/api/v1/orders` | Order items, fulfillment status, dispatch tracking. | Handlers filter order items by authenticated `sellerId`. |
-| **`inventory-service`** | `:8007` / `/api/v1/inventory` | Stock on hand, reservations, low-stock alerts. | Enforces `shouldBeSellerOrAdmin` via verified gateway headers. |
-| **`payout-service`** | `:8023` / `/api/v1/sellers/me/payouts` | Balance ledger, escrow holds, payout requests. | Seller-scoped balance ledger preventing cross-tenant leakage. |
-| **`commission-service`**| `:8022` / `/api/v1/commissions` | Category fee rates, minimums, fixed transaction fees. | Read-only commission rate quotes per product category. |
-| **`review-service`** | `:8014` / `/api/v1/reviews` | Product ratings, buyer feedback, verified badges. | Sellers can only submit replies to reviews on their own products. |
-| **`chat-service`** | `:8026` / `/api/v1/chat` | Real-time buyer-seller messaging, read receipts. | Participant verification: sender must be buyer or store seller. |
-| **`support-service`** | `:8025` / `/api/v1/support/tickets` | Merchant support tickets, SLA tracking, escalations. | Scoped to `userId` and filtered by `source: SELLER`. |
-| **`promotion-service`**| `:8016` / `/api/v1/promotions` | Seller coupons, campaigns, discount eligibility. | Promotion ownership scoped by seller ID and campaign budget. |
-| **`media-service`** | `:8013` / `/api/v1/media` | Image uploads, CDN variants, format optimization. | Upload tokens verified; soft deletes on product deletion. |
+| Microservice             | Path & Port                            | Scope & Responsibility                                | Isolation & Security Guarantee                                      |
+| :----------------------- | :------------------------------------- | :---------------------------------------------------- | :------------------------------------------------------------------ |
+| **`seller-service`**     | `:8021` / `POST/GET /api/v1/sellers`   | Storefront branding, settings, staff RBAC, policies.  | Super admin delegations & store owner verification.                 |
+| **`vendor-service`**     | `:8020` / `GET/POST /api/v1/vendors`   | Legal entities, KYB verification, documents.          | Users can only access vendors where `userId === vendor.userId`.     |
+| **`product-service`**    | `:8000` / `/api/v1/products`           | Catalog CRUD, variants, pricing, media links.         | Multi-vendor ownership: `product.sellerId === req.userId` (SEC-02). |
+| **`order-service`**      | `:8001` / `/api/v1/orders`             | Order items, fulfillment status, dispatch tracking.   | Handlers filter order items by authenticated `sellerId`.            |
+| **`inventory-service`**  | `:8007` / `/api/v1/inventory`          | Stock on hand, reservations, low-stock alerts.        | Enforces `shouldBeSellerOrAdmin` via verified gateway headers.      |
+| **`payout-service`**     | `:8023` / `/api/v1/sellers/me/payouts` | Balance ledger, escrow holds, payout requests.        | Seller-scoped balance ledger preventing cross-tenant leakage.       |
+| **`commission-service`** | `:8022` / `/api/v1/commissions`        | Category fee rates, minimums, fixed transaction fees. | Read-only commission rate quotes per product category.              |
+| **`review-service`**     | `:8014` / `/api/v1/reviews`            | Product ratings, buyer feedback, verified badges.     | Sellers can only submit replies to reviews on their own products.   |
+| **`chat-service`**       | `:8026` / `/api/v1/chat`               | Real-time buyer-seller messaging, read receipts.      | Participant verification: sender must be buyer or store seller.     |
+| **`support-service`**    | `:8025` / `/api/v1/support/tickets`    | Merchant support tickets, SLA tracking, escalations.  | Scoped to `userId` and filtered by `source: SELLER`.                |
+| **`promotion-service`**  | `:8016` / `/api/v1/promotions`         | Seller coupons, campaigns, discount eligibility.      | Promotion ownership scoped by seller ID and campaign budget.        |
+| **`media-service`**      | `:8013` / `/api/v1/media`              | Image uploads, CDN variants, format optimization.     | Upload tokens verified; soft deletes on product deletion.           |
 
 ---
 

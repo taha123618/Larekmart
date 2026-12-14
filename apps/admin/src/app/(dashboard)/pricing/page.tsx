@@ -354,7 +354,9 @@ export default function PricingDashboardPage() {
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbLink href="/products">Catalog & Merchandising</BreadcrumbLink>
+            <BreadcrumbLink href="/products">
+              Catalog & Merchandising
+            </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>

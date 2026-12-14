@@ -58,7 +58,9 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   getStateClient() {
-    return this.stateRedisInstance?.client ?? this.redisInstance?.client ?? null;
+    return (
+      this.stateRedisInstance?.client ?? this.redisInstance?.client ?? null
+    );
   }
 
   getKeys() {

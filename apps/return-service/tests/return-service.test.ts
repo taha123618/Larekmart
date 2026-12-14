@@ -484,9 +484,7 @@ async function testOutboxClusterIsolation() {
     "function",
     "purgePublishedMessages must be defined on outboxRepository",
   );
-  console.log(
-    "  ✓ outbox retention purge contract and interface verified\n",
-  );
+  console.log("  ✓ outbox retention purge contract and interface verified\n");
 }
 
 // ─── Runner ───────────────────────────────────────────────────────────────────

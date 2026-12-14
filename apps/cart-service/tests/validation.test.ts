@@ -7,13 +7,26 @@ async function runTests() {
   console.log("=== Cart Service Decoupled Validation Test Suite ===\n");
 
   // 1. Test checkInventoryAvailability with cache miss
-  console.log("1. Testing checkInventoryAvailability optimistic fallback on cache miss...");
-  const result = await validationService.checkInventoryAvailability("prod_99999", 2);
-  assert.strictEqual(result.available, true, "Should optimistically allow cart addition without HTTP call");
-  console.log("✓ Optimistic inventory check passed without external HTTP dependency");
+  console.log(
+    "1. Testing checkInventoryAvailability optimistic fallback on cache miss...",
+  );
+  const result = await validationService.checkInventoryAvailability(
+    "prod_99999",
+    2,
+  );
+  assert.strictEqual(
+    result.available,
+    true,
+    "Should optimistically allow cart addition without HTTP call",
+  );
+  console.log(
+    "✓ Optimistic inventory check passed without external HTTP dependency",
+  );
 
   // 2. Test validateProduct with cached item in Redis
-  console.log("2. Testing validateProduct retrieves from Redis cache in <1ms...");
+  console.log(
+    "2. Testing validateProduct retrieves from Redis cache in <1ms...",
+  );
   const mockProduct = {
     productId: "prod_cached_100",
     name: "Speedy Sneaker",
@@ -31,12 +44,21 @@ async function runTests() {
     return null;
   }) as any;
 
-  const cachedProduct = await validationService.validateProduct("prod_cached_100");
-  assert.deepStrictEqual(cachedProduct, mockProduct, "Should retrieve cached product info accurately");
-  console.log("✓ Cached product returned cleanly from Redis without network call");
+  const cachedProduct =
+    await validationService.validateProduct("prod_cached_100");
+  assert.deepStrictEqual(
+    cachedProduct,
+    mockProduct,
+    "Should retrieve cached product info accurately",
+  );
+  console.log(
+    "✓ Cached product returned cleanly from Redis without network call",
+  );
 
   // 3. Test validateProduct falling back to ProductSnapshot.findOne
-  console.log("3. Testing validateProduct falls back to local ProductSnapshot model...");
+  console.log(
+    "3. Testing validateProduct falls back to local ProductSnapshot model...",
+  );
   const originalFindOne = ProductSnapshot.findOne.bind(ProductSnapshot);
   ProductSnapshot.findOne = ((query: any) => {
     if (query.productId === "prod_db_200") {
@@ -54,7 +76,9 @@ async function runTests() {
   const dbProduct = await validationService.validateProduct("prod_db_200");
   assert.strictEqual(dbProduct?.name, "Classic Denim");
   assert.strictEqual(dbProduct?.price, 2999);
-  console.log("✓ Local ProductSnapshot fallback verified without external HTTP calls");
+  console.log(
+    "✓ Local ProductSnapshot fallback verified without external HTTP calls",
+  );
 
   // Restore mocks
   redis.client.get = originalGet;

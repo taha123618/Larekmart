@@ -153,8 +153,13 @@ export class RedisStockGatekeeper {
     claimTtlSeconds?: number;
     bucketCount?: number;
   }): Promise<PrecheckResult> {
-    const { bucketCount, itemKey, quantity, referenceId, claimTtlSeconds = 60 } =
-      params;
+    const {
+      bucketCount,
+      itemKey,
+      quantity,
+      referenceId,
+      claimTtlSeconds = 60,
+    } = params;
 
     if (bucketCount && bucketCount > 1) {
       const startBucket = Math.floor(Math.random() * bucketCount);

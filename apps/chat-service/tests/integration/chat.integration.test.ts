@@ -79,7 +79,9 @@ async function runIntegrationTests() {
     }
     const convBody = JSON.parse(convRes.body);
     createdConversationId = convBody.id;
-    console.log(`  ✓ Created conversation: ${convBody.title} (${createdConversationId})`);
+    console.log(
+      `  ✓ Created conversation: ${convBody.title} (${createdConversationId})`,
+    );
 
     // [Test 4] List Conversations for Buyer & Seller
     console.log("\n[Test 4] List Conversations for Participants");
@@ -89,7 +91,9 @@ async function runIntegrationTests() {
       headers: { "x-user-id": buyerUserId },
     });
     const buyerList = JSON.parse(buyerListRes.body);
-    if (!buyerList.conversations.some((c: any) => c.id === createdConversationId)) {
+    if (
+      !buyerList.conversations.some((c: any) => c.id === createdConversationId)
+    ) {
       throw new Error("Created conversation missing from buyer listing");
     }
     console.log("  ✓ Buyer conversation list contains new thread");
@@ -100,7 +104,9 @@ async function runIntegrationTests() {
       headers: { "x-user-id": sellerUserId },
     });
     const sellerList = JSON.parse(sellerListRes.body);
-    if (!sellerList.conversations.some((c: any) => c.id === createdConversationId)) {
+    if (
+      !sellerList.conversations.some((c: any) => c.id === createdConversationId)
+    ) {
       throw new Error("Created conversation missing from seller listing");
     }
     console.log("  ✓ Seller conversation list contains new thread");
@@ -134,7 +140,9 @@ async function runIntegrationTests() {
     }
     const msgBody = JSON.parse(msgRes.body);
     createdMessageId = msgBody.id;
-    console.log(`  ✓ Seller sent message with attachment (ID: ${createdMessageId})`);
+    console.log(
+      `  ✓ Seller sent message with attachment (ID: ${createdMessageId})`,
+    );
 
     // [Test 6] Read Messages (Paginated)
     console.log("\n[Test 6] Read Messages List");
@@ -148,9 +156,13 @@ async function runIntegrationTests() {
     }
     const msgsList = JSON.parse(getMsgsRes.body);
     if (msgsList.messages.length < 2) {
-      throw new Error(`Expected at least 2 messages, got ${msgsList.messages.length}`);
+      throw new Error(
+        `Expected at least 2 messages, got ${msgsList.messages.length}`,
+      );
     }
-    console.log(`  ✓ Loaded ${msgsList.messages.length} messages with attachment metadata`);
+    console.log(
+      `  ✓ Loaded ${msgsList.messages.length} messages with attachment metadata`,
+    );
 
     // [Test 7] Mark Conversation Read
     console.log("\n[Test 7] Mark Messages Read");
@@ -173,9 +185,13 @@ async function runIntegrationTests() {
       headers: { "x-user-id": intruderUserId },
     });
     if (intruderRes.statusCode !== 403) {
-      throw new Error(`Expected 403 Forbidden for intruder, got ${intruderRes.statusCode}`);
+      throw new Error(
+        `Expected 403 Forbidden for intruder, got ${intruderRes.statusCode}`,
+      );
     }
-    console.log("  ✓ Intruder strictly blocked from viewing private conversation (HTTP 403)");
+    console.log(
+      "  ✓ Intruder strictly blocked from viewing private conversation (HTTP 403)",
+    );
 
     // [Test 9] Report Message for Moderation
     console.log("\n[Test 9] Report Abusive Message");
@@ -216,7 +232,9 @@ async function runIntegrationTests() {
       payload: { content: "Are you still interested in this jacket?" },
     });
     if (blockedSendRes.statusCode !== 400) {
-      throw new Error(`Expected 400 Bad Request on blocked message, got ${blockedSendRes.statusCode}`);
+      throw new Error(
+        `Expected 400 Bad Request on blocked message, got ${blockedSendRes.statusCode}`,
+      );
     }
     console.log("  ✓ Message rejected because communication is blocked");
 
@@ -231,9 +249,13 @@ async function runIntegrationTests() {
       },
     });
     if (adminMsgsRes.statusCode !== 200) {
-      throw new Error(`Expected 200 OK for admin oversight, got ${adminMsgsRes.statusCode}`);
+      throw new Error(
+        `Expected 200 OK for admin oversight, got ${adminMsgsRes.statusCode}`,
+      );
     }
-    console.log("  ✓ Administrator granted super-access to view message transcripts");
+    console.log(
+      "  ✓ Administrator granted super-access to view message transcripts",
+    );
 
     // [Test 12] Admin Platform-Wide Conversation Listing
     console.log("\n[Test 12] Admin Platform-Wide Conversation Listing");
@@ -246,13 +268,23 @@ async function runIntegrationTests() {
       },
     });
     if (adminListRes.statusCode !== 200) {
-      throw new Error(`Expected 200 OK for admin list, got ${adminListRes.statusCode}`);
+      throw new Error(
+        `Expected 200 OK for admin list, got ${adminListRes.statusCode}`,
+      );
     }
     const adminListData = JSON.parse(adminListRes.body);
-    if (!adminListData.conversations.some((c: any) => c.id === createdConversationId)) {
-      throw new Error("Created conversation missing from admin oversight listing");
+    if (
+      !adminListData.conversations.some(
+        (c: any) => c.id === createdConversationId,
+      )
+    ) {
+      throw new Error(
+        "Created conversation missing from admin oversight listing",
+      );
     }
-    console.log(`  ✓ Administrator retrieved global conversation queue (${adminListData.total} items)`);
+    console.log(
+      `  ✓ Administrator retrieved global conversation queue (${adminListData.total} items)`,
+    );
 
     // [Test 13] Support Ticket Chat Session Creation
     console.log("\n[Test 13] Customer-to-Support Ticket Session Flow");
@@ -273,13 +305,17 @@ async function runIntegrationTests() {
       },
     });
     if (supportConvRes.statusCode !== 201) {
-      throw new Error(`Failed to create support chat session: ${supportConvRes.body}`);
+      throw new Error(
+        `Failed to create support chat session: ${supportConvRes.body}`,
+      );
     }
     const supportConv = JSON.parse(supportConvRes.body);
     if (supportConv.ticketId !== supportTicketId) {
       throw new Error("Support chat ticketId mismatch");
     }
-    console.log(`  ✓ Created support chat session linked to ticket #${supportTicketId}`);
+    console.log(
+      `  ✓ Created support chat session linked to ticket #${supportTicketId}`,
+    );
 
     // [Test 14] User Unblocking & Resumed Messaging
     console.log("\n[Test 14] User Unblocking & Resumed Messaging");
@@ -303,7 +339,9 @@ async function runIntegrationTests() {
       payload: { content: "Thank you for unblocking, I can assist you now!" },
     });
     if (resumedMsgRes.statusCode !== 201) {
-      throw new Error(`Expected message send to succeed after unblock, got ${resumedMsgRes.statusCode}`);
+      throw new Error(
+        `Expected message send to succeed after unblock, got ${resumedMsgRes.statusCode}`,
+      );
     }
     console.log("  ✓ Subsequent message sent successfully after unblocking");
 

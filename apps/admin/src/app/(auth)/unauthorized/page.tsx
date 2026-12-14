@@ -67,7 +67,8 @@ const Page = () => {
           </h1>
           <p className="text-sm text-muted-foreground mt-2">
             The Larekmart Admin Console requires an account with verified{" "}
-            <span className="font-semibold text-foreground">admin</span> privileges.
+            <span className="font-semibold text-foreground">admin</span>{" "}
+            privileges.
           </p>
         </div>
 
@@ -81,7 +82,9 @@ const Page = () => {
             </span>
           </div>
           <div className="flex justify-between items-center text-xs">
-            <span className="text-muted-foreground">Current Assigned Role:</span>
+            <span className="text-muted-foreground">
+              Current Assigned Role:
+            </span>
             <span className="font-medium px-2 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
               {currentRole}
             </span>

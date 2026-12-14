@@ -49,7 +49,9 @@ async function runOutboxRelayTests() {
     // -------------------------------------------------------------------------
     // TEST 3: Successful Event Dispatch & Status Transition
     // -------------------------------------------------------------------------
-    console.log("\n3. Testing event dispatch and PUBLISHED status transition...");
+    console.log(
+      "\n3. Testing event dispatch and PUBLISHED status transition...",
+    );
     const mockEvents = [
       {
         id: "evt-prod-101",
@@ -69,13 +71,18 @@ async function runOutboxRelayTests() {
       },
     ];
 
-    const publishedKafka: Array<{ topic: string; value: any; key?: string }> = [];
+    const publishedKafka: Array<{ topic: string; value: any; key?: string }> =
+      [];
     const updatedEvents: Array<{ id: string; data: any }> = [];
 
     (prisma.outboxEvent as any).count = async () => mockEvents.length;
     (prisma.outboxEvent as any).findMany = async () => mockEvents;
     (prisma.outboxEvent as any).deleteMany = async () => ({ count: 0 });
-    (producer as any).send = async (topic: string, message: any, options?: any) => {
+    (producer as any).send = async (
+      topic: string,
+      message: any,
+      options?: any,
+    ) => {
       publishedKafka.push({ topic, value: message.value, key: options?.key });
     };
     (prisma.outboxEvent as any).update = async ({ where, data }: any) => {
@@ -88,7 +95,11 @@ async function runOutboxRelayTests() {
     assert.equal(processedCount, 2, "Must process both mock outbox events");
     assert.equal(publishedKafka.length, 2, "Must publish 2 messages to Kafka");
     assert.equal(publishedKafka[0]?.topic, "product.created");
-    assert.equal(publishedKafka[0]?.key, "101", "Must derive partition key from product id");
+    assert.equal(
+      publishedKafka[0]?.key,
+      "101",
+      "Must derive partition key from product id",
+    );
     assert.equal(publishedKafka[1]?.topic, "product.updated");
     assert.equal(publishedKafka[1]?.key, "102");
 
@@ -96,12 +107,16 @@ async function runOutboxRelayTests() {
     assert.equal(updatedEvents[0]?.data.status, "PUBLISHED");
     assert.ok(updatedEvents[0]?.data.publishedAt instanceof Date);
     assert.equal(updatedEvents[1]?.data.status, "PUBLISHED");
-    console.log("  ✓ Successfully dispatched events to Kafka and updated status to PUBLISHED");
+    console.log(
+      "  ✓ Successfully dispatched events to Kafka and updated status to PUBLISHED",
+    );
 
     // -------------------------------------------------------------------------
     // TEST 4: Transient Error Retry & Terminal Failure Transition
     // -------------------------------------------------------------------------
-    console.log("\n4. Testing transient error retry and terminal FAILED state...");
+    console.log(
+      "\n4. Testing transient error retry and terminal FAILED state...",
+    );
     const failingEvent = {
       id: "evt-prod-error",
       topic: "product.deleted",
@@ -123,18 +138,30 @@ async function runOutboxRelayTests() {
     };
 
     const failedProcessed = await processOutboxBatch();
-    assert.equal(failedProcessed, 0, "No events should count as successfully published");
+    assert.equal(
+      failedProcessed,
+      0,
+      "No events should count as successfully published",
+    );
     assert.equal(failedUpdates.length, 1, "Must update the failing record");
-    assert.equal(failedUpdates[0]?.data.retryCount, 5, "Must increment retryCount to 5");
+    assert.equal(
+      failedUpdates[0]?.data.retryCount,
+      5,
+      "Must increment retryCount to 5",
+    );
     assert.equal(
       failedUpdates[0]?.data.status,
       "FAILED",
       "5th retry must transition status to FAILED",
     );
     assert.ok(
-      failedUpdates[0]?.data.lastError.includes("Simulated Kafka Broker Connection Timeout"),
+      failedUpdates[0]?.data.lastError.includes(
+        "Simulated Kafka Broker Connection Timeout",
+      ),
     );
-    console.log("  ✓ Correctly incremented retry count and marked terminal failure as FAILED");
+    console.log(
+      "  ✓ Correctly incremented retry count and marked terminal failure as FAILED",
+    );
 
     console.log("\n==================================================");
     console.log("🎉 ALL PRODUCT OUTBOX RELAY TESTS PASSED (100%)");

@@ -12,7 +12,12 @@
 import type Redis from "ioredis";
 import { crc16 } from "./key-builder.js";
 
-export type FlagValueType = boolean | string | number | Record<string, any> | any[];
+export type FlagValueType =
+  | boolean
+  | string
+  | number
+  | Record<string, any>
+  | any[];
 
 export type EvaluationReason =
   | "DISABLED"
@@ -24,7 +29,10 @@ export type EvaluationReason =
 
 export interface EvaluationContext {
   targetingKey?: string;
-  attributes?: Record<string, string | number | boolean | string[] | undefined | null>;
+  attributes?: Record<
+    string,
+    string | number | boolean | string[] | undefined | null
+  >;
 }
 
 export type RuleOperator =
@@ -95,7 +103,10 @@ export class FeatureFlagEngine {
   private readonly logger?: FeatureFlagEngineOptions["logger"];
 
   // Local in-memory cache: flagKey -> { def, cachedAt }
-  private readonly localCache = new Map<string, { def: FeatureFlagDefinition<any> | null; cachedAt: number }>();
+  private readonly localCache = new Map<
+    string,
+    { def: FeatureFlagDefinition<any> | null; cachedAt: number }
+  >();
   private isSubscribed = false;
 
   constructor(options: FeatureFlagEngineOptions) {
@@ -124,7 +135,9 @@ export class FeatureFlagEngine {
 
     this.subClient.subscribe(channel, (err) => {
       if (err) {
-        this.logger?.warn(`[FeatureFlags] Failed to subscribe to invalidation channel: ${err.message}`);
+        this.logger?.warn(
+          `[FeatureFlags] Failed to subscribe to invalidation channel: ${err.message}`,
+        );
       } else {
         this.isSubscribed = true;
       }
@@ -160,11 +173,13 @@ export class FeatureFlagEngine {
   /**
    * Retrieves flag definition with local cache + Redis fallback
    */
-  public async getFlag<T = any>(flagKey: string): Promise<FeatureFlagDefinition<T> | null> {
+  public async getFlag<T = any>(
+    flagKey: string,
+  ): Promise<FeatureFlagDefinition<T> | null> {
     const now = Date.now();
     const cached = this.localCache.get(flagKey);
 
-    if (cached && (now - cached.cachedAt) < this.cacheTtlMs) {
+    if (cached && now - cached.cachedAt < this.cacheTtlMs) {
       return cached.def as FeatureFlagDefinition<T> | null;
     }
 
@@ -179,7 +194,9 @@ export class FeatureFlagEngine {
       this.localCache.set(flagKey, { def: parsed, cachedAt: now });
       return parsed;
     } catch (err: any) {
-      this.logger?.error(`[FeatureFlags] Error fetching flag ${flagKey}: ${err.message}`);
+      this.logger?.error(
+        `[FeatureFlags] Error fetching flag ${flagKey}: ${err.message}`,
+      );
       return null;
     }
   }
@@ -202,9 +219,14 @@ export class FeatureFlagEngine {
 
     // Publish invalidation event for distributed nodes
     try {
-      await this.redis.publish(this.channelKey(), JSON.stringify({ flagKey: flag.key }));
+      await this.redis.publish(
+        this.channelKey(),
+        JSON.stringify({ flagKey: flag.key }),
+      );
     } catch (publishErr: any) {
-      this.logger?.warn(`[FeatureFlags] Invalidation publish warning: ${publishErr.message}`);
+      this.logger?.warn(
+        `[FeatureFlags] Invalidation publish warning: ${publishErr.message}`,
+      );
     }
   }
 
@@ -223,7 +245,10 @@ export class FeatureFlagEngine {
   /**
    * Updates percentage rollout for a flag
    */
-  public async setRolloutPercentage(flagKey: string, percentage: number): Promise<boolean> {
+  public async setRolloutPercentage(
+    flagKey: string,
+    percentage: number,
+  ): Promise<boolean> {
     const existing = await this.getFlag(flagKey);
     if (!existing) return false;
 
@@ -278,7 +303,7 @@ export class FeatureFlagEngine {
   public async evaluate<T = any>(
     flagKey: string,
     defaultValue: T,
-    context?: EvaluationContext
+    context?: EvaluationContext,
   ): Promise<EvaluationResult<T>> {
     try {
       const flag = await this.getFlag<T>(flagKey);
@@ -293,7 +318,11 @@ export class FeatureFlagEngine {
 
       // 1. Check if flag is disabled
       if (!flag.enabled) {
-        if (flag.disabledVariation && flag.variations && flag.variations[flag.disabledVariation] !== undefined) {
+        if (
+          flag.disabledVariation &&
+          flag.variations &&
+          flag.variations[flag.disabledVariation] !== undefined
+        ) {
           return {
             value: flag.variations[flag.disabledVariation]!,
             variant: flag.disabledVariation,
@@ -316,7 +345,11 @@ export class FeatureFlagEngine {
             let matchedValue: T = defaultValue;
             let variant: string | undefined = rule.variation;
 
-            if (rule.variation && flag.variations && flag.variations[rule.variation] !== undefined) {
+            if (
+              rule.variation &&
+              flag.variations &&
+              flag.variations[rule.variation] !== undefined
+            ) {
               matchedValue = flag.variations[rule.variation]!;
             } else if (rule.value !== undefined) {
               matchedValue = rule.value;
@@ -337,9 +370,10 @@ export class FeatureFlagEngine {
       // 3. Check percentage-based canary rollout
       if (flag.rollout && flag.rollout.percentage > 0) {
         const stickinessAttr = flag.rollout.stickinessAttribute;
-        const stickinessValue = stickinessAttr && context?.attributes
-          ? String(context.attributes[stickinessAttr] ?? "")
-          : (context?.targetingKey ?? "");
+        const stickinessValue =
+          stickinessAttr && context?.attributes
+            ? String(context.attributes[stickinessAttr] ?? "")
+            : (context?.targetingKey ?? "");
 
         if (stickinessValue) {
           // Deterministic hash combining stickinessValue + flagKey
@@ -348,7 +382,11 @@ export class FeatureFlagEngine {
 
           if (bucket < flag.rollout.percentage) {
             const varName = flag.rollout.trueVariation ?? "treatment";
-            const val = flag.variations?.[varName] ?? (typeof flag.defaultValue === "boolean" ? true as unknown as T : flag.defaultValue);
+            const val =
+              flag.variations?.[varName] ??
+              (typeof flag.defaultValue === "boolean"
+                ? (true as unknown as T)
+                : flag.defaultValue);
             return {
               value: val,
               variant: varName,
@@ -357,7 +395,11 @@ export class FeatureFlagEngine {
             };
           } else {
             const varName = flag.rollout.falseVariation ?? "control";
-            const val = flag.variations?.[varName] ?? (typeof flag.defaultValue === "boolean" ? false as unknown as T : flag.defaultValue);
+            const val =
+              flag.variations?.[varName] ??
+              (typeof flag.defaultValue === "boolean"
+                ? (false as unknown as T)
+                : flag.defaultValue);
             return {
               value: val,
               variant: varName,
@@ -369,7 +411,11 @@ export class FeatureFlagEngine {
       }
 
       // 4. Fallback to default variation/value
-      if (flag.defaultVariation && flag.variations && flag.variations[flag.defaultVariation] !== undefined) {
+      if (
+        flag.defaultVariation &&
+        flag.variations &&
+        flag.variations[flag.defaultVariation] !== undefined
+      ) {
         return {
           value: flag.variations[flag.defaultVariation]!,
           variant: flag.defaultVariation,
@@ -385,7 +431,9 @@ export class FeatureFlagEngine {
         flagKey,
       };
     } catch (err: any) {
-      this.logger?.error(`[FeatureFlags] Evaluation failure on ${flagKey}: ${err.message}`);
+      this.logger?.error(
+        `[FeatureFlags] Evaluation failure on ${flagKey}: ${err.message}`,
+      );
       return {
         value: defaultValue,
         reason: "ERROR",
@@ -397,23 +445,39 @@ export class FeatureFlagEngine {
   /**
    * Typed evaluation shortcuts
    */
-  public async getBooleanValue(flagKey: string, defaultValue: boolean, context?: EvaluationContext): Promise<boolean> {
+  public async getBooleanValue(
+    flagKey: string,
+    defaultValue: boolean,
+    context?: EvaluationContext,
+  ): Promise<boolean> {
     const res = await this.evaluate<boolean>(flagKey, defaultValue, context);
     return Boolean(res.value);
   }
 
-  public async getStringValue(flagKey: string, defaultValue: string, context?: EvaluationContext): Promise<string> {
+  public async getStringValue(
+    flagKey: string,
+    defaultValue: string,
+    context?: EvaluationContext,
+  ): Promise<string> {
     const res = await this.evaluate<string>(flagKey, defaultValue, context);
     return String(res.value);
   }
 
-  public async getNumberValue(flagKey: string, defaultValue: number, context?: EvaluationContext): Promise<number> {
+  public async getNumberValue(
+    flagKey: string,
+    defaultValue: number,
+    context?: EvaluationContext,
+  ): Promise<number> {
     const res = await this.evaluate<number>(flagKey, defaultValue, context);
     const num = Number(res.value);
     return isNaN(num) ? defaultValue : num;
   }
 
-  public async getObjectValue<T = any>(flagKey: string, defaultValue: T, context?: EvaluationContext): Promise<T> {
+  public async getObjectValue<T = any>(
+    flagKey: string,
+    defaultValue: T,
+    context?: EvaluationContext,
+  ): Promise<T> {
     const res = await this.evaluate<T>(flagKey, defaultValue, context);
     return res.value;
   }
@@ -421,7 +485,10 @@ export class FeatureFlagEngine {
   /**
    * Rule evaluation helper
    */
-  private matchesRule(rule: FeatureFlagRule, attributes: Record<string, any>): boolean {
+  private matchesRule(
+    rule: FeatureFlagRule,
+    attributes: Record<string, any>,
+  ): boolean {
     const val = attributes[rule.attribute];
     if (val === undefined || val === null) return false;
 
@@ -435,7 +502,9 @@ export class FeatureFlagEngine {
       case "not_in":
         return !rule.values.some((v) => String(v) === String(val));
       case "contains":
-        return String(val).toLowerCase().includes(String(rule.values[0] ?? "").toLowerCase());
+        return String(val)
+          .toLowerCase()
+          .includes(String(rule.values[0] ?? "").toLowerCase());
       case "regex":
         try {
           const re = new RegExp(String(rule.values[0]));
@@ -466,6 +535,8 @@ export class FeatureFlagEngine {
 /**
  * Factory for creating a FeatureFlagEngine instance
  */
-export function createFeatureFlagEngine(options: FeatureFlagEngineOptions): FeatureFlagEngine {
+export function createFeatureFlagEngine(
+  options: FeatureFlagEngineOptions,
+): FeatureFlagEngine {
   return new FeatureFlagEngine(options);
 }

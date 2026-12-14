@@ -5,10 +5,7 @@
  * `@repo/redis`'s per-service facade: the connection, the `return:v1:` key
  * namespace, health check, and distributed cluster leader locking for the outbox sweeper.
  */
-import {
-  createCacheRedisService,
-  createStateRedisService,
-} from "@repo/redis";
+import { createCacheRedisService, createStateRedisService } from "@repo/redis";
 import type { RedisService } from "@repo/redis";
 import { env } from "../config/env.js";
 

@@ -6,7 +6,12 @@ interface SupportTicket {
   userId: string;
   category: string;
   priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
-  status: "OPEN" | "IN_PROGRESS" | "WAITING_ON_CUSTOMER" | "RESOLVED" | "CLOSED";
+  status:
+    | "OPEN"
+    | "IN_PROGRESS"
+    | "WAITING_ON_CUSTOMER"
+    | "RESOLVED"
+    | "CLOSED";
   subject: string;
   createdAt: string;
   slaDueAt: string;
@@ -22,7 +27,10 @@ interface ChatMessage {
   createdAt: string;
 }
 
-function calculateSlaDueDate(priority: SupportTicket["priority"], createdAt: Date = new Date()): Date {
+function calculateSlaDueDate(
+  priority: SupportTicket["priority"],
+  createdAt: Date = new Date(),
+): Date {
   const hoursMap: Record<SupportTicket["priority"], number> = {
     URGENT: 4,
     HIGH: 12,
@@ -33,18 +41,27 @@ function calculateSlaDueDate(priority: SupportTicket["priority"], createdAt: Dat
   return new Date(createdAt.getTime() + hours * 60 * 60 * 1000);
 }
 
-function isTicketSlaBreached(ticket: SupportTicket, currentDate: Date = new Date()): boolean {
+function isTicketSlaBreached(
+  ticket: SupportTicket,
+  currentDate: Date = new Date(),
+): boolean {
   if (ticket.status === "RESOLVED" || ticket.status === "CLOSED") {
     return false;
   }
   return new Date(ticket.slaDueAt) < currentDate;
 }
 
-function computeUnreadMessagesCount(messages: ChatMessage[], recipientId: string): number {
+function computeUnreadMessagesCount(
+  messages: ChatMessage[],
+  recipientId: string,
+): number {
   return messages.filter((m) => m.senderId !== recipientId && !m.isRead).length;
 }
 
-function markConversationAsRead(messages: ChatMessage[], readerId: string): ChatMessage[] {
+function markConversationAsRead(
+  messages: ChatMessage[],
+  readerId: string,
+): ChatMessage[] {
   return messages.map((m) => {
     if (m.senderId !== readerId) {
       return { ...m, isRead: true };
@@ -80,14 +97,20 @@ describe("Support Tickets & Live Chat Messaging (Integration)", () => {
       };
 
       // Check at 18:00 (before deadline)
-      expect(isTicketSlaBreached(ticket, new Date("2026-07-01T18:00:00Z"))).toBe(false);
+      expect(
+        isTicketSlaBreached(ticket, new Date("2026-07-01T18:00:00Z")),
+      ).toBe(false);
 
       // Check at 21:00 (past deadline)
-      expect(isTicketSlaBreached(ticket, new Date("2026-07-01T21:00:00Z"))).toBe(true);
+      expect(
+        isTicketSlaBreached(ticket, new Date("2026-07-01T21:00:00Z")),
+      ).toBe(true);
 
       // Resolved ticket is never considered breached
       const resolvedTicket: SupportTicket = { ...ticket, status: "RESOLVED" };
-      expect(isTicketSlaBreached(resolvedTicket, new Date("2026-07-01T22:00:00Z"))).toBe(false);
+      expect(
+        isTicketSlaBreached(resolvedTicket, new Date("2026-07-01T22:00:00Z")),
+      ).toBe(false);
     });
   });
 

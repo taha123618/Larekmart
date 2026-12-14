@@ -39,13 +39,13 @@ pnpm --filter @repo/e2e exec playwright test --list
 
 See `.env.example` in this package for configuration options:
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `PLAYWRIGHT_BASE_URL` | `http://localhost:3002` | Customer Storefront target URL |
-| `E2E_ADMIN_URL` | `http://localhost:3003` | Admin Dashboard target URL |
-| `E2E_SELLER_URL` | `http://localhost:3004` | Seller & Merchant Dashboard target URL |
-| `SELLER_TEST_EMAIL` | *(optional)* | Test seller account email |
-| `SELLER_TEST_PASSWORD` | *(optional)* | Test seller account password |
+| Variable               | Default                 | Purpose                                |
+| ---------------------- | ----------------------- | -------------------------------------- |
+| `PLAYWRIGHT_BASE_URL`  | `http://localhost:3002` | Customer Storefront target URL         |
+| `E2E_ADMIN_URL`        | `http://localhost:3003` | Admin Dashboard target URL             |
+| `E2E_SELLER_URL`       | `http://localhost:3004` | Seller & Merchant Dashboard target URL |
+| `SELLER_TEST_EMAIL`    | _(optional)_            | Test seller account email              |
+| `SELLER_TEST_PASSWORD` | _(optional)_            | Test seller account password           |
 
 ## Exported Utilities (`@repo/e2e`)
 

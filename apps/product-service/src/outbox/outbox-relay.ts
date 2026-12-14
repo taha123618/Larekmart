@@ -44,10 +44,7 @@ export async function processOutboxBatch(batchSize = 50): Promise<number> {
     try {
       const payload = event.payload as Record<string, unknown>;
       const partitionKey =
-        payload?.id ||
-        payload?.productId ||
-        payload?.slug ||
-        event.id;
+        payload?.id || payload?.productId || payload?.slug || event.id;
 
       await producer.send(
         event.topic,

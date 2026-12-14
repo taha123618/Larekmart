@@ -315,7 +315,9 @@ export function getTopicReplicationFactor(brokerCount: number): number {
     }
   }
   const normalizedBrokers =
-    Number.isFinite(brokerCount) && brokerCount > 0 ? Math.floor(brokerCount) : 1;
+    Number.isFinite(brokerCount) && brokerCount > 0
+      ? Math.floor(brokerCount)
+      : 1;
   return Math.min(3, normalizedBrokers);
 }
 

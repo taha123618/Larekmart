@@ -60,5 +60,8 @@ const policy = upsertSafetyStockPolicy({
   maxExtensions: 2,
 });
 assert.equal(policy.safetyStock, 12);
-assert.equal(getSafetyStockPolicy(101, "var_1", "wh_khi").flashSaleExpirySeconds, 180);
+assert.equal(
+  getSafetyStockPolicy(101, "var_1", "wh_khi").flashSaleExpirySeconds,
+  180,
+);
 console.log("  ✔ Safety stock & reservation expiry policy verified");

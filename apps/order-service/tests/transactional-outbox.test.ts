@@ -54,7 +54,8 @@ async function runOutboxTests() {
   }
   await OutboxEvent.deleteMany({ topic: "test.outbox.event" });
 
-  const capturedEvents: Array<{ topic: string; message: any; options?: any }> = [];
+  const capturedEvents: Array<{ topic: string; message: any; options?: any }> =
+    [];
   const originalSend = producer.send;
 
   // Mock Kafka producer
@@ -445,7 +446,9 @@ async function runOutboxTests() {
     );
 
     // 7. Testing W3C Trace Continuity across Outbox Boundaries
-    console.log("\n7. Testing W3C Trace Context continuity across Outbox dispatch...");
+    console.log(
+      "\n7. Testing W3C Trace Context continuity across Outbox dispatch...",
+    );
     const sampleTraceContext = {
       traceId: "4bf92f3577b34da6a3ce929d0e0e4736",
       spanId: "00f067aa0ba902b7",
@@ -455,16 +458,21 @@ async function runOutboxTests() {
 
     let tracedOutboxDoc: any;
     await runWithTraceContext(sampleTraceContext, async () => {
-      tracedOutboxDoc = await dispatchViaOutbox(
-        "test.outbox.event",
-        { orderId: "ord_traced_1", total: 5000 },
-      );
+      tracedOutboxDoc = await dispatchViaOutbox("test.outbox.event", {
+        orderId: "ord_traced_1",
+        total: 5000,
+      });
     });
 
     assert.ok(tracedOutboxDoc, "Outbox event must be created");
-    assert.ok(tracedOutboxDoc.headers, "Outbox event must preserve trace headers");
     assert.ok(
-      tracedOutboxDoc.headers.traceparent?.includes("4bf92f3577b34da6a3ce929d0e0e4736"),
+      tracedOutboxDoc.headers,
+      "Outbox event must preserve trace headers",
+    );
+    assert.ok(
+      tracedOutboxDoc.headers.traceparent?.includes(
+        "4bf92f3577b34da6a3ce929d0e0e4736",
+      ),
       "Outbox headers must retain root W3C traceId",
     );
     assert.strictEqual(
@@ -478,12 +486,19 @@ async function runOutboxTests() {
     await publishOutboxEvent(tracedOutboxDoc);
     const lastPublished = capturedEvents[capturedEvents.length - 1];
     assert.ok(lastPublished, "Event must be sent to Kafka");
-    assert.ok(lastPublished.options?.headers, "Producer options must receive message headers");
     assert.ok(
-      lastPublished.options.headers.traceparent?.includes("4bf92f3577b34da6a3ce929d0e0e4736"),
+      lastPublished.options?.headers,
+      "Producer options must receive message headers",
+    );
+    assert.ok(
+      lastPublished.options.headers.traceparent?.includes(
+        "4bf92f3577b34da6a3ce929d0e0e4736",
+      ),
       "Producer headers must propagate W3C traceparent to Kafka broker",
     );
-    console.log("✓ W3C Trace Context and correlation headers seamlessly preserved across outbox boundaries.");
+    console.log(
+      "✓ W3C Trace Context and correlation headers seamlessly preserved across outbox boundaries.",
+    );
 
     // Cleanup
     await OutboxEvent.deleteMany({ topic: "test.outbox.event" });

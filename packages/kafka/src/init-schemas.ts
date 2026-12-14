@@ -168,7 +168,9 @@ export async function initializeSchemas(
         schema: schemaObj,
         schemaType: "JSON",
       });
-      logger.info(`Registered schema for subject [${subject}] (ID: ${res.id}, version: ${res.version})`);
+      logger.info(
+        `Registered schema for subject [${subject}] (ID: ${res.id}, version: ${res.version})`,
+      );
       registered++;
     } catch (err) {
       logger.warn(`Could not register schema for [${subject}]: ${err}`);
@@ -176,14 +178,18 @@ export async function initializeSchemas(
     }
   }
 
-  logger.info(`Schema initialization complete: ${registered} registered, ${failed} failed`);
+  logger.info(
+    `Schema initialization complete: ${registered} registered, ${failed} failed`,
+  );
   return { registered, failed };
 }
 
 if (process.argv[1]?.endsWith("init-schemas.ts")) {
   initializeSchemas()
     .then((res) => {
-      console.log(`Schema Registry initialized: ${res.registered} registered, ${res.failed} failed.`);
+      console.log(
+        `Schema Registry initialized: ${res.registered} registered, ${res.failed} failed.`,
+      );
       process.exit(0);
     })
     .catch((err) => {

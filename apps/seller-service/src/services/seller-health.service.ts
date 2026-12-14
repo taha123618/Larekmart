@@ -48,7 +48,10 @@ export function computeSellerSlaScorecard(
     storeHealthGrade = "CRITICAL";
   } else if (input.orderDefectRate >= 1.0 || input.onTimeDispatchRate < 95) {
     storeHealthGrade = "AT_RISK";
-  } else if (input.actualAvgFulfillmentHours > 24 || input.actualAvgResponseMinutes > 60) {
+  } else if (
+    input.actualAvgFulfillmentHours > 24 ||
+    input.actualAvgResponseMinutes > 60
+  ) {
     storeHealthGrade = "GOOD";
   }
 

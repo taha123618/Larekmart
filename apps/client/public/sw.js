@@ -53,7 +53,9 @@ self.addEventListener("fetch", (event) => {
   // Navigation requests: Network-First with offline fallback
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request).catch(() => caches.match(OFFLINE_URL).then((res) => res || Response.error())),
+      fetch(request).catch(() =>
+        caches.match(OFFLINE_URL).then((res) => res || Response.error()),
+      ),
     );
     return;
   }

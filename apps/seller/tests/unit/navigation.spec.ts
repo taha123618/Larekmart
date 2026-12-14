@@ -10,16 +10,59 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { label: "Dashboard", to: "/dashboard", icon: "i-heroicons-squares-2x2" },
-  { label: "Products", to: "/products", icon: "i-heroicons-cube", permission: "manage_products" },
-  { label: "Inventory", to: "/inventory", icon: "i-heroicons-circle-stack", permission: "manage_products" },
-  { label: "Orders", to: "/orders", icon: "i-heroicons-shopping-bag", permission: "fulfill_orders" },
-  { label: "Finance", to: "/finance", icon: "i-heroicons-banknotes", permission: "view_financials" },
-  { label: "Marketing", to: "/marketing", icon: "i-heroicons-ticket", permission: "manage_products" },
-  { label: "Reviews", to: "/reviews", icon: "i-heroicons-star", permission: "manage_products" },
-  { label: "Account Health", to: "/account-health", icon: "i-heroicons-shield-check" },
-  { label: "Messages", to: "/chat", icon: "i-heroicons-chat-bubble-left-right" },
+  {
+    label: "Products",
+    to: "/products",
+    icon: "i-heroicons-cube",
+    permission: "manage_products",
+  },
+  {
+    label: "Inventory",
+    to: "/inventory",
+    icon: "i-heroicons-circle-stack",
+    permission: "manage_products",
+  },
+  {
+    label: "Orders",
+    to: "/orders",
+    icon: "i-heroicons-shopping-bag",
+    permission: "fulfill_orders",
+  },
+  {
+    label: "Finance",
+    to: "/finance",
+    icon: "i-heroicons-banknotes",
+    permission: "view_financials",
+  },
+  {
+    label: "Marketing",
+    to: "/marketing",
+    icon: "i-heroicons-ticket",
+    permission: "manage_products",
+  },
+  {
+    label: "Reviews",
+    to: "/reviews",
+    icon: "i-heroicons-star",
+    permission: "manage_products",
+  },
+  {
+    label: "Account Health",
+    to: "/account-health",
+    icon: "i-heroicons-shield-check",
+  },
+  {
+    label: "Messages",
+    to: "/chat",
+    icon: "i-heroicons-chat-bubble-left-right",
+  },
   { label: "Support", to: "/support", icon: "i-heroicons-lifebuoy" },
-  { label: "Settings", to: "/settings", icon: "i-heroicons-cog-6-tooth", permission: "manage_settings" },
+  {
+    label: "Settings",
+    to: "/settings",
+    icon: "i-heroicons-cog-6-tooth",
+    permission: "manage_settings",
+  },
 ];
 
 function isRouteActive(currentPath: string, targetTo: string): boolean {
@@ -29,18 +72,29 @@ function isRouteActive(currentPath: string, targetTo: string): boolean {
   return currentPath === targetTo || currentPath.startsWith(`${targetTo}/`);
 }
 
-function filterNavByRole(items: NavItem[], role: "OWNER" | "STAFF" | "VIEWER"): NavItem[] {
+function filterNavByRole(
+  items: NavItem[],
+  role: "OWNER" | "STAFF" | "VIEWER",
+): NavItem[] {
   if (role === "OWNER") return items;
   if (role === "STAFF") {
-    return items.filter((item) => item.permission !== "view_financials" && item.permission !== "manage_settings");
+    return items.filter(
+      (item) =>
+        item.permission !== "view_financials" &&
+        item.permission !== "manage_settings",
+    );
   }
   // VIEWER can only see Dashboard, Messages, Support, Account Health
   return items.filter((item) => !item.permission);
 }
 
-function generateBreadcrumbs(pathname: string): { label: string; to: string }[] {
+function generateBreadcrumbs(
+  pathname: string,
+): { label: string; to: string }[] {
   const segments = pathname.split("/").filter(Boolean);
-  const breadcrumbs: { label: string; to: string }[] = [{ label: "Home", to: "/dashboard" }];
+  const breadcrumbs: { label: string; to: string }[] = [
+    { label: "Home", to: "/dashboard" },
+  ];
 
   let currentPath = "";
   for (const segment of segments) {
@@ -91,6 +145,9 @@ describe("Navigation & Route Matching (Unit)", () => {
     ]);
 
     const settingsCrumbs = generateBreadcrumbs("/settings/policies");
-    expect(settingsCrumbs[2]).toEqual({ label: "Policies", to: "/settings/policies" });
+    expect(settingsCrumbs[2]).toEqual({
+      label: "Policies",
+      to: "/settings/policies",
+    });
   });
 });

@@ -219,7 +219,9 @@ export class SupportConsumerService implements OnModuleInit, OnModuleDestroy {
 
     if (!messageId && !conversationId) return;
 
-    this.logger.log(`Processing chat.message.reported event for message ${messageId}`);
+    this.logger.log(
+      `Processing chat.message.reported event for message ${messageId}`,
+    );
     try {
       await this.ticketsService.createTicket(
         {

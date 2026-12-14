@@ -150,7 +150,10 @@ export async function runMigrations(): Promise<void> {
   }
 }
 
-if (process.argv[1]?.endsWith("migrate.ts") || process.argv[1]?.endsWith("migrate.js")) {
+if (
+  process.argv[1]?.endsWith("migrate.ts") ||
+  process.argv[1]?.endsWith("migrate.js")
+) {
   runMigrations().catch((err) => {
     console.error("Failed to run migrations:", err);
     process.exit(1);

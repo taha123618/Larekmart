@@ -15,7 +15,9 @@ const defaultTiers: VolumeTier[] = [
 ];
 
 function resolveVolumeTier(qty: number, tiers = defaultTiers): VolumeTier {
-  const match = tiers.find((t) => qty >= t.minQty && (t.maxQty === undefined || qty <= t.maxQty));
+  const match = tiers.find(
+    (t) => qty >= t.minQty && (t.maxQty === undefined || qty <= t.maxQty),
+  );
   return match || tiers[0]!;
 }
 
@@ -26,9 +28,16 @@ function calculateTieredPriceQuote(params: {
   commissionRate?: number;
   tiers?: VolumeTier[];
 }) {
-  const { basePrice, quantity, currencyRate = 1.0, commissionRate = 0.12, tiers = defaultTiers } = params;
+  const {
+    basePrice,
+    quantity,
+    currencyRate = 1.0,
+    commissionRate = 0.12,
+    tiers = defaultTiers,
+  } = params;
   const tier = resolveVolumeTier(quantity, tiers);
-  const discountedUnitPrice = basePrice * (1 - tier.discountPercent / 100) * currencyRate;
+  const discountedUnitPrice =
+    basePrice * (1 - tier.discountPercent / 100) * currencyRate;
   const grossTotal = discountedUnitPrice * quantity;
   const commission = grossTotal * commissionRate;
   const netTakeHome = grossTotal - commission;

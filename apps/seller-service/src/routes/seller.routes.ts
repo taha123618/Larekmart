@@ -81,15 +81,17 @@ export const sellerRoutes: FastifyPluginAsync = async (app) => {
       .limit(1);
 
     let staff = staffRows[0];
-    let sellerRecord: {
-      id: string;
-      vendorId: string;
-      primaryUserId: string;
-      status: string;
-      storeName: string | null;
-      slug: string | null;
-      headline: string | null;
-    } | undefined;
+    let sellerRecord:
+      | {
+          id: string;
+          vendorId: string;
+          primaryUserId: string;
+          status: string;
+          storeName: string | null;
+          slug: string | null;
+          headline: string | null;
+        }
+      | undefined;
 
     if (staff) {
       const sellerRows = await db

@@ -70,7 +70,11 @@ const transferLedger: StockTransferRecord[] = [];
 const cycleCountLedger: CycleCountRecord[] = [];
 const policyStore = new Map<string, SafetyStockAndExpiryPolicy>();
 
-function policyKey(productId: number, variantId: string, warehouseId: string): string {
+function policyKey(
+  productId: number,
+  variantId: string,
+  warehouseId: string,
+): string {
   return `${productId}:${variantId}:${warehouseId}`;
 }
 
@@ -131,7 +135,10 @@ export function upsertSafetyStockPolicy(
     ...input,
     updatedAt: new Date().toISOString(),
   };
-  policyStore.set(policyKey(input.productId, input.variantId, input.warehouseId), policy);
+  policyStore.set(
+    policyKey(input.productId, input.variantId, input.warehouseId),
+    policy,
+  );
   return policy;
 }
 

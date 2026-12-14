@@ -153,12 +153,8 @@
           "name": "seller_performance_snapshots_seller_id_sellers_id_fk",
           "tableFrom": "seller_performance_snapshots",
           "tableTo": "sellers",
-          "columnsFrom": [
-            "seller_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["seller_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -261,12 +257,8 @@
           "name": "seller_policies_seller_id_sellers_id_fk",
           "tableFrom": "seller_policies",
           "tableTo": "sellers",
-          "columnsFrom": [
-            "seller_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["seller_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -376,12 +368,8 @@
           "name": "seller_settings_seller_id_sellers_id_fk",
           "tableFrom": "seller_settings",
           "tableTo": "sellers",
-          "columnsFrom": [
-            "seller_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["seller_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -499,12 +487,8 @@
           "name": "seller_staff_seller_id_sellers_id_fk",
           "tableFrom": "seller_staff",
           "tableTo": "sellers",
-          "columnsFrom": [
-            "seller_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["seller_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -585,12 +569,8 @@
           "name": "seller_status_history_seller_id_sellers_id_fk",
           "tableFrom": "seller_status_history",
           "tableTo": "sellers",
-          "columnsFrom": [
-            "seller_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["seller_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -746,12 +726,8 @@
           "name": "seller_stores_seller_id_sellers_id_fk",
           "tableFrom": "seller_stores",
           "tableTo": "sellers",
-          "columnsFrom": [
-            "seller_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["seller_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -761,9 +737,7 @@
         "seller_stores_slug_unique": {
           "name": "seller_stores_slug_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "slug"
-          ]
+          "columns": ["slug"]
         }
       },
       "policies": {},

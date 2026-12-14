@@ -42,4 +42,3 @@ describe("Status Badge Logic", () => {
     expect(getStatusBadgeClass("ARCHIVED")).toContain("bg-zinc-500/10");
   });
 });
-

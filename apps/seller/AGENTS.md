@@ -5,6 +5,7 @@ Scope: `apps/seller` only. Root rules still apply — start there.
 ## What this app is
 
 Nuxt 3 (SSR + Nitro engine) Seller & Merchant Dashboard on port `:3004`. It provides full marketplace management for verified merchants and sellers:
+
 - Legal entity vendor registration & KYB verification
 - Storefront profile & branding configuration
 - Multi-seller workspace switching

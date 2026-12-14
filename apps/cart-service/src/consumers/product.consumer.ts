@@ -247,9 +247,12 @@ export const handleProductDeleted = async (
       eventType: "product.deleted",
       aggregateId: targetId,
     });
-    logger.info("Removed deleted product from active carts and local snapshot", {
-      targetId,
-    });
+    logger.info(
+      "Removed deleted product from active carts and local snapshot",
+      {
+        targetId,
+      },
+    );
   } catch (err) {
     logger.error(
       "Error processing product.deleted event in cart-service",

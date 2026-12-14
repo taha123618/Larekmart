@@ -33,7 +33,11 @@ export const ImageModerationInputSchema = z.object({
 });
 
 const seenReviewHashes = new Set<string>();
-const SPAM_PATTERNS = [/buy\s+followers/i, /http[s]?:\/\/bit\.ly/i, /whatsapp\s+me/i];
+const SPAM_PATTERNS = [
+  /buy\s+followers/i,
+  /http[s]?:\/\/bit\.ly/i,
+  /whatsapp\s+me/i,
+];
 
 export function evaluateReviewQuality(
   input: z.infer<typeof ReviewQualityInputSchema>,
@@ -96,12 +100,13 @@ export function moderateReviewImage(
 
   return {
     imageUrl: input.imageUrl,
-    decision:
-      reasons.some((r) => r.includes("Unsupported") || r.includes("exceeds"))
-        ? "REJECTED"
-        : reasons.length > 0
-          ? "FLAGGED_FOR_REVIEW"
-          : "APPROVED",
+    decision: reasons.some(
+      (r) => r.includes("Unsupported") || r.includes("exceeds"),
+    )
+      ? "REJECTED"
+      : reasons.length > 0
+        ? "FLAGGED_FOR_REVIEW"
+        : "APPROVED",
     reasons,
   };
 }

@@ -14,10 +14,7 @@
  * - `redis.ping()` — health checks
  * - `redis.close()` — shutdown
  */
-import {
-  createCacheRedisService,
-  createStateRedisService,
-} from "@repo/redis";
+import { createCacheRedisService, createStateRedisService } from "@repo/redis";
 import type { RedisService } from "@repo/redis";
 import { logger } from "../observability/metrics.js";
 

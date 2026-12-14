@@ -293,10 +293,13 @@ export async function sweepPendingOutboxEvents(
         break;
       }
 
-      logger.info(`Outbox sweeper claimed ${events.length} pending events (iteration ${iteration})`, {
-        workerId,
-        fencingToken: activeFencingToken,
-      });
+      logger.info(
+        `Outbox sweeper claimed ${events.length} pending events (iteration ${iteration})`,
+        {
+          workerId,
+          fencingToken: activeFencingToken,
+        },
+      );
 
       const CHUNK_SIZE = 50;
       for (let i = 0; i < events.length; i += CHUNK_SIZE) {

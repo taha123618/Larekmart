@@ -247,7 +247,9 @@ export default function SellersAdminPage() {
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbLink href="/vendors">Marketplace & Merchants</BreadcrumbLink>
+            <BreadcrumbLink href="/vendors">
+              Marketplace & Merchants
+            </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
@@ -596,13 +598,17 @@ export default function SellersAdminPage() {
               {/* Header Card */}
               <div className="flex items-center justify-between p-3 rounded-lg bg-muted/40 border border-border/60">
                 <div>
-                  <div className="text-xs text-muted-foreground">Account Status</div>
+                  <div className="text-xs text-muted-foreground">
+                    Account Status
+                  </div>
                   <div className="mt-1">
                     {getSellerStatusBadge(selectedSellerDetails.status)}
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-xs text-muted-foreground">Store Status</div>
+                  <div className="text-xs text-muted-foreground">
+                    Store Status
+                  </div>
                   <div className="mt-1">
                     {getStoreStatusBadge(selectedSellerDetails.store?.status)}
                   </div>
@@ -624,7 +630,9 @@ export default function SellersAdminPage() {
                       </p>
                     </div>
                     <div>
-                      <span className="text-muted-foreground">Public Slug:</span>
+                      <span className="text-muted-foreground">
+                        Public Slug:
+                      </span>
                       <p className="font-mono font-semibold">
                         {selectedSellerDetails.store?.slug || "N/A"}
                       </p>
@@ -636,7 +644,9 @@ export default function SellersAdminPage() {
                       </p>
                     </div>
                     <div>
-                      <span className="text-muted-foreground">Clerk Owner ID:</span>
+                      <span className="text-muted-foreground">
+                        Clerk Owner ID:
+                      </span>
                       <div className="flex items-center gap-1.5 mt-0.5">
                         <p className="font-mono truncate">
                           {selectedSellerDetails.ownerUserId}

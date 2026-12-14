@@ -210,7 +210,6 @@ If an issue is detected after pipeline completion:
    kubectl get pods -n larekmart -l app.kubernetes.io/name=product-service
    ```
 
-
 ---
 
 ## 6. MLOps Continuous Training (CT) & DevSecOps Pipelines

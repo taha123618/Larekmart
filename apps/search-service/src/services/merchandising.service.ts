@@ -44,7 +44,9 @@ export function upsertMerchandisingRule(
   return rule;
 }
 
-export function resolveMerchandisingForQuery(query: string): MerchandisingRule | null {
+export function resolveMerchandisingForQuery(
+  query: string,
+): MerchandisingRule | null {
   return merchandisingRules.get(query.trim().toLowerCase()) ?? null;
 }
 

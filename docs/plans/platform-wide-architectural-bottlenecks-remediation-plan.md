@@ -21,12 +21,12 @@ Through the collaborative `/grill-me` alignment, all recommended architectural r
 
 ## 2. Decision Matrix & Remediation Specifications
 
-| # | Bottleneck Domain | Critical Risk | Approved Remediation Architecture | Target Workspace |
-| :--- | :--- | :--- | :--- | :--- |
-| **1** | **Payment Webhook Reliability** | Duplicate Stripe webhook dispatches flooding Kafka; transient broker failures causing unbuffered 500s. | **Redis State Idempotency Lease (`stripe:event:{eventId}`, 24h TTL) & Fallback Buffer**: Atomic `SET NX EX` prevents duplicate processing; buffered dispatch handles transient Kafka lag. | `apps/payment-service` |
-| **2** | **Outbox Storage Retention** | Unbounded growth of `PUBLISHED` rows in MongoDB `OutboxEvent` and MySQL `return_outbox`, degrading index performance and wasting storage. | **7-Day Sliding Retention**: Deploy a native MongoDB TTL index on `publishedAt` in `order-service` and a background chunked deletion sweeper in `return-service` for rows published $>7$ days ago. | `apps/order-service`, `apps/return-service` |
-| **3** | **Catalog Cache Stampede** | Thundering herd on hot catalog keys (`categoryTree`, `featured`, `productCard`) on cache miss or TTL expiration, saturating the database. | **In-Process SingleFlight + Stale-While-Revalidate**: Coalesce concurrent in-flight database lookups into a single execution per cache key with graceful stale fallback on transient errors. | `apps/catalog-service` |
-| **4** | **Inventory Expiry Worker Scaling** | Sequential processing of expired reservations inside distributed leader lock blocks sweeps and causes lease expiration under abandoned cart surges. | **Pipelined Batching & Bounded Concurrency**: Process expired reservations in concurrent chunks (`CHUNK_SIZE = 20` via `Promise.allSettled`) with pipelined Redis increments and asynchronous Kafka emissions. | `apps/inventory-service` |
+| #     | Bottleneck Domain                   | Critical Risk                                                                                                                                       | Approved Remediation Architecture                                                                                                                                                                              | Target Workspace                            |
+| :---- | :---------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------ |
+| **1** | **Payment Webhook Reliability**     | Duplicate Stripe webhook dispatches flooding Kafka; transient broker failures causing unbuffered 500s.                                              | **Redis State Idempotency Lease (`stripe:event:{eventId}`, 24h TTL) & Fallback Buffer**: Atomic `SET NX EX` prevents duplicate processing; buffered dispatch handles transient Kafka lag.                      | `apps/payment-service`                      |
+| **2** | **Outbox Storage Retention**        | Unbounded growth of `PUBLISHED` rows in MongoDB `OutboxEvent` and MySQL `return_outbox`, degrading index performance and wasting storage.           | **7-Day Sliding Retention**: Deploy a native MongoDB TTL index on `publishedAt` in `order-service` and a background chunked deletion sweeper in `return-service` for rows published $>7$ days ago.             | `apps/order-service`, `apps/return-service` |
+| **3** | **Catalog Cache Stampede**          | Thundering herd on hot catalog keys (`categoryTree`, `featured`, `productCard`) on cache miss or TTL expiration, saturating the database.           | **In-Process SingleFlight + Stale-While-Revalidate**: Coalesce concurrent in-flight database lookups into a single execution per cache key with graceful stale fallback on transient errors.                   | `apps/catalog-service`                      |
+| **4** | **Inventory Expiry Worker Scaling** | Sequential processing of expired reservations inside distributed leader lock blocks sweeps and causes lease expiration under abandoned cart surges. | **Pipelined Batching & Bounded Concurrency**: Process expired reservations in concurrent chunks (`CHUNK_SIZE = 20` via `Promise.allSettled`) with pipelined Redis increments and asynchronous Kafka emissions. | `apps/inventory-service`                    |
 
 ---
 
@@ -48,15 +48,15 @@ Through the collaborative `/grill-me` alignment, all recommended architectural r
       {
         expireAfterSeconds: 60 * 60 * 24 * 7, // 7 days
         partialFilterExpression: { status: "PUBLISHED" },
-      }
+      },
     );
     ```
 - **`return-service` (MySQL `return_outbox`):**
   - Add scheduled chunked retention worker:
     ```sql
-    DELETE FROM return_outbox 
-    WHERE status = 'PUBLISHED' 
-      AND updated_at < NOW() - INTERVAL 7 DAY 
+    DELETE FROM return_outbox
+    WHERE status = 'PUBLISHED'
+      AND updated_at < NOW() - INTERVAL 7 DAY
     LIMIT 500;
     ```
 

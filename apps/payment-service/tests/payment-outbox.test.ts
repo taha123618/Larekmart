@@ -144,12 +144,10 @@ async function runTests() {
     };
 
     // Both events enter State Redis during an outage
-    await publishPaymentEventDurably(
-      "payment.poison",
-      { bad: true },
-      "bad-1",
-      { redisClient: client, kafkaProducer },
-    );
+    await publishPaymentEventDurably("payment.poison", { bad: true }, "bad-1", {
+      redisClient: client,
+      kafkaProducer,
+    });
     await publishPaymentEventDurably(
       "payment.successful",
       { sessionId: "cs_healthy" },

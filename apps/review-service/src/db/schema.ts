@@ -247,10 +247,7 @@ export const reviewOutbox = pgTable(
       .notNull(),
   },
   (table) => [
-    index("review_outbox_status_created_idx").on(
-      table.status,
-      table.createdAt,
-    ),
+    index("review_outbox_status_created_idx").on(table.status, table.createdAt),
   ],
 );
 

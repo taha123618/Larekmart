@@ -56,7 +56,10 @@ export async function publishChatMessageReported(
       value: event,
     });
   } catch (err) {
-    console.warn("[ChatService:Kafka] Failed to publish message reported:", err);
+    console.warn(
+      "[ChatService:Kafka] Failed to publish message reported:",
+      err,
+    );
   }
 }
 
@@ -69,6 +72,9 @@ export async function publishChatConversationCreated(
       value: event,
     });
   } catch (err) {
-    console.warn("[ChatService:Kafka] Failed to publish conversation created:", err);
+    console.warn(
+      "[ChatService:Kafka] Failed to publish conversation created:",
+      err,
+    );
   }
 }

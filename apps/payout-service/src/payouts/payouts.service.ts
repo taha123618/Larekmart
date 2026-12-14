@@ -81,9 +81,7 @@ export class PayoutsService {
    * Executes a scheduled payout batch run across eligible sellers.
    * Atomically debits escrow, creates payout records, and submits to provider adapter.
    */
-  public async schedulePayoutBatch(
-    request: PayoutScheduleRequest,
-  ): Promise<{
+  public async schedulePayoutBatch(request: PayoutScheduleRequest): Promise<{
     batchId: string;
     batchNumber: string;
     totalAmount: number;
@@ -217,7 +215,9 @@ export class PayoutsService {
             },
           });
         } catch (outboxErr) {
-          this.logger.warn(`Could not persist payout.scheduled outbox event: ${outboxErr}`);
+          this.logger.warn(
+            `Could not persist payout.scheduled outbox event: ${outboxErr}`,
+          );
         }
 
         // 3. Emit Kafka events
@@ -264,7 +264,9 @@ export class PayoutsService {
               },
             });
           } catch (outboxErr) {
-            this.logger.warn(`Could not persist payout.completed outbox event: ${outboxErr}`);
+            this.logger.warn(
+              `Could not persist payout.completed outbox event: ${outboxErr}`,
+            );
           }
 
           await this.payoutProducer.emitPayoutCompleted({
@@ -313,9 +315,7 @@ export class PayoutsService {
   /**
    * Reconciles provider settlement responses and marks batch closed.
    */
-  public async reconcileBatch(
-    request: PayoutReconcileRequest,
-  ): Promise<{
+  public async reconcileBatch(request: PayoutReconcileRequest): Promise<{
     batchId: string;
     reconciledCount: number;
     failedCount: number;

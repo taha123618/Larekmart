@@ -40,6 +40,10 @@ const approval = submitBulkPriceApproval(
   "usr_seller_1",
 );
 assert.equal(approval.status, "PENDING_APPROVAL");
-const reviewed = reviewPriceApproval(approval.requestId, "APPROVED", "usr_admin_1");
+const reviewed = reviewPriceApproval(
+  approval.requestId,
+  "APPROVED",
+  "usr_admin_1",
+);
 assert.equal(reviewed.status, "APPROVED");
 console.log("  ✔ Bulk price approval workflow verified");

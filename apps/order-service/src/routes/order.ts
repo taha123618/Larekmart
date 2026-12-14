@@ -155,7 +155,8 @@ export const orderRoute = async (fastify: FastifyInstance) => {
       const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
 
       if (isSeller) {
-        const effectiveSellerId = sellerId && isAdmin ? sellerId : request.userId;
+        const effectiveSellerId =
+          sellerId && isAdmin ? sellerId : request.userId;
         const query: Record<string, unknown> = {};
         if (effectiveSellerId) {
           query.$or = [
@@ -184,10 +185,7 @@ export const orderRoute = async (fastify: FastifyInstance) => {
       if (isAdmin) {
         const query: Record<string, unknown> = {};
         if (sellerId) {
-          query.$or = [
-            { sellerId },
-            { "products.sellerId": sellerId },
-          ];
+          query.$or = [{ sellerId }, { "products.sellerId": sellerId }];
         }
         const orders = await Order.find(query)
           .limit(safeLimit)
@@ -386,7 +384,8 @@ export const orderRoute = async (fastify: FastifyInstance) => {
 
       if (!isAdmin && !isAssignedSeller) {
         return reply.status(403).send({
-          message: "Access forbidden: you cannot update an order you do not own",
+          message:
+            "Access forbidden: you cannot update an order you do not own",
         });
       }
 

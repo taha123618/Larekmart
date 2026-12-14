@@ -8,7 +8,9 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
     const parts = token.split(".");
     if (parts.length < 2 || !parts[1]) return null;
     if (typeof Buffer !== "undefined") {
-      return JSON.parse(Buffer.from(parts[1], "base64url").toString("utf-8")) as Record<string, unknown>;
+      return JSON.parse(
+        Buffer.from(parts[1], "base64url").toString("utf-8"),
+      ) as Record<string, unknown>;
     }
     const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
     const jsonPayload = decodeURIComponent(

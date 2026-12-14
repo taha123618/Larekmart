@@ -255,7 +255,9 @@ export default function MerchantDisputesPage(): React.JSX.Element {
               Seller Operations Migrated to Seller Central
             </h3>
             <p className="text-xs text-indigo-800/80 dark:text-indigo-300/80 mt-0.5">
-              Full dispute rebuttals, financial settlement statements, and payout history have moved to the dedicated Seller Central Dashboard.
+              Full dispute rebuttals, financial settlement statements, and
+              payout history have moved to the dedicated Seller Central
+              Dashboard.
             </p>
           </div>
         </div>

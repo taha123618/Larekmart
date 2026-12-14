@@ -73,6 +73,9 @@ export async function startServer() {
   process.on("SIGTERM", () => shutdown("SIGTERM"));
 }
 
-if (process.argv[1]?.endsWith("index.ts") || process.argv[1]?.endsWith("index.js")) {
+if (
+  process.argv[1]?.endsWith("index.ts") ||
+  process.argv[1]?.endsWith("index.js")
+) {
   startServer();
 }

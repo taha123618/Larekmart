@@ -8,7 +8,8 @@ export interface ParsedTraceparent {
   sampled: boolean;
 }
 
-const TRACEPARENT_REGEX = /^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/i;
+const TRACEPARENT_REGEX =
+  /^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/i;
 const ALL_ZERO_TRACE_ID = "00000000000000000000000000000000";
 const ALL_ZERO_PARENT_ID = "0000000000000000";
 
@@ -38,7 +39,9 @@ export function generateSpanId(): string {
  * Parses an incoming W3C traceparent header.
  * Example: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01'
  */
-export function parseTraceparent(header?: string | null): ParsedTraceparent | null {
+export function parseTraceparent(
+  header?: string | null,
+): ParsedTraceparent | null {
   if (!header || typeof header !== "string") return null;
   const trimmed = header.trim();
   const match = TRACEPARENT_REGEX.exec(trimmed);
@@ -50,7 +53,10 @@ export function parseTraceparent(header?: string | null): ParsedTraceparent | nu
   const traceFlags = match[4]!.toLowerCase();
 
   // Version 00 cannot have all zeroes for trace ID or parent ID
-  if (version === "00" && (traceId === ALL_ZERO_TRACE_ID || parentId === ALL_ZERO_PARENT_ID)) {
+  if (
+    version === "00" &&
+    (traceId === ALL_ZERO_TRACE_ID || parentId === ALL_ZERO_PARENT_ID)
+  ) {
     return null;
   }
 

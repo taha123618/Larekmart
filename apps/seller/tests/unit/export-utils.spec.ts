@@ -76,7 +76,9 @@ describe("RFC 4180 CSV Export Utility", () => {
 
   describe("triggerFileDownload in SSR environment", () => {
     it("safely exits without throwing when running outside browser DOM", () => {
-      expect(() => triggerFileDownload("data", "test.csv", "text/csv")).not.toThrow();
+      expect(() =>
+        triggerFileDownload("data", "test.csv", "text/csv"),
+      ).not.toThrow();
     });
   });
 });

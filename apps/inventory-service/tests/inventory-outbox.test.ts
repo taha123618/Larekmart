@@ -164,7 +164,9 @@ async function runTests() {
     assert.equal(relayed, 0);
     assert.equal(sent.length, 0);
     assert.equal(rows.length, 1);
-    console.log("  ✓ CDC mode writes to outbox_events without double-publishing");
+    console.log(
+      "  ✓ CDC mode writes to outbox_events without double-publishing",
+    );
   }
 
   console.log("\nAll Inventory Outbox tests passed!");

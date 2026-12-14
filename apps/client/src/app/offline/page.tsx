@@ -16,8 +16,8 @@ export default function OfflinePage() {
             You are currently offline
           </h1>
           <p className="text-slate-600 dark:text-slate-400 text-sm">
-            It looks like your internet connection is down. Don&apos;t worry — your saved cart items
-            are safe in your local storage.
+            It looks like your internet connection is down. Don&apos;t worry —
+            your saved cart items are safe in your local storage.
           </p>
         </div>
 

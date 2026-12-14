@@ -25,4 +25,6 @@ const renewal = service.submitDocumentRenewal({
 assert.equal(renewal.reminderTier, "VALID");
 assert.equal(renewal.reverificationRequired, true);
 assert.equal(service.getVendorRenewals("vnd_1").length, 1);
-console.log("  ✔ KYB expiration tiers, renewal, and risk-based re-verification verified");
+console.log(
+  "  ✔ KYB expiration tiers, renewal, and risk-based re-verification verified",
+);

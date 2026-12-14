@@ -41,7 +41,9 @@ const CachePage = async () => {
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbLink href="/cache">Platform & Infrastructure</BreadcrumbLink>
+            <BreadcrumbLink href="/cache">
+              Platform & Infrastructure
+            </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
@@ -54,15 +56,20 @@ const CachePage = async () => {
         <div>
           <div className="flex items-center gap-2">
             <Database className="h-6 w-6 text-primary" />
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Cache Performance & Operations</h1>
-            <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+              Cache Performance & Operations
+            </h1>
+            <Badge
+              variant="outline"
+              className="bg-primary/10 text-primary border-primary/20"
+            >
               Redis Sentinel
             </Badge>
           </div>
           <p className="text-sm text-muted-foreground mt-1">
             Redis hit, miss, and error counters reported by each service through
-            @repo/monitoring, scraped from its <code>/metrics</code> endpoint. The
-            error rate is the share of reads that failed because Redis was
+            @repo/monitoring, scraped from its <code>/metrics</code> endpoint.
+            The error rate is the share of reads that failed because Redis was
             unreachable — it should be 0% for every service.
           </p>
         </div>

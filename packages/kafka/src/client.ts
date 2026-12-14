@@ -15,9 +15,13 @@ if (
 let safeSocketFactory: (() => (options: any) => any) | undefined;
 
 try {
-  const req = typeof require !== "undefined" ? require : createRequire(import.meta.url);
+  const req =
+    typeof require !== "undefined" ? require : createRequire(import.meta.url);
   const kafkajsMain = req.resolve("kafkajs");
-  const rqPath = path.join(path.dirname(kafkajsMain), "src/network/requestQueue/index.js");
+  const rqPath = path.join(
+    path.dirname(kafkajsMain),
+    "src/network/requestQueue/index.js",
+  );
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const RequestQueue = req(rqPath);
   if (RequestQueue?.prototype?.scheduleCheckPendingRequests) {
@@ -38,16 +42,27 @@ try {
 
   // KafkaJS bugfix for Node 20+: Guard socket.write against ERR_STREAM_WRITE_AFTER_END
   // when brokers close idle/rebalance connections while requests are queued.
-  const sfPath = path.join(path.dirname(kafkajsMain), "src/network/socketFactory.js");
+  const sfPath = path.join(
+    path.dirname(kafkajsMain),
+    "src/network/socketFactory.js",
+  );
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const originalFactoryModule = req(sfPath);
-  if (typeof originalFactoryModule === "function" && !(originalFactoryModule as any)._isPatched) {
+  if (
+    typeof originalFactoryModule === "function" &&
+    !(originalFactoryModule as any)._isPatched
+  ) {
     safeSocketFactory = function () {
       const rawFactory = originalFactoryModule();
       return function (options: any) {
         const socket = rawFactory(options);
         const originalWrite = socket.write;
-        socket.write = function (this: any, chunk: any, encoding: any, cb: any) {
+        socket.write = function (
+          this: any,
+          chunk: any,
+          encoding: any,
+          cb: any,
+        ) {
           if (this.destroyed || this.writableEnded || !this.writable) {
             if (typeof encoding === "function") encoding();
             else if (typeof cb === "function") cb();

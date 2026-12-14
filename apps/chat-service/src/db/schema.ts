@@ -17,7 +17,9 @@ export const conversations = pgTable(
   "conversations",
   {
     id: varchar("id", { length: 64 }).primaryKey(),
-    type: varchar("type", { length: 32 }).notNull().default("DIRECT_BUYER_SELLER"), // DIRECT_BUYER_SELLER, SUPPORT_TICKET, ORDER_INQUIRY, ADMIN_BROADCAST
+    type: varchar("type", { length: 32 })
+      .notNull()
+      .default("DIRECT_BUYER_SELLER"), // DIRECT_BUYER_SELLER, SUPPORT_TICKET, ORDER_INQUIRY, ADMIN_BROADCAST
     title: varchar("title", { length: 255 }),
     status: varchar("status", { length: 32 }).notNull().default("ACTIVE"), // ACTIVE, ARCHIVED, CLOSED
     sellerId: varchar("seller_id", { length: 128 }),
@@ -134,7 +136,10 @@ export const messageReceipts = pgTable(
       .defaultNow(),
   },
   (table) => [
-    uniqueIndex("message_receipts_msg_user_idx").on(table.messageId, table.userId),
+    uniqueIndex("message_receipts_msg_user_idx").on(
+      table.messageId,
+      table.userId,
+    ),
     index("message_receipts_user_id_idx").on(table.userId),
     index("message_receipts_status_idx").on(table.status),
   ],

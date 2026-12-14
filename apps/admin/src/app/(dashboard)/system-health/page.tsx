@@ -145,7 +145,9 @@ export default function SystemHealthPage() {
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbLink href="/system-health">Platform & Infrastructure</BreadcrumbLink>
+            <BreadcrumbLink href="/system-health">
+              Platform & Infrastructure
+            </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>

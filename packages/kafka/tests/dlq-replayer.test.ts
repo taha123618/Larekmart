@@ -1,7 +1,10 @@
 import assert from "node:assert";
 import type { Kafka, Producer, ProducerRecord } from "kafkajs";
 import { parseKafkaHeaders } from "../src/dlq/inspector.js";
-import { replayDeadLetter, replayDeadLettersBatch } from "../src/dlq/replayer.js";
+import {
+  replayDeadLetter,
+  replayDeadLettersBatch,
+} from "../src/dlq/replayer.js";
 import type { DeadLetterRecord } from "../src/dlq/types.js";
 
 async function runDlqReplayerTests(): Promise<void> {
@@ -203,7 +206,9 @@ async function runDlqReplayerTests(): Promise<void> {
     assert.strictEqual(batchResults[1]?.success, true);
     assert.strictEqual(batchResults[1]?.replayCount, 2);
     assert.strictEqual(sentMessages.length, 2);
-    console.log("  ✓ Batch replayer successfully replayed all records in single pass");
+    console.log(
+      "  ✓ Batch replayer successfully replayed all records in single pass",
+    );
 
     console.log("\n==================================================");
     console.log("🎉 All DLQ Replayer & Graveyard Tests Passed Cleanly!");

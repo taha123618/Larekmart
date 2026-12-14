@@ -333,5 +333,9 @@ export interface AiSupportResponse {
   confidence: number;
   sources?: string[];
   canEscalate: boolean;
-  suggestedAction?: "TRACK_ORDER" | "REQUEST_RETURN" | "OPEN_TICKET" | "VIEW_CART";
+  suggestedAction?:
+    | "TRACK_ORDER"
+    | "REQUEST_RETURN"
+    | "OPEN_TICKET"
+    | "VIEW_CART";
 }

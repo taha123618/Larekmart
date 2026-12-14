@@ -57,7 +57,9 @@ async function runReviewOutboxRelayTests() {
     // -------------------------------------------------------------------------
     // TEST 3: Successful Event Dispatch & Status Transition
     // -------------------------------------------------------------------------
-    console.log("\n3. Testing event dispatch and PUBLISHED status transition...");
+    console.log(
+      "\n3. Testing event dispatch and PUBLISHED status transition...",
+    );
     const mockEvents = [
       {
         id: "evt-rev-001",
@@ -87,7 +89,8 @@ async function runReviewOutboxRelayTests() {
       },
     ];
 
-    const publishedKafka: Array<{ topic: string; value: any; key?: string }> = [];
+    const publishedKafka: Array<{ topic: string; value: any; key?: string }> =
+      [];
     const updatedRecords: Array<{ id: string; values: any }> = [];
 
     (db as any).select = () => ({
@@ -100,7 +103,11 @@ async function runReviewOutboxRelayTests() {
       }),
     });
 
-    (producer as any).send = async (topic: string, message: any, options?: any) => {
+    (producer as any).send = async (
+      topic: string,
+      message: any,
+      options?: any,
+    ) => {
       publishedKafka.push({ topic, value: message.value, key: options?.key });
     };
 
@@ -134,15 +141,23 @@ async function runReviewOutboxRelayTests() {
       "Must derive partition key from productId",
     );
 
-    assert.equal(updatedRecords.length, 2, "Must update 2 records to PUBLISHED");
+    assert.equal(
+      updatedRecords.length,
+      2,
+      "Must update 2 records to PUBLISHED",
+    );
     assert.equal(updatedRecords[0]?.values.status, "PUBLISHED");
     assert.ok(updatedRecords[0]?.values.publishedAt instanceof Date);
-    console.log("  ✓ Successfully dispatched events to Kafka and updated status to PUBLISHED");
+    console.log(
+      "  ✓ Successfully dispatched events to Kafka and updated status to PUBLISHED",
+    );
 
     // -------------------------------------------------------------------------
     // TEST 4: Transient Error Retry & Terminal Failure Transition
     // -------------------------------------------------------------------------
-    console.log("\n4. Testing transient error retry and terminal FAILED state...");
+    console.log(
+      "\n4. Testing transient error retry and terminal FAILED state...",
+    );
     const failingEvent = {
       id: "evt-failing-rev-999",
       topic: "review.updated",
@@ -179,16 +194,24 @@ async function runReviewOutboxRelayTests() {
     const failedProcessed = await processReviewOutboxBatch();
     assert.equal(failedProcessed, 0, "No events should count as published");
     assert.equal(failedUpdates.length, 1, "Must update the failing record");
-    assert.equal(failedUpdates[0]?.retryCount, 5, "Must increment retryCount to 5");
+    assert.equal(
+      failedUpdates[0]?.retryCount,
+      5,
+      "Must increment retryCount to 5",
+    );
     assert.equal(
       failedUpdates[0]?.status,
       "FAILED",
       "5th retry must transition status to FAILED",
     );
     assert.ok(
-      failedUpdates[0]?.lastError.includes("Simulated Kafka Broker Unreachable"),
+      failedUpdates[0]?.lastError.includes(
+        "Simulated Kafka Broker Unreachable",
+      ),
     );
-    console.log("  ✓ Correctly incremented retry count and marked terminal failure as FAILED");
+    console.log(
+      "  ✓ Correctly incremented retry count and marked terminal failure as FAILED",
+    );
 
     console.log("\n==================================================");
     console.log("🎉 ALL REVIEW OUTBOX RELAY TESTS PASSED (100%)");

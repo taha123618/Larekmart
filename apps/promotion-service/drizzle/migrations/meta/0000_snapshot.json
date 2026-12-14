@@ -120,12 +120,8 @@
           "name": "coupon_codes_promotion_id_promotions_id_fk",
           "tableFrom": "coupon_codes",
           "tableTo": "promotions",
-          "columnsFrom": [
-            "promotion_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["promotion_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -313,12 +309,8 @@
           "name": "promotion_budgets_promotion_id_promotions_id_fk",
           "tableFrom": "promotion_budgets",
           "tableTo": "promotions",
-          "columnsFrom": [
-            "promotion_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["promotion_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -451,12 +443,8 @@
           "name": "promotion_redemptions_promotion_id_promotions_id_fk",
           "tableFrom": "promotion_redemptions",
           "tableTo": "promotions",
-          "columnsFrom": [
-            "promotion_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["promotion_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -464,12 +452,8 @@
           "name": "promotion_redemptions_coupon_id_coupon_codes_id_fk",
           "tableFrom": "promotion_redemptions",
           "tableTo": "coupon_codes",
-          "columnsFrom": [
-            "coupon_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["coupon_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -477,12 +461,8 @@
           "name": "promotion_redemptions_reservation_id_promotion_reservations_id_fk",
           "tableFrom": "promotion_redemptions",
           "tableTo": "promotion_reservations",
-          "columnsFrom": [
-            "reservation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["reservation_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -662,12 +642,8 @@
           "name": "promotion_reservations_promotion_id_promotions_id_fk",
           "tableFrom": "promotion_reservations",
           "tableTo": "promotions",
-          "columnsFrom": [
-            "promotion_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["promotion_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -675,12 +651,8 @@
           "name": "promotion_reservations_coupon_id_coupon_codes_id_fk",
           "tableFrom": "promotion_reservations",
           "tableTo": "coupon_codes",
-          "columnsFrom": [
-            "coupon_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["coupon_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -779,12 +751,8 @@
           "name": "promotion_rules_promotion_id_promotions_id_fk",
           "tableFrom": "promotion_rules",
           "tableTo": "promotions",
-          "columnsFrom": [
-            "promotion_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["promotion_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -882,12 +850,8 @@
           "name": "promotion_targets_promotion_id_promotions_id_fk",
           "tableFrom": "promotion_targets",
           "tableTo": "promotions",
-          "columnsFrom": [
-            "promotion_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["promotion_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }

@@ -15,6 +15,7 @@ All components are strictly typed, dark/light theme reactive, and pass 19 automa
 ## 1. Architectural Components Breakdown
 
 ### 1.1 Deep Analytics & Reporting Module (`apps/seller/app/pages/analytics/index.vue`)
+
 - **Route & Access**: Protected by `seller-access` middleware.
 - **Dynamic Time Filters**: Quick toggles for `7d`, `30d`, `90d`, and `ytd`.
 - **Top Summary Cards**:
@@ -32,6 +33,7 @@ All components are strictly typed, dark/light theme reactive, and pass 19 automa
   - `exportToCsv` and `exportToJson` actions producing downloadable reports.
 
 ### 1.2 Enterprise Bulk Operations Pipeline (`apps/seller/app/utils/csv-parser.ts`, `BulkImportModal.vue`)
+
 - **RFC 4180 CSV Parser**:
   - Full support for quoted fields containing commas, line breaks (`\n`, `\r\n`), and escaped double quotes (`""`).
   - Strips UTF-8 Byte Order Marks (`\uFEFF`) to prevent header corruption.
@@ -47,6 +49,7 @@ All components are strictly typed, dark/light theme reactive, and pass 19 automa
   - Downloads `inventory_adjustment_template.csv` with sample data.
 
 ### 1.3 Pricing & Currency Workbench (`apps/seller/app/pages/pricing/index.vue`)
+
 - **Live Quote & Bulk Simulator**:
   - Allows merchants to input base price, order quantity, and currency to preview the complete order breakdown.
   - Auto-selects active volume discount tier (e.g. 5% off for 10-49 units, 10% for 50-99 units, 15% for 100+ wholesale).
@@ -63,28 +66,28 @@ All components are strictly typed, dark/light theme reactive, and pass 19 automa
 
 The Seller Dashboard features 19 comprehensive Vitest test suites containing 82 automated tests:
 
-| Test File | Test Suite Focus | Test Count | Result |
-| :--- | :--- | :---: | :---: |
-| `tests/unit/csv-parser.spec.ts` | RFC 4180 parsing, quoted cells, CRLF endings, schema rules, row errors | 7 | **PASS** ✅ |
-| `tests/unit/export-utils.spec.ts` | CSV escaping, comma quoting, formatters, UTF-8 BOM, SSR safety | 8 | **PASS** ✅ |
-| `tests/unit/pricing-workbench.spec.ts` | Volume tier resolution, quote engine, commission deductions, FX conversion | 3 | **PASS** ✅ |
-| `tests/integration/analytics-workflow.spec.ts` | Period aggregations, GMV calculations, empty bounds, CSV/JSON schema | 4 | **PASS** ✅ |
-| `tests/integration/bulk-operations.spec.ts` | Multi-warehouse stock replenishments, field defaults, inventory export | 3 | **PASS** ✅ |
-| `tests/unit/product-calculations.spec.ts` | SKU generation, margin calculations, Cartesian variant matrices | 7 | **PASS** ✅ |
-| `tests/unit/orders-lifecycle.spec.ts` | Order status transitions, carrier validation, tracking numbers | 6 | **PASS** ✅ |
-| `tests/integration/finance-settlement-workflow.spec.ts` | Escrow balances, 7-day releases, withdrawal validation, dispute rebuttals | 3 | **PASS** ✅ |
-| `tests/integration/support-chat-workflow.spec.ts` | Socket.IO messaging, unread counts, ticket escalation rules | 3 | **PASS** ✅ |
-| `tests/integration/reviews-moderation-workflow.spec.ts` | Review moderation, rating averages, merchant responses | 2 | **PASS** ✅ |
-| `tests/integration/onboarding-workflow.spec.ts` | 4-step merchant onboarding, KYB documents, verification review | 3 | **PASS** ✅ |
-| `tests/integration/seller-workflows.spec.ts` | Storefront updates, staff RBAC invitations, policy configurations | 5 | **PASS** ✅ |
-| `tests/unit/stores.spec.ts` | Pinia store state (seller context, active store persistence) | 4 | **PASS** ✅ |
-| `tests/unit/auth-store.spec.ts` | Clerk session state, role validation, session clearing | 4 | **PASS** ✅ |
-| `tests/unit/navigation.spec.ts` | Sidebar items, active route highlighting, route guards | 3 | **PASS** ✅ |
-| `tests/unit/schemas.spec.ts` | Zod validation schemas for products, stock, and vendor profiles | 3 | **PASS** ✅ |
-| `tests/unit/api.spec.ts` | `useApi` composable, Bearer token injection, 401 redirect handling | 3 | **PASS** ✅ |
-| `tests/unit/components.spec.ts` | Component props, badge color mappings, empty states | 4 | **PASS** ✅ |
-| `tests/unit/utils.spec.ts` | Currency formatters, date helpers, string truncation | 7 | **PASS** ✅ |
-| **Total** | **All 19 Test Suites** | **82 Tests** | **100% PASS** ✅ |
+| Test File                                               | Test Suite Focus                                                           |  Test Count  |      Result      |
+| :------------------------------------------------------ | :------------------------------------------------------------------------- | :----------: | :--------------: |
+| `tests/unit/csv-parser.spec.ts`                         | RFC 4180 parsing, quoted cells, CRLF endings, schema rules, row errors     |      7       |   **PASS** ✅    |
+| `tests/unit/export-utils.spec.ts`                       | CSV escaping, comma quoting, formatters, UTF-8 BOM, SSR safety             |      8       |   **PASS** ✅    |
+| `tests/unit/pricing-workbench.spec.ts`                  | Volume tier resolution, quote engine, commission deductions, FX conversion |      3       |   **PASS** ✅    |
+| `tests/integration/analytics-workflow.spec.ts`          | Period aggregations, GMV calculations, empty bounds, CSV/JSON schema       |      4       |   **PASS** ✅    |
+| `tests/integration/bulk-operations.spec.ts`             | Multi-warehouse stock replenishments, field defaults, inventory export     |      3       |   **PASS** ✅    |
+| `tests/unit/product-calculations.spec.ts`               | SKU generation, margin calculations, Cartesian variant matrices            |      7       |   **PASS** ✅    |
+| `tests/unit/orders-lifecycle.spec.ts`                   | Order status transitions, carrier validation, tracking numbers             |      6       |   **PASS** ✅    |
+| `tests/integration/finance-settlement-workflow.spec.ts` | Escrow balances, 7-day releases, withdrawal validation, dispute rebuttals  |      3       |   **PASS** ✅    |
+| `tests/integration/support-chat-workflow.spec.ts`       | Socket.IO messaging, unread counts, ticket escalation rules                |      3       |   **PASS** ✅    |
+| `tests/integration/reviews-moderation-workflow.spec.ts` | Review moderation, rating averages, merchant responses                     |      2       |   **PASS** ✅    |
+| `tests/integration/onboarding-workflow.spec.ts`         | 4-step merchant onboarding, KYB documents, verification review             |      3       |   **PASS** ✅    |
+| `tests/integration/seller-workflows.spec.ts`            | Storefront updates, staff RBAC invitations, policy configurations          |      5       |   **PASS** ✅    |
+| `tests/unit/stores.spec.ts`                             | Pinia store state (seller context, active store persistence)               |      4       |   **PASS** ✅    |
+| `tests/unit/auth-store.spec.ts`                         | Clerk session state, role validation, session clearing                     |      4       |   **PASS** ✅    |
+| `tests/unit/navigation.spec.ts`                         | Sidebar items, active route highlighting, route guards                     |      3       |   **PASS** ✅    |
+| `tests/unit/schemas.spec.ts`                            | Zod validation schemas for products, stock, and vendor profiles            |      3       |   **PASS** ✅    |
+| `tests/unit/api.spec.ts`                                | `useApi` composable, Bearer token injection, 401 redirect handling         |      3       |   **PASS** ✅    |
+| `tests/unit/components.spec.ts`                         | Component props, badge color mappings, empty states                        |      4       |   **PASS** ✅    |
+| `tests/unit/utils.spec.ts`                              | Currency formatters, date helpers, string truncation                       |      7       |   **PASS** ✅    |
+| **Total**                                               | **All 19 Test Suites**                                                     | **82 Tests** | **100% PASS** ✅ |
 
 ---
 

@@ -20,7 +20,8 @@ export const ProductSnapshotSchema = new Schema(
 export type ProductSnapshotSchemaType = InferSchemaType<
   typeof ProductSnapshotSchema
 >;
-export type ProductSnapshotDocType = HydratedDocument<ProductSnapshotSchemaType>;
+export type ProductSnapshotDocType =
+  HydratedDocument<ProductSnapshotSchemaType>;
 
 export const ProductSnapshot =
   (mongoose.models

@@ -21,7 +21,10 @@ export class PricingEventProducer {
     }
   }
 
-  private async persistOutboxOrSend(topic: string, payload: object): Promise<void> {
+  private async persistOutboxOrSend(
+    topic: string,
+    payload: object,
+  ): Promise<void> {
     try {
       await db.insert(pricingOutbox).values({
         topic,

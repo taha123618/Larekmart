@@ -91,7 +91,9 @@ export const SearchQueryParamsSchema = z.object({
     .optional(),
   semantic: z
     .union([z.boolean(), z.enum(["true", "false"])])
-    .transform((val) => (typeof val === "string" ? val === "true" : Boolean(val)))
+    .transform((val) =>
+      typeof val === "string" ? val === "true" : Boolean(val),
+    )
     .optional(),
   vector: z.array(z.number()).optional(),
 });

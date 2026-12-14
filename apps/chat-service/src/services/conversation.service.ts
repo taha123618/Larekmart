@@ -7,10 +7,7 @@ import {
   messages,
   conversationBlocks,
 } from "../db/schema.js";
-import {
-  CreateConversationDto,
-  ConversationFilterDto,
-} from "@repo/types";
+import { CreateConversationDto, ConversationFilterDto } from "@repo/types";
 import { publishChatConversationCreated } from "../kafka/producer.js";
 
 export class ConversationService {
@@ -79,7 +76,9 @@ export class ConversationService {
       (id) => id !== creatorUserId,
     );
     if (distinctOtherParticipants.length === 0 && creatorRole !== "admin") {
-      throw new Error("A conversation must include at least one other participant.");
+      throw new Error(
+        "A conversation must include at least one other participant.",
+      );
     }
 
     // Check if blocked by any recipient
@@ -87,7 +86,9 @@ export class ConversationService {
       if (recipientId !== creatorUserId) {
         const blocked = await this.isBlocked(creatorUserId, recipientId);
         if (blocked) {
-          throw new Error("Cannot initiate conversation: Communication is blocked between participants.");
+          throw new Error(
+            "Cannot initiate conversation: Communication is blocked between participants.",
+          );
         }
       }
     }
@@ -121,11 +122,11 @@ export class ConversationService {
           ? creatorRole === "seller"
             ? "SELLER"
             : creatorRole === "admin"
-            ? "ADMIN"
-            : "BUYER"
+              ? "ADMIN"
+              : "BUYER"
           : dto.sellerId && uid.includes("seller")
-          ? "SELLER"
-          : "BUYER";
+            ? "SELLER"
+            : "BUYER";
 
       await db.insert(conversationParticipants).values({
         id: uuidv4(),
@@ -203,7 +204,10 @@ export class ConversationService {
         .select()
         .from(conversations)
         .where(conditions.length > 0 ? and(...conditions) : undefined)
-        .orderBy(desc(conversations.lastMessageAt), desc(conversations.createdAt))
+        .orderBy(
+          desc(conversations.lastMessageAt),
+          desc(conversations.createdAt),
+        )
         .limit(filter.limit)
         .offset(filter.offset);
     } else {
@@ -223,7 +227,9 @@ export class ConversationService {
       }
 
       const convIds = participations.map((p) => p.conversationId);
-      participationMap = new Map(participations.map((p) => [p.conversationId, p]));
+      participationMap = new Map(
+        participations.map((p) => [p.conversationId, p]),
+      );
 
       const conditions = [inArray(conversations.id, convIds)];
       if (filter.type) {
@@ -243,7 +249,10 @@ export class ConversationService {
         .select()
         .from(conversations)
         .where(and(...conditions))
-        .orderBy(desc(conversations.lastMessageAt), desc(conversations.createdAt))
+        .orderBy(
+          desc(conversations.lastMessageAt),
+          desc(conversations.createdAt),
+        )
         .limit(filter.limit)
         .offset(filter.offset);
     }
@@ -287,7 +296,9 @@ export class ConversationService {
     if (!isAdmin) {
       const isPart = await this.isParticipant(conversationId, userId);
       if (!isPart) {
-        throw new Error("Unauthorized: You are not a participant in this conversation.");
+        throw new Error(
+          "Unauthorized: You are not a participant in this conversation.",
+        );
       }
     }
 

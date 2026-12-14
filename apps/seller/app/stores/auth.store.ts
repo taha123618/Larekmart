@@ -19,7 +19,8 @@ export const useAuthStore = defineStore("auth", {
   }),
 
   getters: {
-    isAuthenticated: (state): boolean => Boolean(state.sessionToken && state.clerkUserId),
+    isAuthenticated: (state): boolean =>
+      Boolean(state.sessionToken && state.clerkUserId),
     currentUser: (state): AuthUser | null => state.user,
   },
 

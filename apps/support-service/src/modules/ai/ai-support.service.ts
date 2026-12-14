@@ -256,7 +256,8 @@ export class AiSupportService {
 
   getMlopsStatus(): AiSupportMlopsStatus {
     const total = Math.max(this.totalInquiries, 1);
-    const currentAvgConf = Math.round((this.confidenceSum / total) * 1000) / 1000;
+    const currentAvgConf =
+      Math.round((this.confidenceSum / total) * 1000) / 1000;
     const driftDelta =
       Math.round((currentAvgConf - this.baselineConfidence) * 1000) / 1000;
     const generalHelpCount = this.intentBreakdown.GENERAL_HELP || 0;

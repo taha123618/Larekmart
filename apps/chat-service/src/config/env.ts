@@ -16,7 +16,9 @@ const envSchema = z.object({
       "postgresql://postgres:admin123@localhost:5432/larekmart_chat_db?schema=public",
     ),
   REDIS_URL: z.string().default("redis://localhost:6379"),
-  KAFKA_BROKERS: z.string().default("localhost:9094,localhost:9095,localhost:9096"),
+  KAFKA_BROKERS: z
+    .string()
+    .default("localhost:9094,localhost:9095,localhost:9096"),
   INTERNAL_SERVICE_SECRET: z
     .string()
     .default("dev-shared-internal-secret-larekmart"),

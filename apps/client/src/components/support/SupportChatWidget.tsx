@@ -176,7 +176,9 @@ export default function SupportChatWidget() {
                   <Sparkles className="w-4 h-4 text-white" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold leading-tight">Larek AI Assistant</h3>
+                  <h3 className="text-sm font-bold leading-tight">
+                    Larek AI Assistant
+                  </h3>
                   <div className="flex items-center gap-1.5 mt-0.5">
                     <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
                     <p className="text-[11px] text-white/80">Always Instant</p>
@@ -229,23 +231,26 @@ export default function SupportChatWidget() {
                           : "bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700/80 shadow-xs rounded-tl-none"
                       }`}
                     >
-                      <p className="leading-relaxed whitespace-pre-wrap">{msg.text}</p>
+                      <p className="leading-relaxed whitespace-pre-wrap">
+                        {msg.text}
+                      </p>
                     </div>
 
                     {/* Action buttons / links if available */}
                     {msg.sender === "bot" && (
                       <div className="flex flex-wrap items-center gap-2 pt-0.5">
                         {renderActionButton(msg.suggestedAction)}
-                        {msg.canEscalate && msg.suggestedAction !== "OPEN_TICKET" && (
-                          <button
-                            type="button"
-                            onClick={() => setIsTicketModalOpen(true)}
-                            className="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400 transition"
-                          >
-                            <LifeBuoy className="w-3.5 h-3.5" />
-                            Need human agent?
-                          </button>
-                        )}
+                        {msg.canEscalate &&
+                          msg.suggestedAction !== "OPEN_TICKET" && (
+                            <button
+                              type="button"
+                              onClick={() => setIsTicketModalOpen(true)}
+                              className="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400 transition"
+                            >
+                              <LifeBuoy className="w-3.5 h-3.5" />
+                              Need human agent?
+                            </button>
+                          )}
                       </div>
                     )}
                   </div>

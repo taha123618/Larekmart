@@ -107,7 +107,8 @@ export function extractAuthClaims(
               payload.metadata?.isSeller === true ||
               Boolean(payload.sellerId);
 
-            let role: "admin" | "seller" | "customer" | "super_admin" = "customer";
+            let role: "admin" | "seller" | "customer" | "super_admin" =
+              "customer";
             if (isSuperAdmin) {
               role = "super_admin";
             } else if (isAdmin) {

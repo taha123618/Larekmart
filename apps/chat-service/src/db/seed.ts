@@ -50,7 +50,8 @@ export async function seedChatData(): Promise<void> {
           senderId: "cust_usr_test_001",
           senderRole: "BUYER",
           messageType: "TEXT",
-          content: "Hi! Are these Trail Boots true to size, or should I order a half size larger for thick socks?",
+          content:
+            "Hi! Are these Trail Boots true to size, or should I order a half size larger for thick socks?",
           createdAt: new Date(Date.now() - 7200000),
         },
         {
@@ -59,7 +60,8 @@ export async function seedChatData(): Promise<void> {
           senderId: "user_seller_apex_01",
           senderRole: "SELLER",
           messageType: "TEXT",
-          content: "Hello! They fit true to size, but if you plan to wear heavyweight hiking socks, going half a size up is recommended.",
+          content:
+            "Hello! They fit true to size, but if you plan to wear heavyweight hiking socks, going half a size up is recommended.",
           createdAt: new Date(Date.now() - 3600000),
         },
       ],
@@ -103,7 +105,8 @@ export async function seedChatData(): Promise<void> {
           senderId: "cust_usr_test_001",
           senderRole: "BUYER",
           messageType: "TEXT",
-          content: "Hi Support, my order #ORD-9912 tracking hasn't updated in 3 days. Can you check?",
+          content:
+            "Hi Support, my order #ORD-9912 tracking hasn't updated in 3 days. Can you check?",
           createdAt: new Date(Date.now() - 3600000),
         },
         {
@@ -112,7 +115,8 @@ export async function seedChatData(): Promise<void> {
           senderId: "agent_support_001",
           senderRole: "SUPPORT_AGENT",
           messageType: "TEXT",
-          content: "Hello! I checked with our carrier dispatcher. The parcel is currently at the Karachi central sorting hub and is scheduled for out-for-delivery by tomorrow morning.",
+          content:
+            "Hello! I checked with our carrier dispatcher. The parcel is currently at the Karachi central sorting hub and is scheduled for out-for-delivery by tomorrow morning.",
           createdAt: new Date(Date.now() - 1800000),
         },
       ],
@@ -141,7 +145,9 @@ export async function seedChatData(): Promise<void> {
           readAt: new Date(),
         });
       }
-      console.log(`  ✓ Seeded conversation: ${item.conversation.title} (${item.conversation.id})`);
+      console.log(
+        `  ✓ Seeded conversation: ${item.conversation.title} (${item.conversation.id})`,
+      );
     } else {
       console.log(`  ℹ Conversation already exists: ${item.conversation.id}`);
     }
@@ -150,7 +156,10 @@ export async function seedChatData(): Promise<void> {
   console.log("Chat seeding completed successfully.");
 }
 
-if (process.argv[1]?.endsWith("seed.ts") || process.argv[1]?.endsWith("seed.js")) {
+if (
+  process.argv[1]?.endsWith("seed.ts") ||
+  process.argv[1]?.endsWith("seed.js")
+) {
   seedChatData()
     .catch((err) => {
       console.error("Chat seed failed:", err);

@@ -29,7 +29,8 @@ async function runSchemaRegistryTests(): Promise<void> {
   assert.ok(Buffer.isBuffer(encoded), "Encoded output must be a Buffer");
   assert.equal(
     encoded.length,
-    WIRE_FORMAT_HEADER_LENGTH + Buffer.byteLength(JSON.stringify(samplePayload)),
+    WIRE_FORMAT_HEADER_LENGTH +
+      Buffer.byteLength(JSON.stringify(samplePayload)),
     "Buffer length must equal header length (5 bytes) + payload length",
   );
   assert.equal(
@@ -53,12 +54,19 @@ async function runSchemaRegistryTests(): Promise<void> {
   assert.equal(decoded.payload.orderId, "ord_test_9981");
   assert.equal(decoded.payload.amount, 15000);
   assert.equal(decoded.payload.items.length, 1);
-  console.log("  ✓ Confluent wire format payload extracted and parsed successfully");
+  console.log(
+    "  ✓ Confluent wire format payload extracted and parsed successfully",
+  );
 
   // 3. Test Legacy / Plain JSON Fallback Decoding (Zero Breaking Change Invariant)
   console.log("\n3. Testing Legacy JSON Fallback Decoding...");
-  const plainJson = JSON.stringify({ event: "legacy.stock.reserved", stock: 50 });
-  const decodedPlain = client.decodeMessage<{ event: string; stock: number }>(plainJson);
+  const plainJson = JSON.stringify({
+    event: "legacy.stock.reserved",
+    stock: 50,
+  });
+  const decodedPlain = client.decodeMessage<{ event: string; stock: number }>(
+    plainJson,
+  );
 
   assert.equal(
     decodedPlain.isWireFormat,
@@ -72,7 +80,9 @@ async function runSchemaRegistryTests(): Promise<void> {
   );
   assert.equal(decodedPlain.payload.event, "legacy.stock.reserved");
   assert.equal(decodedPlain.payload.stock, 50);
-  console.log("  ✓ Legacy plain JSON transparently decoded with null schema ID");
+  console.log(
+    "  ✓ Legacy plain JSON transparently decoded with null schema ID",
+  );
 
   // 4. Test Raw Non-JSON String Fallback
   console.log("\n4. Testing Raw String Fallback...");

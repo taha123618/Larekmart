@@ -83,7 +83,9 @@ const OrdersPage = async () => {
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-border/60 bg-card text-card-foreground shadow-xs">
         <div>
-          <h1 className="font-bold text-xl tracking-tight">Orders & Payments Registry</h1>
+          <h1 className="font-bold text-xl tracking-tight">
+            Orders & Payments Registry
+          </h1>
           <p className="text-xs text-muted-foreground mt-0.5">
             Synchronized with order-service (:8001), analytic-service (:8004),
             and fraud-service (:8024)

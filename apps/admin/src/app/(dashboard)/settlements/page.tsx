@@ -248,7 +248,9 @@ export default function AdminSettlementsPage(): React.JSX.Element {
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbLink href="/settlements">Marketplace & Finance</BreadcrumbLink>
+            <BreadcrumbLink href="/settlements">
+              Marketplace & Finance
+            </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>

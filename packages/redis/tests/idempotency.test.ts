@@ -72,24 +72,42 @@ async function runIdempotencyTests(): Promise<void> {
 
   // 1. claimEventIdempotency first claim succeeds
   console.log("\n1. Testing claimEventIdempotency first claim...");
-  const firstClaim = await claimEventIdempotency(mockRedis, "evt_test_12345", 3600);
+  const firstClaim = await claimEventIdempotency(
+    mockRedis,
+    "evt_test_12345",
+    3600,
+  );
   assert.equal(firstClaim, true, "First event claim must return true");
   console.log("  ✓ First event claim succeeded");
 
   // 2. Duplicate claim with identical event ID is rejected
   console.log("\n2. Testing duplicate claim rejection...");
-  const duplicateClaim = await claimEventIdempotency(mockRedis, "evt_test_12345", 3600);
-  assert.equal(duplicateClaim, false, "Duplicate event claim must return false");
+  const duplicateClaim = await claimEventIdempotency(
+    mockRedis,
+    "evt_test_12345",
+    3600,
+  );
+  assert.equal(
+    duplicateClaim,
+    false,
+    "Duplicate event claim must return false",
+  );
   console.log("  ✓ Duplicate event claim strictly rejected (deduplicated)");
 
   // 3. Different event ID succeeds
   console.log("\n3. Testing distinct event ID claim...");
-  const differentClaim = await claimEventIdempotency(mockRedis, "evt_test_67890", 3600);
+  const differentClaim = await claimEventIdempotency(
+    mockRedis,
+    "evt_test_67890",
+    3600,
+  );
   assert.equal(differentClaim, true, "Distinct event ID must return true");
   console.log("  ✓ Distinct event ID claim succeeded");
 
   // 4. HTTP Idempotency Lock acquisition, commit, replay
-  console.log("\n4. Testing HTTP mutation lock acquisition and response replay...");
+  console.log(
+    "\n4. Testing HTTP mutation lock acquisition and response replay...",
+  );
   const lock = await acquireIdempotencyLock(mockRedis, "idemp_http_001");
   assert.equal(lock.status, "acquired", "Lock acquisition must succeed");
 
@@ -99,17 +117,27 @@ async function runIdempotencyTests(): Promise<void> {
   });
 
   const replay = await acquireIdempotencyLock(mockRedis, "idemp_http_001");
-  assert.equal(replay.status, "replayed", "Second call must return replayed response");
+  assert.equal(
+    replay.status,
+    "replayed",
+    "Second call must return replayed response",
+  );
   if (replay.status === "replayed") {
     assert.equal(replay.response.statusCode, 201);
   }
-  console.log("  ✓ HTTP mutation idempotency lock, commit, and replay verified");
+  console.log(
+    "  ✓ HTTP mutation idempotency lock, commit, and replay verified",
+  );
 
   // 5. Lock release
   console.log("\n5. Testing idempotency lock release...");
   await releaseIdempotencyLock(mockRedis, "idemp_http_001");
   const reacquired = await acquireIdempotencyLock(mockRedis, "idemp_http_001");
-  assert.equal(reacquired.status, "acquired", "Released lock can be reacquired");
+  assert.equal(
+    reacquired.status,
+    "acquired",
+    "Released lock can be reacquired",
+  );
   console.log("  ✓ Idempotency lock release verified");
 
   console.log("\n==================================================");

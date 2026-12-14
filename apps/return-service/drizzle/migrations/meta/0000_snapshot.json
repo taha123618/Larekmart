@@ -71,9 +71,7 @@
       "compositePrimaryKeys": {
         "return_inspections_id": {
           "name": "return_inspections_id",
-          "columns": [
-            "id"
-          ]
+          "columns": ["id"]
         }
       },
       "uniqueConstraints": {},
@@ -190,9 +188,7 @@
       "compositePrimaryKeys": {
         "return_items_id": {
           "name": "return_items_id",
-          "columns": [
-            "id"
-          ]
+          "columns": ["id"]
         }
       },
       "uniqueConstraints": {},
@@ -266,9 +262,7 @@
       "compositePrimaryKeys": {
         "return_media_id": {
           "name": "return_media_id",
-          "columns": [
-            "id"
-          ]
+          "columns": ["id"]
         }
       },
       "uniqueConstraints": {},
@@ -363,9 +357,7 @@
       "compositePrimaryKeys": {
         "return_outbox_id": {
           "name": "return_outbox_id",
-          "columns": [
-            "id"
-          ]
+          "columns": ["id"]
         }
       },
       "uniqueConstraints": {},
@@ -450,17 +442,13 @@
       "compositePrimaryKeys": {
         "return_policy_versions_id": {
           "name": "return_policy_versions_id",
-          "columns": [
-            "id"
-          ]
+          "columns": ["id"]
         }
       },
       "uniqueConstraints": {
         "return_policy_versions_version_unique": {
           "name": "return_policy_versions_version_unique",
-          "columns": [
-            "version"
-          ]
+          "columns": ["version"]
         }
       },
       "checkConstraint": {}
@@ -527,9 +515,7 @@
       "compositePrimaryKeys": {
         "return_reasons_id": {
           "name": "return_reasons_id",
-          "columns": [
-            "id"
-          ]
+          "columns": ["id"]
         }
       },
       "uniqueConstraints": {},
@@ -648,17 +634,13 @@
       "compositePrimaryKeys": {
         "return_refunds_id": {
           "name": "return_refunds_id",
-          "columns": [
-            "id"
-          ]
+          "columns": ["id"]
         }
       },
       "uniqueConstraints": {
         "return_refunds_idempotency_key_unique": {
           "name": "return_refunds_idempotency_key_unique",
-          "columns": [
-            "idempotency_key"
-          ]
+          "columns": ["idempotency_key"]
         }
       },
       "checkConstraint": {}
@@ -770,9 +752,7 @@
       "compositePrimaryKeys": {
         "return_shipments_id": {
           "name": "return_shipments_id",
-          "columns": [
-            "id"
-          ]
+          "columns": ["id"]
         }
       },
       "uniqueConstraints": {},
@@ -844,9 +824,7 @@
       "compositePrimaryKeys": {
         "return_state_transitions_id": {
           "name": "return_state_transitions_id",
-          "columns": [
-            "id"
-          ]
+          "columns": ["id"]
         }
       },
       "uniqueConstraints": {},
@@ -1042,9 +1020,7 @@
       "compositePrimaryKeys": {
         "returns_id": {
           "name": "returns_id",
-          "columns": [
-            "id"
-          ]
+          "columns": ["id"]
         }
       },
       "uniqueConstraints": {},

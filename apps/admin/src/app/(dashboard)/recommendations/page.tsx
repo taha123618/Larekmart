@@ -95,7 +95,9 @@ export default async function RecommendationsPage() {
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbLink href="/recommendations">AI & Personalization</BreadcrumbLink>
+            <BreadcrumbLink href="/recommendations">
+              AI & Personalization
+            </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>

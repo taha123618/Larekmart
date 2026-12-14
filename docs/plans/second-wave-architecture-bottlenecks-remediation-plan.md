@@ -67,6 +67,7 @@ flowchart TD
 ## Pillar-by-Pillar Specifications
 
 ### Pillar 1: API Gateway Bounded Metrics & Scoped RYW
+
 - Add `normalizeGatewayRoute(url, matchedRoute)` in `apps/api-gateway/src/observability/route-label.ts`: strips query strings, replaces UUIDs, 24-hex Mongo ObjectIds, and numeric path segments with `:id`, and prefers Fastify's `request.routeOptions?.url` when non-wildcard.
 - Update `apps/api-gateway/src/app.ts` to record `normalizeGatewayRoute(...)` in `gatewayRequestsTotal`.
 - Update `apps/api-gateway/src/gateway/proxy.ts` so `isReadYourWritesActive` runs **only** when:
@@ -75,19 +76,23 @@ flowchart TD
   3. An explicit caller identity exists (`req.authUserId`, `x-client-session-id`, or `x-guest-token`) — never raw `req.ip`.
 
 ### Pillar 2: Cross-Pod Bloom Fanout & Distributed Fraud Replay Detection
+
 - **`product-service` & `catalog-service`**: Publish newly created product/catalog keys to dedicated Redis Pub/Sub channels (`product:bloom:sync`, `catalog:bloom:sync`) and subscribe on a duplicate ioredis connection per pod so every replica immediately updates its in-memory `BloomFilter`.
 - **`fraud-service`**: Add `REDIS_STATE_URL` support in `app/core/config.py` and replace process-local replay tracking with atomic Redis `SET <key> 1 EX <ttl> NX` (`app/redis/replay.py`), gracefully falling back to the local CuckooFilter only when Redis is unreachable.
 
 ### Pillar 3: O(1) Namespace Versioning & Non-Blocking SCAN/UNLINK
+
 - **`pricing-service`**: Version product pricing cache keys via `@repo/redis` `getNamespaceVersion` / `bumpNamespaceVersion`. `invalidateProductPricing(productId)` bumps either the per-product version counter or global pricing version counter in O(1) — zero `redis.client.keys()`.
 - **`tax-service`**: Version tax rule cache keys via `@repo/redis` `getNamespaceVersion` / `bumpNamespaceVersion`. `handleTaxRulesUpdatedEvent` bumps the tax rules namespace version in O(1) — zero `redis.client.keys()`.
 - **`fraud-service`**: Replace `await client.keys(...)` in `VelocityTracker.reset()` with non-blocking `scan_iter(match=..., count=100)` + batched `unlink(...)`.
 
 ### Pillar 4: Dual-Redis Completion Across Services & Kubernetes
+
 - Export a dedicated `stateRedis` (`createStateRedisService`) alongside cache `redis` (`createCacheRedisService`) across `cart-service`, `pricing-service`, `product-service`, `promotion-service`, `return-service`, `review-service`, `support-service`, and `tax-service`, routing all idempotency locks, cluster locks, and leader election leases to `stateRedis`.
 - Add `infrastructure/kubernetes/base/data/redis-state.yaml` (StatefulSet + ClusterIP Service on port `6380` with `--maxmemory-policy noeviction --appendonly yes` and Pod Security Standards Restricted compliance), add `REDIS_STATE_URL: "redis://redis-state.larekmart.svc.cluster.local:6380"` and `REDIS_CACHE_URL` to `configmaps/common-config.yaml`, allow TCP `6380` in `network-policies/network-policies.yaml`, and register in `infrastructure/kubernetes/base/kustomization.yaml`.
 
 ### Pillar 5: Dynamic Kafka RF=3, Inventory Outbox & Payment Durable Redis Outbox
+
 - **`packages/kafka/src/init-topics.ts`**: Query `admin.describeCluster()` to determine live broker count. Compute `getTopicReplicationFactor(brokerCount)` (`min(3, brokerCount)` unless `KAFKA_REPLICATION_FACTOR` overrides) and set `min.insync.replicas: "2"` when `replicationFactor >= 3`.
 - **`apps/inventory-service`**: Add `src/outbox/inventory-outbox.ts` writing events to `inventory_db.outbox_events` with optimistic Kafka dispatch + leader-fenced sweeper (`DistributedLeaderElector` on `stateRedis`), preserving Debezium CDC schema compatibility.
 - **`apps/payment-service`**: Add `src/outbox/payment-redis-outbox.ts` backed by State Redis (`payment:outbox:pending`) so verified Stripe webhook events (`payment.successful`, `payment.failed`, `payment.refund.completed`) are durably queued and retried by a leader-fenced sweeper if Kafka is transiently unavailable.
@@ -96,10 +101,10 @@ flowchart TD
 
 ## Verification Matrix
 
-| Pillar | Verification Gate |
-| :--- | :--- |
-| Pillar 1 | `apps/api-gateway/tests/unit/route-label-and-ryw.test.ts` + `pnpm --filter api-gateway check-types` |
-| Pillar 2 | `product-service`, `catalog-service`, and `fraud-service` cross-pod Bloom sync & Redis replay tests (`pytest` + `tsx`) |
-| Pillar 3 | Zero production `.keys(` grep invariant + `pricing-service`, `tax-service`, `fraud-service` test suites |
-| Pillar 4 | `check-types` & unit tests across all 8 stateful services + `kubectl kustomize` on `development`, `staging`, `production` |
+| Pillar   | Verification Gate                                                                                                                              |
+| :------- | :--------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pillar 1 | `apps/api-gateway/tests/unit/route-label-and-ryw.test.ts` + `pnpm --filter api-gateway check-types`                                            |
+| Pillar 2 | `product-service`, `catalog-service`, and `fraud-service` cross-pod Bloom sync & Redis replay tests (`pytest` + `tsx`)                         |
+| Pillar 3 | Zero production `.keys(` grep invariant + `pricing-service`, `tax-service`, `fraud-service` test suites                                        |
+| Pillar 4 | `check-types` & unit tests across all 8 stateful services + `kubectl kustomize` on `development`, `staging`, `production`                      |
 | Pillar 5 | `packages/kafka/tests/partitioning.test.ts` (RF + min.insync.replicas), `inventory-service` outbox test, `payment-service` durable outbox test |

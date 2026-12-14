@@ -157,7 +157,10 @@ export async function replayDeadLettersBatch(
                 "x-larekmart-replayed-at": nowIso,
                 "x-larekmart-payload-modified": "false",
                 ...(isTerminalGraveyard
-                  ? { "x-larekmart-parked-reason": "EXCEEDED_MAX_REPLAY_THRESHOLD" }
+                  ? {
+                      "x-larekmart-parked-reason":
+                        "EXCEEDED_MAX_REPLAY_THRESHOLD",
+                    }
                   : {}),
               },
             },

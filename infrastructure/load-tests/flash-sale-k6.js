@@ -19,13 +19,16 @@ const HOT_PRODUCT_ID = parseInt(__ENV.HOT_PRODUCT_ID || "1", 10);
 const HOT_VARIANT_ID = __ENV.HOT_VARIANT_ID || "var_flash_sale_hot_sku";
 const WAREHOUSE_ID = __ENV.WAREHOUSE_ID || "wh_central_01";
 const ALLOCATED_STOCK = parseInt(__ENV.ALLOCATED_STOCK || "100", 10);
-const HMAC_SECRET = __ENV.CLERK_JWT_HMAC_KEY || "larekmart_seller_hmac_secret_dev_key";
+const HMAC_SECRET =
+  __ENV.CLERK_JWT_HMAC_KEY || "larekmart_seller_hmac_secret_dev_key";
 
 // Custom SLO & Performance Metrics
 const claimsAcceptedCounter = new Counter("flash_sale_claims_accepted");
 const fastRejectsCounter = new Counter("flash_sale_fast_rejects_409");
 const oversellViolationsCounter = new Counter("flash_sale_oversell_violations");
-const duplicateOrderViolationsCounter = new Counter("flash_sale_duplicate_order_violations");
+const duplicateOrderViolationsCounter = new Counter(
+  "flash_sale_duplicate_order_violations",
+);
 
 const pricingQuoteLatency = new Trend("flash_sale_pricing_quote_ms", true);
 const inventoryClaimLatency = new Trend("flash_sale_inventory_claim_ms", true);
@@ -40,22 +43,22 @@ export const options = {
       executor: "ramping-vus",
       startVUs: 10,
       stages: [
-        { duration: "10s", target: 200 },   // Warm-up caches & connection pools
-        { duration: "20s", target: 1500 },  // Midnight Drop: Massive sudden spike
-        { duration: "30s", target: 3000 },  // Peak contention & stock exhaustion
-        { duration: "20s", target: 1000 },  // Depleted contention hammering gatekeeper
-        { duration: "10s", target: 0 },     // Ramp-down
+        { duration: "10s", target: 200 }, // Warm-up caches & connection pools
+        { duration: "20s", target: 1500 }, // Midnight Drop: Massive sudden spike
+        { duration: "30s", target: 3000 }, // Peak contention & stock exhaustion
+        { duration: "20s", target: 1000 }, // Depleted contention hammering gatekeeper
+        { duration: "10s", target: 0 }, // Ramp-down
       ],
       gracefulRampDown: "5s",
     },
   },
   thresholds: {
     // Core SLOs
-    "flash_sale_fast_reject_p99_ms": ["p(99)<10"], // Redis gatekeeper fast-reject must be < 10ms
-    "flash_sale_pricing_quote_ms": ["p(95)<35"],   // Pricing quote generation < 35ms
-    "flash_sale_order_commit_ms": ["p(95)<150"],   // Order placement + outbox commit < 150ms
-    "flash_sale_oversell_violations": ["count==0"], // Zero overselling invariant (MANDATORY)
-    "flash_sale_duplicate_order_violations": ["count==0"], // Zero duplicate orders under retry
+    flash_sale_fast_reject_p99_ms: ["p(99)<10"], // Redis gatekeeper fast-reject must be < 10ms
+    flash_sale_pricing_quote_ms: ["p(95)<35"], // Pricing quote generation < 35ms
+    flash_sale_order_commit_ms: ["p(95)<150"], // Order placement + outbox commit < 150ms
+    flash_sale_oversell_violations: ["count==0"], // Zero overselling invariant (MANDATORY)
+    flash_sale_duplicate_order_violations: ["count==0"], // Zero duplicate orders under retry
     "http_req_failed{status_not_409:true}": ["rate<0.02"], // Failure rate < 2% excluding 409
   },
 };
@@ -111,10 +114,14 @@ export default function () {
     currency: "USD",
   });
 
-  const quoteRes = http.post(`${GATEWAY_URL}/api/v1/prices/quote`, quotePayload, {
-    headers: authHeaders,
-    tags: { name: "PricingQuote" },
-  });
+  const quoteRes = http.post(
+    `${GATEWAY_URL}/api/v1/prices/quote`,
+    quotePayload,
+    {
+      headers: authHeaders,
+      tags: { name: "PricingQuote" },
+    },
+  );
 
   pricingQuoteLatency.add(Date.now() - quoteStart);
 
@@ -123,7 +130,9 @@ export default function () {
     "Quote has signedQuoteToken": (r) => {
       try {
         const body = JSON.parse(r.body);
-        return Boolean(body.signedQuoteToken || (body.data && body.data.signedQuoteToken));
+        return Boolean(
+          body.signedQuoteToken || (body.data && body.data.signedQuoteToken),
+        );
       } catch (_) {
         return false;
       }
@@ -136,8 +145,13 @@ export default function () {
   }
 
   const quoteData = JSON.parse(quoteRes.body);
-  const signedQuoteToken = quoteData.signedQuoteToken || (quoteData.data && quoteData.data.signedQuoteToken);
-  const quoteAmount = quoteData.totalAmountPaisa || (quoteData.data && quoteData.data.totalAmountPaisa) || 299900;
+  const signedQuoteToken =
+    quoteData.signedQuoteToken ||
+    (quoteData.data && quoteData.data.signedQuoteToken);
+  const quoteAmount =
+    quoteData.totalAmountPaisa ||
+    (quoteData.data && quoteData.data.totalAmountPaisa) ||
+    299900;
 
   // --------------------------------------------------------------------------
   // STEP 2: Stock Fast-Claim via Redis Gatekeeper (inventory-service)
@@ -176,7 +190,8 @@ export default function () {
   }
 
   const reservationOk = check(reservationRes, {
-    "Reservation accepted (201 or 202)": (r) => r.status === 201 || r.status === 202,
+    "Reservation accepted (201 or 202)": (r) =>
+      r.status === 201 || r.status === 202,
   });
 
   if (!reservationOk) {
@@ -191,7 +206,11 @@ export default function () {
   let reservationId = reservationRef;
   try {
     const resBody = JSON.parse(reservationRes.body);
-    reservationId = resBody.id || resBody.reservationId || (resBody.data && resBody.data.id) || reservationRef;
+    reservationId =
+      resBody.id ||
+      resBody.reservationId ||
+      (resBody.data && resBody.data.id) ||
+      reservationRef;
   } catch (_) {}
 
   // --------------------------------------------------------------------------
@@ -236,7 +255,8 @@ export default function () {
   orderCommitLatency.add(Date.now() - orderStart);
 
   const orderOk = check(orderRes, {
-    "Order creation status is 201 or 200": (r) => r.status === 201 || r.status === 200,
+    "Order creation status is 201 or 200": (r) =>
+      r.status === 201 || r.status === 200,
     "Order returns valid orderId": (r) => {
       try {
         const body = JSON.parse(r.body);
@@ -257,13 +277,18 @@ export default function () {
   // Re-submitting identical payload with identical x-idempotency-key must return
   // the exact cached response in <5ms without creating duplicate order documents.
   // --------------------------------------------------------------------------
-  const replayRes = http.post(`${GATEWAY_URL}/api/v1/orders/cod`, orderPayload, {
-    headers: orderHeaders,
-    tags: { name: "OrderCreateCOD_IdempotentReplay" },
-  });
+  const replayRes = http.post(
+    `${GATEWAY_URL}/api/v1/orders/cod`,
+    orderPayload,
+    {
+      headers: orderHeaders,
+      tags: { name: "OrderCreateCOD_IdempotentReplay" },
+    },
+  );
 
   check(replayRes, {
-    "Idempotent replay returns 200 or 201": (r) => r.status === 200 || r.status === 201,
+    "Idempotent replay returns 200 or 201": (r) =>
+      r.status === 200 || r.status === 201,
   });
 
   successRate.add(true);

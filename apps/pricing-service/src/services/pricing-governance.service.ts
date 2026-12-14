@@ -25,7 +25,11 @@ export interface PriceExperiment {
 
 export interface PriceApprovalRequest {
   requestId: string;
-  items: Array<{ productId: string; proposedPrice: number; currentPrice: number }>;
+  items: Array<{
+    productId: string;
+    proposedPrice: number;
+    currentPrice: number;
+  }>;
   requestedBy: string;
   reason: string;
   status: "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
@@ -112,7 +116,10 @@ export function validatePriceAgainstFloor(
 export function createPriceExperiment(
   input: z.infer<typeof PriceExperimentSchema>,
 ): PriceExperiment {
-  const floorCheck = validatePriceAgainstFloor(input.productId, input.variantPrice);
+  const floorCheck = validatePriceAgainstFloor(
+    input.productId,
+    input.variantPrice,
+  );
   if (!floorCheck.allowed) {
     throw new Error(floorCheck.reason || "Variant price violates price floor");
   }
@@ -144,7 +151,8 @@ export function assignExperimentPrice(
   for (let i = 0; i < bucketSeed.length; i++) {
     hash = (hash * 31 + bucketSeed.charCodeAt(i)) % 100;
   }
-  const bucket = Math.abs(hash) < exp.trafficSplitPercent ? "VARIANT" : "CONTROL";
+  const bucket =
+    Math.abs(hash) < exp.trafficSplitPercent ? "VARIANT" : "CONTROL";
   if (bucket === "VARIANT") exp.variantViews += 1;
   else exp.controlViews += 1;
 

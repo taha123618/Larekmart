@@ -8,7 +8,8 @@ import { producer } from "../utils/kafka.js";
 import { stateRedis } from "../utils/redis.js";
 
 export const PRICING_OUTBOX_WORKER_ID = `${process.env.HOSTNAME || os.hostname() || "pricing-worker"}:${process.pid}:${randomUUID().slice(0, 8)}`;
-export const PRICING_OUTBOX_CLUSTER_LEADER_KEY = "pricing:outbox:sweeper:leader";
+export const PRICING_OUTBOX_CLUSTER_LEADER_KEY =
+  "pricing:outbox:sweeper:leader";
 export const PRICING_OUTBOX_LEADER_TTL_MS = 10_000;
 export const PRICING_OUTBOX_MAX_RETRIES = 5;
 
@@ -23,7 +24,9 @@ const RETENTION_DAYS = 7;
  * @param batchSize - Maximum number of pending records to fetch per sweep
  * @returns Number of successfully published events
  */
-export async function processPricingOutboxBatch(batchSize = 50): Promise<number> {
+export async function processPricingOutboxBatch(
+  batchSize = 50,
+): Promise<number> {
   const events = await db
     .select()
     .from(pricingOutbox)
@@ -41,10 +44,7 @@ export async function processPricingOutboxBatch(batchSize = 50): Promise<number>
     try {
       const payload = event.payload as Record<string, unknown>;
       const partitionKey =
-        payload?.quoteId ||
-        payload?.productId ||
-        payload?.id ||
-        event.id;
+        payload?.quoteId || payload?.productId || payload?.id || event.id;
 
       await producer.send(
         event.topic,
@@ -77,7 +77,8 @@ export async function processPricingOutboxBatch(batchSize = 50): Promise<number>
         .update(pricingOutbox)
         .set({
           retryCount: nextRetry,
-          status: nextRetry >= PRICING_OUTBOX_MAX_RETRIES ? "FAILED" : "PENDING",
+          status:
+            nextRetry >= PRICING_OUTBOX_MAX_RETRIES ? "FAILED" : "PENDING",
           lastError: errorMessage,
           updatedAt: new Date(),
         })
@@ -100,7 +101,10 @@ export async function processPricingOutboxBatch(batchSize = 50): Promise<number>
             lt(pricingOutbox.publishedAt, retentionThreshold),
         );
     } catch (purgeErr) {
-      console.warn("[PricingOutbox] Failed to purge aged outbox events:", purgeErr);
+      console.warn(
+        "[PricingOutbox] Failed to purge aged outbox events:",
+        purgeErr,
+      );
     }
   }
 

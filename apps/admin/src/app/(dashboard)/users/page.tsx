@@ -115,8 +115,8 @@ const UsersPage = async () => {
               User & Account Management
             </h1>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Manage customer profiles, authoritative database status, and seller
-              privileges across Clerk and Postgres.
+              Manage customer profiles, authoritative database status, and
+              seller privileges across Clerk and Postgres.
             </p>
           </div>
         </div>

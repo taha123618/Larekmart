@@ -49,7 +49,9 @@ export class MessageService {
           })
           .onConflictDoNothing();
       } else {
-        throw new Error("Forbidden: You are not a participant in this conversation.");
+        throw new Error(
+          "Forbidden: You are not a participant in this conversation.",
+        );
       }
     }
 
@@ -76,9 +78,14 @@ export class MessageService {
 
     for (const p of participants) {
       if (p.userId !== senderUserId) {
-        const blocked = await ConversationService.isBlocked(senderUserId, p.userId);
+        const blocked = await ConversationService.isBlocked(
+          senderUserId,
+          p.userId,
+        );
         if (blocked) {
-          throw new Error("Cannot send message: A participant has blocked communication.");
+          throw new Error(
+            "Cannot send message: A participant has blocked communication.",
+          );
         }
       }
     }
@@ -89,8 +96,8 @@ export class MessageService {
       senderRole === "seller"
         ? "SELLER"
         : senderRole === "admin"
-        ? "ADMIN"
-        : "BUYER";
+          ? "ADMIN"
+          : "BUYER";
 
     const [createdMsg] = await db
       .insert(messages)
@@ -194,7 +201,9 @@ export class MessageService {
         userId,
       );
       if (!isParticipant) {
-        throw new Error("Forbidden: You are not a participant in this conversation.");
+        throw new Error(
+          "Forbidden: You are not a participant in this conversation.",
+        );
       }
     }
 
@@ -269,7 +278,9 @@ export class MessageService {
       userId,
     );
     if (!isParticipant) {
-      throw new Error("Forbidden: You are not a participant in this conversation.");
+      throw new Error(
+        "Forbidden: You are not a participant in this conversation.",
+      );
     }
 
     // Reset unread count for this participant
@@ -330,7 +341,9 @@ export class MessageService {
       reporterUserId,
     );
     if (!isParticipant) {
-      throw new Error("Forbidden: You must be a participant in the conversation to report its messages.");
+      throw new Error(
+        "Forbidden: You must be a participant in the conversation to report its messages.",
+      );
     }
 
     await db

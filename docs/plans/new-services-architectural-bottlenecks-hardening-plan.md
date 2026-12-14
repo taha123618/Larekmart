@@ -27,14 +27,14 @@ Following a deep architectural audit of the newly introduced services (`chat-ser
 
 ## 2. Hardening Verification Matrix
 
-| Service | Test Suite | Results | Verification Highlights |
-| :--- | :--- | :--- | :--- |
-| **`support-service`** | `pnpm --filter support-service test` | 52/52 Passed (100%) | Multi-pod Redis Pub/Sub backplane, SLA calculations, zero-trust token verification, and idempotency leases. |
-| **`chat-service`** | `pnpm --filter chat-service test` | 48/48 Assertions Passed (100%) | Room-scoped presence broadcasts, user room isolation, message blocking, and on-demand presence lookups. |
-| **`payout-service`** | `pnpm --filter payout-service test` | 35/35 Passed (100%) | Double-entry journal balance balance conservation, atomic materialized account updates, and $O(1)$ seller balance reads. |
-| **`fraud-service`** | `uv run pytest` | 43/43 Passed (100%) | Concurrent batch message ingestion with `asyncio.Semaphore`, velocity sliding windows, and rules engine execution. |
-| **`order-service`** | `tsx tests/transactional-outbox.test.ts` & `tsx tests/seller-orders-cache.test.ts` | All Passed (100%) | Pipelined chunked outbox sweeping, SingleFlight promise coalescing, and read-through caching. |
-| **`return-service`** | `pnpm --filter return-service test` | All Passed (100%) | Pipelined outbox worker batching, cluster leader lease, saga compensation, and idempotency locking. |
+| Service               | Test Suite                                                                         | Results                        | Verification Highlights                                                                                                  |
+| :-------------------- | :--------------------------------------------------------------------------------- | :----------------------------- | :----------------------------------------------------------------------------------------------------------------------- |
+| **`support-service`** | `pnpm --filter support-service test`                                               | 52/52 Passed (100%)            | Multi-pod Redis Pub/Sub backplane, SLA calculations, zero-trust token verification, and idempotency leases.              |
+| **`chat-service`**    | `pnpm --filter chat-service test`                                                  | 48/48 Assertions Passed (100%) | Room-scoped presence broadcasts, user room isolation, message blocking, and on-demand presence lookups.                  |
+| **`payout-service`**  | `pnpm --filter payout-service test`                                                | 35/35 Passed (100%)            | Double-entry journal balance balance conservation, atomic materialized account updates, and $O(1)$ seller balance reads. |
+| **`fraud-service`**   | `uv run pytest`                                                                    | 43/43 Passed (100%)            | Concurrent batch message ingestion with `asyncio.Semaphore`, velocity sliding windows, and rules engine execution.       |
+| **`order-service`**   | `tsx tests/transactional-outbox.test.ts` & `tsx tests/seller-orders-cache.test.ts` | All Passed (100%)              | Pipelined chunked outbox sweeping, SingleFlight promise coalescing, and read-through caching.                            |
+| **`return-service`**  | `pnpm --filter return-service test`                                                | All Passed (100%)              | Pipelined outbox worker batching, cluster leader lease, saga compensation, and idempotency locking.                      |
 
 ---
 

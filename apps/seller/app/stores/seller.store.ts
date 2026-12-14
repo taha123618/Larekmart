@@ -21,7 +21,11 @@ export const useSellerStore = defineStore("seller", {
       if (!state.activeSellerId || state.sellers.length === 0) {
         return state.sellers[0] ?? null;
       }
-      return state.sellers.find((s) => s.id === state.activeSellerId) ?? state.sellers[0] ?? null;
+      return (
+        state.sellers.find((s) => s.id === state.activeSellerId) ??
+        state.sellers[0] ??
+        null
+      );
     },
     hasSellers: (state): boolean => state.sellers.length > 0,
     activeStoreName(): string {
@@ -81,7 +85,10 @@ export const useSellerStore = defineStore("seller", {
     setSellers(sellers: Seller[]) {
       this.sellers = sellers;
       if (sellers.length > 0) {
-        if (!this.activeSellerId || !sellers.some((s) => s.id === this.activeSellerId)) {
+        if (
+          !this.activeSellerId ||
+          !sellers.some((s) => s.id === this.activeSellerId)
+        ) {
           const firstSeller = sellers[0];
           if (firstSeller) {
             this.setActiveSeller(firstSeller.id);
@@ -105,7 +112,8 @@ export const useSellerStore = defineStore("seller", {
         const data = await api.get<Seller[]>("/api/v1/sellers/me");
         this.setSellers(Array.isArray(data) ? data : []);
       } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : "Failed to load seller profiles";
+        const message =
+          err instanceof Error ? err.message : "Failed to load seller profiles";
         this.error = message;
       } finally {
         this.isLoading = false;

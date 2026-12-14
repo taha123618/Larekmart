@@ -116,7 +116,9 @@ export function createServer(): Koa {
   app.use(shipmentRouter.routes()).use(shipmentRouter.allowedMethods());
   app.use(trackingRouter.routes()).use(trackingRouter.allowedMethods());
   app.use(webhookRouter.routes()).use(webhookRouter.allowedMethods());
-  app.use(shippingOperationsRouter.routes()).use(shippingOperationsRouter.allowedMethods());
+  app
+    .use(shippingOperationsRouter.routes())
+    .use(shippingOperationsRouter.allowedMethods());
 
   return app;
 }

@@ -24,7 +24,10 @@ export default function NotFound() {
         </div>
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-          <Button asChild className="w-full sm:w-auto rounded-xl cursor-pointer">
+          <Button
+            asChild
+            className="w-full sm:w-auto rounded-xl cursor-pointer"
+          >
             <Link href="/" className="flex items-center gap-2">
               <Home className="w-4 h-4" />
               Return to Dashboard

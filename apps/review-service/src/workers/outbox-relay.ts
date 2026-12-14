@@ -23,7 +23,9 @@ const RETENTION_DAYS = 7;
  * @param batchSize - Maximum number of pending records to fetch per sweep
  * @returns Number of successfully published events
  */
-export async function processReviewOutboxBatch(batchSize = 50): Promise<number> {
+export async function processReviewOutboxBatch(
+  batchSize = 50,
+): Promise<number> {
   const events = await db
     .select()
     .from(reviewOutbox)
@@ -41,10 +43,7 @@ export async function processReviewOutboxBatch(batchSize = 50): Promise<number> 
     try {
       const payload = event.payload as Record<string, unknown>;
       const partitionKey =
-        payload?.productId ||
-        payload?.reviewId ||
-        payload?.id ||
-        event.id;
+        payload?.productId || payload?.reviewId || payload?.id || event.id;
 
       await producer.send(
         event.topic,

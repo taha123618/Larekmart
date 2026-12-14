@@ -151,7 +151,8 @@ describe("Seller Dashboard End-to-End Business Workflows (Integration)", () => {
         conversationId: "conv_buyer_seller_101",
         senderId: "usr_merchant_1",
         sellerId: "sel_electronics",
-        content: "Hello! Your shipment was dispatched via TCS with tracking TCS-99182371.",
+        content:
+          "Hello! Your shipment was dispatched via TCS with tracking TCS-99182371.",
         timestamp: new Date().toISOString(),
       };
 

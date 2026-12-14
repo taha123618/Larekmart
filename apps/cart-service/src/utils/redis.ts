@@ -10,10 +10,7 @@
  * - `redis.ping()` — health checks
  * - `redis.close()` — shutdown
  */
-import {
-  createCacheRedisService,
-  createStateRedisService,
-} from "@repo/redis";
+import { createCacheRedisService, createStateRedisService } from "@repo/redis";
 import type { RedisService } from "@repo/redis";
 import { logger } from "../observability/metrics.js";
 
@@ -23,8 +20,7 @@ export const REDIS_URL =
   process.env.REDIS_URL ??
   "redis://localhost:6379";
 
-export const REDIS_STATE_URL =
-  process.env.REDIS_STATE_URL ?? REDIS_URL;
+export const REDIS_STATE_URL = process.env.REDIS_STATE_URL ?? REDIS_URL;
 
 /** Cache Redis handle for cart-service. */
 export const redis: RedisService = createCacheRedisService({

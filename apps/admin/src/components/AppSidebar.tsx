@@ -388,7 +388,10 @@ const AppSidebar = () => {
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={isRouteActive("/payments")}>
+                <SidebarMenuButton
+                  asChild
+                  isActive={isRouteActive("/payments")}
+                >
                   <Link href="/payments">
                     <Banknote />
                     Payments & COD

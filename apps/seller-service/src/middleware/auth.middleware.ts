@@ -268,9 +268,9 @@ export async function requireSellerOwnerOrAdmin(
     .limit(1);
 
   if (sellerRows.length === 0 || sellerRows[0]?.primaryUserId !== userId) {
-    reply
-      .status(403)
-      .send({ message: "Access forbidden: Only store owner or administrator authorized" });
+    reply.status(403).send({
+      message: "Access forbidden: Only store owner or administrator authorized",
+    });
   }
 }
 
@@ -337,7 +337,9 @@ export async function requireStaffManagementPermission(
     .limit(1);
 
   if (staffRows.length === 0) {
-    reply.status(403).send({ message: "Access forbidden: Not authorized for this seller" });
+    reply
+      .status(403)
+      .send({ message: "Access forbidden: Not authorized for this seller" });
     return;
   }
 
@@ -346,9 +348,12 @@ export async function requireStaffManagementPermission(
     staff.role === "MANAGER" ||
     staff.role === "ADMIN" ||
     (Array.isArray(staff.permissions) &&
-      (staff.permissions.includes("manage_staff") || staff.permissions.includes("*")));
+      (staff.permissions.includes("manage_staff") ||
+        staff.permissions.includes("*")));
 
   if (!hasStaffPerm) {
-    reply.status(403).send({ message: "Access forbidden: Staff management permission required" });
+    reply.status(403).send({
+      message: "Access forbidden: Staff management permission required",
+    });
   }
 }

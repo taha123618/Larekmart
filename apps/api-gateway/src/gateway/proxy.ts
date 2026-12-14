@@ -309,7 +309,10 @@ export async function registerProxyRoutes(
           const isCanaryAuthorized =
             (originalReq as any).authRole === "admin" ||
             (originalReq as any).authUserId === "usr_synthetic_canary_daemon";
-          if (isCanaryAuthorized && originalReq.headers["x-synthetic-probe"] === "true") {
+          if (
+            isCanaryAuthorized &&
+            originalReq.headers["x-synthetic-probe"] === "true"
+          ) {
             rewritten["x-synthetic-probe"] = "true";
           }
 

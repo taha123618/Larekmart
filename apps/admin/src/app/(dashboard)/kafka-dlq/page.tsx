@@ -171,7 +171,9 @@ export default function KafkaDlqDashboardPage() {
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbLink href="/kafka-dlq">Platform & Infrastructure</BreadcrumbLink>
+            <BreadcrumbLink href="/kafka-dlq">
+              Platform & Infrastructure
+            </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
@@ -349,7 +351,9 @@ export default function KafkaDlqDashboardPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="min-w-[180px]">Topic & Partition</TableHead>
+                  <TableHead className="min-w-[180px]">
+                    Topic & Partition
+                  </TableHead>
                   <TableHead className="min-w-[90px]">Offset</TableHead>
                   <TableHead className="min-w-[200px]">Error & Cause</TableHead>
                   <TableHead className="min-w-[100px]">Type</TableHead>
@@ -357,101 +361,103 @@ export default function KafkaDlqDashboardPage() {
                   <TableHead className="min-w-[90px]">Replays</TableHead>
                   <TableHead className="min-w-[130px]">Failed At</TableHead>
                   <TableHead className="min-w-[110px]">Status</TableHead>
-                  <TableHead className="min-w-[110px] text-right">Actions</TableHead>
+                  <TableHead className="min-w-[110px] text-right">
+                    Actions
+                  </TableHead>
                 </TableRow>
               </TableHeader>
-            <TableBody>
-              {records.length === 0 ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={9}
-                    className="text-center py-10 text-muted-foreground"
-                  >
-                    <CheckCircle2 className="h-8 w-8 text-emerald-500 mx-auto mb-2 opacity-75" />
-                    No dead-letter messages found matching your criteria.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                records.map((record) => (
-                  <TableRow key={record.id} className="hover:bg-muted/40">
-                    <TableCell className="font-mono text-xs font-semibold">
-                      {record.dlqTopic}
-                      <span className="text-muted-foreground ml-1">
-                        P{record.partition}
-                      </span>
-                    </TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground">
-                      #{record.offset}
-                    </TableCell>
-                    <TableCell className="max-w-md truncate">
-                      <div className="font-semibold text-xs text-destructive flex items-center gap-1.5">
-                        {record.errorName}
-                      </div>
-                      <div
-                        className="text-xs text-muted-foreground truncate"
-                        title={record.errorMessage}
-                      >
-                        {record.errorMessage}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      {record.isPoisonPill ? (
-                        <Badge variant="destructive" className="text-[10px]">
-                          Poison Pill
-                        </Badge>
-                      ) : (
-                        <Badge variant="secondary" className="text-[10px]">
-                          Transient Error
-                        </Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {record.attemptCount}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {record.replayCount > 0 ? (
-                        <Badge
-                          variant="outline"
-                          className="text-blue-600 border-blue-300"
-                        >
-                          {record.replayCount}x
-                        </Badge>
-                      ) : (
-                        "0"
-                      )}
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
-                      {new Date(record.failedAt).toLocaleString()}
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          record.status === "REPLAYED" ? "default" : "outline"
-                        }
-                        className="text-[10px]"
-                      >
-                        {record.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="h-7 text-xs"
-                        onClick={() => handleOpenInspector(record)}
-                      >
-                        <Eye className="h-3.5 w-3.5 mr-1" />
-                        Inspect & Replay
-                      </Button>
+              <TableBody>
+                {records.length === 0 ? (
+                  <TableRow>
+                    <TableCell
+                      colSpan={9}
+                      className="text-center py-10 text-muted-foreground"
+                    >
+                      <CheckCircle2 className="h-8 w-8 text-emerald-500 mx-auto mb-2 opacity-75" />
+                      No dead-letter messages found matching your criteria.
                     </TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
-      </CardContent>
-    </Card>
+                ) : (
+                  records.map((record) => (
+                    <TableRow key={record.id} className="hover:bg-muted/40">
+                      <TableCell className="font-mono text-xs font-semibold">
+                        {record.dlqTopic}
+                        <span className="text-muted-foreground ml-1">
+                          P{record.partition}
+                        </span>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">
+                        #{record.offset}
+                      </TableCell>
+                      <TableCell className="max-w-md truncate">
+                        <div className="font-semibold text-xs text-destructive flex items-center gap-1.5">
+                          {record.errorName}
+                        </div>
+                        <div
+                          className="text-xs text-muted-foreground truncate"
+                          title={record.errorMessage}
+                        >
+                          {record.errorMessage}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        {record.isPoisonPill ? (
+                          <Badge variant="destructive" className="text-[10px]">
+                            Poison Pill
+                          </Badge>
+                        ) : (
+                          <Badge variant="secondary" className="text-[10px]">
+                            Transient Error
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        {record.attemptCount}
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        {record.replayCount > 0 ? (
+                          <Badge
+                            variant="outline"
+                            className="text-blue-600 border-blue-300"
+                          >
+                            {record.replayCount}x
+                          </Badge>
+                        ) : (
+                          "0"
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
+                        {new Date(record.failedAt).toLocaleString()}
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant={
+                            record.status === "REPLAYED" ? "default" : "outline"
+                          }
+                          className="text-[10px]"
+                        >
+                          {record.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="h-7 text-xs"
+                          onClick={() => handleOpenInspector(record)}
+                        >
+                          <Eye className="h-3.5 w-3.5 mr-1" />
+                          Inspect & Replay
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Inspector / Fix-and-Replay Sheet */}
       <Sheet
