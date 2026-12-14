@@ -56,7 +56,6 @@ def test_register_all_consumers() -> None:
 async def test_kafka_consumer_concurrent_batch_processing() -> None:
     from app.messaging.kafka import KafkaConsumerManager
     import asyncio
-    from unittest.mock import MagicMock
 
     mgr = KafkaConsumerManager()
     mgr._running = True

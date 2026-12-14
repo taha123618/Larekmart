@@ -11,6 +11,10 @@ coverage
 packages/*/generated/prisma/**
 packages/**/generated/**
 
+# Playwright E2E reports & artifacts
+packages/e2e/playwright-report/**
+packages/e2e/test-results/**
+
 # Lockfiles and binary/minified files
 pnpm-lock.yaml
 *.min.js

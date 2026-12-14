@@ -60,8 +60,6 @@ def register_all_consumers() -> None:
     """Registers topic handlers with the global kafka manager."""
     from app.messaging.kafka import kafka_manager
 
-    settings = get_settings()
-
     # Product topics
     kafka_manager.register_handler("product.created", handle_product_event)
     kafka_manager.register_handler("product.updated", handle_product_event)

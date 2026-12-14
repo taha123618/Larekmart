@@ -84,6 +84,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: code-quality
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
     steps:
       - name: Checkout Code
         uses: actions/checkout@v5
@@ -247,8 +257,9 @@ jobs:
           docker compose config --quiet
           docker compose -f docker-compose.observability.yml config --quiet
           docker compose -f docker-compose.tier1-db.yml config --quiet
-          docker compose -f docker-compose.schema-registry.yml config --quiet
-          docker compose -f docker-compose.cdc.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.schema-registry.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.tier1-db.yml -f docker-compose.cdc.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.tier1-db.yml -f docker-compose.cdc.yml -f docker-compose.schema-registry.yml config --quiet
 
       - name: Validate Flash-Sale Load Testing Scripts
         run: |

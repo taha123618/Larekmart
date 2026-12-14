@@ -30,5 +30,5 @@ def setup_telemetry(app: FastAPI) -> None:
         FastAPIInstrumentor.instrument_app(app, tracer_provider=provider)
         logger.info("OpenTelemetry tracing initialized successfully", service=settings.OTEL_SERVICE_NAME)
     except Exception as e:
-        logger.warn("OpenTelemetry instrumentation skipped or failed to initialize", error=str(e))
+        logger.warning("OpenTelemetry instrumentation skipped or failed to initialize", error=str(e))
 

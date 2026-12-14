@@ -5,7 +5,7 @@ import type {
   TrackingResult,
   ShippingLabel,
 } from "@repo/types";
-import { getApiGatewayUrl } from "../services/gateway.service";
+import { getApiGatewayUrl } from "./gateway.service";
 
 const SHIPPING_BASE = getApiGatewayUrl();
 

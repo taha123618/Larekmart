@@ -163,7 +163,7 @@ class KafkaConsumerManager:
                     continue
 
                 all_messages = []
-                for _tp, msgs in batch_dict.items():
+                for msgs in batch_dict.values():
                     all_messages.extend(msgs)
 
                 if all_messages:

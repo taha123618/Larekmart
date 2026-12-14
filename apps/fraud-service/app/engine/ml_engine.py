@@ -203,7 +203,7 @@ class MLEngine:
             return 0, None
 
         except Exception as e:
-            logger.warn("ML anomaly scoring skipped due to feature extraction error", error=str(e))
+            logger.warning("ML anomaly scoring skipped due to feature extraction error", error=str(e))
             return 0, None
         finally:
             elapsed = (time.perf_counter_ns() - start_ns) / 1e9

@@ -51,7 +51,7 @@ export const dynamic = "force-dynamic";
 async function getCatalogHealth(): Promise<{ ok: boolean; status?: string }> {
   try {
     const base = getApiGatewayUrl();
-    const res = await fetch(`${base}/ready`, {
+    const res = await fetch(`${base}/health/ready`, {
       cache: "no-store",
       signal: AbortSignal.timeout(3000),
     });

@@ -13,7 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import type { Shipment } from "@repo/types";
-import { updateShipmentLocation } from "@/lib/shipping.service";
+import { updateShipmentLocation } from "@/services/shipping.service";
 
 interface CourierDispatcherSimulatorProps {
   shipments: Shipment[];

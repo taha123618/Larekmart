@@ -173,7 +173,7 @@ class FraudService:
                     triggered_rules.append(f"R_EXTERNAL_{provider_res.provider_name.upper()}")
                     signals.extend(provider_res.signals)
             except Exception as pe:
-                logger.warn("External risk provider evaluation failed; continuing", error=str(pe))
+                logger.warning("External risk provider evaluation failed; continuing", error=str(pe))
 
         # 3. Probabilistic Replay & Anomaly Detection (only if not already failing closed)
         replay_key = f"{workflow}:{request.entityType}:{request.entityId}"

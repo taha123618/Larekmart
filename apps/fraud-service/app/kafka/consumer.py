@@ -264,7 +264,7 @@ async def _process_single_message(msg: Any, sem: asyncio.Semaphore) -> None:
             KAFKA_EVENTS_FAILED_TOTAL.labels(
                 topic=topic, error_type=type(handler_err).__name__
             ).inc()
-            logger.warn(
+            logger.warning(
                 "Error processing event in fraud consumer handler",
                 topic=topic,
                 error=str(handler_err),
@@ -331,13 +331,13 @@ async def start_kafka_consumer() -> None:
                     except asyncio.CancelledError:
                         return
                     except Exception as e:
-                        logger.warn("Transient error in Kafka consumer loop", error=str(e))
+                        logger.warning("Transient error in Kafka consumer loop", error=str(e))
                         await asyncio.sleep(1)
 
             except asyncio.CancelledError:
                 return
             except Exception as e:
-                logger.warn(
+                logger.warning(
                     f"Could not connect to Kafka consumer; retrying in {retry_delay}s",
                     error=str(e),
                 )

@@ -93,7 +93,6 @@ def create_app() -> FastAPI:
 
             duration = time.perf_counter() - start_time
             path = request.url.path
-            method = request.method
             status_code = str(response.status_code)
 
             # Record Prometheus metrics for HTTP requests

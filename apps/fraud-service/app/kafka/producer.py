@@ -39,7 +39,7 @@ async def get_kafka_producer() -> AIOKafkaProducer | None:
             await _producer.start()
             logger.info("AIOKafkaProducer started successfully")
         except Exception as e:
-            logger.warn("Could not connect to Kafka producer; events will be logged", error=str(e))
+            logger.warning("Could not connect to Kafka producer; events will be logged", error=str(e))
             _producer = None
 
     return _producer
@@ -49,7 +49,6 @@ async def emit_fraud_event(topic: str, payload: dict[str, Any]) -> None:
     """
     Publishes an event to Kafka adhering to the { value: payload } envelope convention.
     """
-    settings = get_settings()
     producer = await get_kafka_producer()
 
     if producer:

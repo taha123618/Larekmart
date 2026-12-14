@@ -156,7 +156,7 @@ class RecommendationService:
             RECOMMENDATION_GENERATION_ERRORS_TOTAL.labels(
                 strategy="hybrid", error_type=type(e).__name__
             ).inc()
-            logger.error("personalized_recommendations_failed", user_id=user_id, error=str(e), exc_info=True)
+            logger.exception("personalized_recommendations_failed", user_id=user_id, error=str(e))
             # Safe degradation to popular
             fallback_candidates = await self.popular_strat.recommend(context)
             return self._build_response(
