@@ -18,8 +18,13 @@ data:
   KAFKA_BROKERS: "kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092"
   KAFKA_CLIENT_ID: "larekmart-production"
 
-  # Redis Cache & Queues
+  # Redis Dual-Plane Architecture:
+  # - REDIS_URL / REDIS_CACHE_URL: volatile LRU/LFU cache plane (port 6379)
+  # - REDIS_STATE_URL: isolated noeviction + AOF state plane for locks, idempotency,
+  #   leader election, fraud replay guards, and durable outbox buffers (port 6380)
   REDIS_URL: "redis://redis-master.larekmart.svc.cluster.local:6379"
+  REDIS_CACHE_URL: "redis://redis-master.larekmart.svc.cluster.local:6379"
+  REDIS_STATE_URL: "redis://redis-state.larekmart.svc.cluster.local:6380"
 
   # OpenSearch
   OPENSEARCH_NODE: "http://opensearch.larekmart.svc.cluster.local:9200"

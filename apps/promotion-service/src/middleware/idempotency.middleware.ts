@@ -4,7 +4,7 @@ import {
   commitIdempotencyResponse,
   releaseIdempotencyLock,
 } from "@repo/redis";
-import { redis } from "../utils/redis.js";
+import { stateRedis } from "../utils/redis.js";
 import { logger } from "../observability/metrics.js";
 
 /**
@@ -18,20 +18,23 @@ export const idempotencyMiddleware = createMiddleware(async (c, next) => {
     return next();
   }
 
-  // Gracefully pass through if Redis is disconnected
-  if (redis.client.status !== "ready" && redis.client.status !== "connect") {
+  // Gracefully pass through if State Redis is disconnected
+  if (
+    stateRedis.client.status !== "ready" &&
+    stateRedis.client.status !== "connect"
+  ) {
     return next();
   }
 
   const userId =
     (c.get as any)("userId") || (c.get as any)("guestId") || "anonymous";
-  const idempotencyKey = redis.keys.simple(
+  const idempotencyKey = stateRedis.keys.simple(
     `idempotency:${userId}:${rawKey.trim()}`,
   );
 
   try {
     const lockResult = await acquireIdempotencyLock(
-      redis.client,
+      stateRedis.client,
       idempotencyKey,
       {
         lockTtlMs: 10000,
@@ -78,7 +81,7 @@ export const idempotencyMiddleware = createMiddleware(async (c, next) => {
         const clonedRes = c.res.clone();
         const body = await clonedRes.json().catch(() => null);
         if (body) {
-          await commitIdempotencyResponse(redis.client, idempotencyKey, {
+          await commitIdempotencyResponse(stateRedis.client, idempotencyKey, {
             statusCode: status,
             body,
           });
@@ -89,7 +92,7 @@ export const idempotencyMiddleware = createMiddleware(async (c, next) => {
         });
       }
     } else {
-      await releaseIdempotencyLock(redis.client, idempotencyKey).catch(
+      await releaseIdempotencyLock(stateRedis.client, idempotencyKey).catch(
         () => {},
       );
     }

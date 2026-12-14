@@ -18,6 +18,10 @@ import { checkOpenSearchConnection } from "./search/client.js";
 import { logger, metrics } from "./observability/metrics.js";
 import { redis } from "./utils/redis.js";
 import { startOutboxRelay } from "./outbox/outbox-relay.js";
+import {
+  startProductBloomSync,
+  stopProductBloomSync,
+} from "./cache/catalog-cache.js";
 
 const httpMonitor = createHttpMonitor(logger, metrics);
 const health = createHealthRegistry("product-service", "1.0.0");
@@ -171,7 +175,11 @@ const start = async () => {
       process.env.NODE_ENV,
       "product-service",
     );
-    await Promise.all([producer.connect(), consumer.connect()]);
+    await Promise.all([
+      producer.connect(),
+      consumer.connect(),
+      startProductBloomSync(),
+    ]);
     const stopOutboxRelay = startOutboxRelay();
 
     const server = app.listen(8000, () => {
@@ -188,6 +196,7 @@ const start = async () => {
           await Promise.all([
             producer.disconnect(),
             consumer.disconnect(),
+            stopProductBloomSync(),
             redis.close(),
             disconnectPrisma(),
           ]);

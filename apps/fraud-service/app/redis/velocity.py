@@ -107,14 +107,19 @@ class VelocityTracker:
         return len(valid)
 
     async def reset(self) -> None:
-        """Resets velocity state."""
+        """Resets velocity state using non-blocking SCAN + UNLINK (never KEYS *)."""
         _in_memory_windows.clear()
         client = await get_redis()
         if client:
             try:
-                keys = await client.keys(f"{self.key_prefix}*")
-                if keys:
-                    await client.delete(*keys)
+                batch: list[str] = []
+                async for key in client.scan_iter(match=f"{self.key_prefix}*", count=100):
+                    batch.append(key)
+                    if len(batch) >= 100:
+                        await client.unlink(*batch)
+                        batch.clear()
+                if batch:
+                    await client.unlink(*batch)
             except Exception:
                 pass
 

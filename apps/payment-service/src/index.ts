@@ -4,6 +4,8 @@ import { clerkMiddleware } from "@hono/clerk-auth";
 import sessionRoute from "./routes/session.route.js";
 import { cors } from "hono/cors";
 import { consumer, producer } from "./utils/kafka.js";
+import { redis } from "./utils/redis.js";
+import { startPaymentOutboxSweeper } from "./outbox/payment-redis-outbox.js";
 import { runKafkaSubscriptions } from "./utils/subscriptions.js";
 import webhookRoute from "./routes/webhooks.route.js";
 import operationsRoute from "./routes/operations.route.js";
@@ -77,6 +79,8 @@ app.route("/sessions", sessionRoute);
 app.route("/webhooks", webhookRoute);
 app.route("/api/v1/payments", operationsRoute);
 
+let stopOutboxSweeper: (() => void) | null = null;
+
 const start = async () => {
   try {
     validateInternalServiceSecret(
@@ -87,6 +91,7 @@ const start = async () => {
     // Initialize Kafka producer and consumer with resilient timeouts
     await Promise.all([producer.connect(), consumer.connect()]);
     await runKafkaSubscriptions();
+    stopOutboxSweeper = startPaymentOutboxSweeper();
     serve(
       {
         fetch: app.fetch,
@@ -101,4 +106,19 @@ const start = async () => {
     process.exit(1);
   }
 };
+
+const shutdown = async (signal: string) => {
+  logger.info(`Received ${signal}, shutting down payment-service gracefully...`);
+  stopOutboxSweeper?.();
+  await Promise.allSettled([
+    consumer.disconnect(),
+    producer.disconnect(),
+    redis.close(),
+  ]);
+  process.exit(0);
+};
+
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
+
 start();

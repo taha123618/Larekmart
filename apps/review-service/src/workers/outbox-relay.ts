@@ -5,7 +5,7 @@ import { withClusterLock } from "@repo/redis";
 import { db } from "../db/connection.js";
 import { reviewOutbox, type ReviewOutboxEvent } from "../db/schema.js";
 import { producer } from "../utils/kafka.js";
-import { redis } from "../utils/redis.js";
+import { stateRedis } from "../utils/redis.js";
 
 export const REVIEW_OUTBOX_WORKER_ID = `${process.env.HOSTNAME || os.hostname() || "review-worker"}:${process.pid}:${randomUUID().slice(0, 8)}`;
 export const REVIEW_OUTBOX_CLUSTER_LEADER_KEY = "review:outbox:sweeper:leader";
@@ -136,7 +136,7 @@ export function startReviewOutboxRelay(
     isSweeping = true;
     try {
       await withClusterLock(
-        redis.client,
+        stateRedis.client,
         REVIEW_OUTBOX_CLUSTER_LEADER_KEY,
         REVIEW_OUTBOX_WORKER_ID,
         async () => {

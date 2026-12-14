@@ -27,12 +27,17 @@ class Settings(BaseSettings):
     DB_MAX_OVERFLOW: int = 20
     DB_ECHO: bool = False
 
-    # Redis connection URL
+    # Redis connection URLs (Cache Redis for read caches + State Redis for replay/velocity locks)
     REDIS_URL: str = Field(
         default="redis://localhost:6379/4",
         description="Redis connection URL for velocity tracking and rule caching",
     )
+    REDIS_STATE_URL: str | None = Field(
+        default=None,
+        description="Dedicated noeviction State Redis URL for replay protection and distributed locks",
+    )
     VELOCITY_WINDOW_SECONDS: int = 300  # 5 minutes sliding window
+    REPLAY_GUARD_TTL_SECONDS: int = 3600  # 1 hour replay window
 
     # Kafka Integration
     KAFKA_BOOTSTRAP_SERVERS: str = "localhost:9094,localhost:9095,localhost:9096"

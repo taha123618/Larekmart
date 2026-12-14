@@ -1,4 +1,5 @@
 import { redis } from "../../utils/redis.js";
+import { bumpTaxRulesCacheVersion } from "../../repositories/tax-rule.repository.js";
 
 export async function handleProductTaxCategoryUpdatedEvent(
   messageValue: unknown,
@@ -34,12 +35,9 @@ export async function handleTaxRulesUpdatedEvent(
   try {
     if (!messageValue || typeof messageValue !== "object") return;
     const event = messageValue as { version?: string; ruleIds?: string[] };
-    const keys = await redis.client.keys("tax:v1:rules:*");
-    if (keys.length > 0) {
-      await redis.client.del(...keys);
-    }
+    const nextVersion = await bumpTaxRulesCacheVersion();
     console.log(
-      `[TaxService] Tax rules cache cleared for version: ${event.version || "latest"}`,
+      `[TaxService] Tax rules cache invalidated via O(1) namespace bump (ns=v${nextVersion}) for version: ${event.version || "latest"}`,
     );
   } catch (err) {
     console.error("[TaxService] Error handling tax.rules.updated event:", err);

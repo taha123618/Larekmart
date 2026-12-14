@@ -4,6 +4,7 @@ import { runCircuitBreakerDynamicTests } from "./unit/circuit-breaker-dynamic.te
 import { runSlidingWindowMetricsTests } from "./unit/sliding-window-metrics.test.js";
 import { runRetryTests } from "./unit/retry.test.js";
 import { runSingleFlightTests } from "./unit/singleflight.test.js";
+import { runRouteLabelAndRywTests } from "./unit/route-label-and-ryw.test.js";
 import { runAuthTests } from "./auth/auth.test.js";
 import { runSecurityTests } from "./security/security.test.js";
 import { runHealthIntegrationTests } from "./integration/health.test.js";
@@ -27,6 +28,7 @@ async function main() {
     await runSlidingWindowMetricsTests();
     await runRetryTests();
     await runSingleFlightTests();
+    await runRouteLabelAndRywTests();
     await runAuthTests();
     await runSecurityTests();
     await runHealthIntegrationTests();

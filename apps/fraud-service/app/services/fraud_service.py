@@ -26,10 +26,12 @@ from app.observability.metrics import (
 from app.providers import get_risk_provider
 from app.redis.velocity import velocity_tracker
 from app.redis.probabilistic import CountMinSketch, CuckooFilter, DistinctAccountHLL
+from app.redis.replay import DistributedReplayGuard
 
 _ip_frequency_cms = CountMinSketch(epsilon=0.002, delta=0.01)
 _distinct_accounts_hll = DistinctAccountHLL()
 _replay_cuckoo_filter = CuckooFilter(num_buckets=2048, bucket_size=4, fingerprint_bits=16, max_kicks=500)
+_replay_guard = DistributedReplayGuard(fallback_filter=_replay_cuckoo_filter)
 from app.schemas.fraud import (
     AssessRiskRequest,
     AssessRiskResponse,
@@ -175,9 +177,9 @@ class FraudService:
             except Exception as pe:
                 logger.warning("External risk provider evaluation failed; continuing", error=str(pe))
 
-        # 3. Probabilistic Replay & Anomaly Detection (only if not already failing closed)
+        # 3. Distributed Replay & Anomaly Detection (State Redis SET NX EX + CuckooFilter fallback)
         replay_key = f"{workflow}:{request.entityType}:{request.entityId}"
-        if _replay_cuckoo_filter.contains(replay_key):
+        if await _replay_guard.check_and_record(replay_key):
             combined_score = min(100, combined_score + 40)
             triggered_rules.append("R_REPLAY_DUPLICATE_DETECTED")
             signals.append(
@@ -187,8 +189,6 @@ class FraudService:
                     reason=f"Duplicate or replayed {request.entityType} detected for {request.entityId}",
                 )
             )
-        else:
-            _replay_cuckoo_filter.add(replay_key)
 
         if request.ipAddress:
             _ip_frequency_cms.increment(request.ipAddress)
@@ -374,8 +374,8 @@ class FraudService:
         )
 
     def expire_replay_block(self, workflow: str, entity_type: str, entity_id: str) -> bool:
-        """Remove an expired block entry from the replay Cuckoo filter."""
-        return _replay_cuckoo_filter.delete(f"{workflow}:{entity_type}:{entity_id}")
+        """Remove an expired block entry from State Redis and the fallback Cuckoo filter."""
+        return _replay_guard.expire_sync(f"{workflow}:{entity_type}:{entity_id}")
 
     async def get_assessment(self, assessment_id: str) -> dict[str, Any] | None:
         try:

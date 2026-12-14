@@ -18,8 +18,61 @@ export function markCatalogBloomWarmed(warmed: boolean = true): void {
   bloomWarmed = warmed;
 }
 
-export function registerKnownCatalogKey(idOrSlug: string): void {
-  if (idOrSlug) catalogProductBloom.add(idOrSlug);
+/** Redis Pub/Sub channel broadcasting new catalog keys across pods. */
+export const CATALOG_BLOOM_SYNC_CHANNEL = "catalog:v1:bloom:sync";
+
+let catalogBloomSubClient: ReturnType<typeof redis.client.duplicate> | null =
+  null;
+
+/**
+ * Subscribes to cross-pod catalog Bloom updates so products projected by one
+ * Kafka consumer pod never trigger false-negative 404s on sibling pods.
+ */
+export async function startCatalogBloomSync(): Promise<void> {
+  if (catalogBloomSubClient) return;
+  try {
+    const sub = redis.client.duplicate();
+    sub.on("error", () => {
+      // Fail-open if Redis Pub/Sub is unavailable
+    });
+    sub.on("message", (channel: string, message: string) => {
+      if (channel === CATALOG_BLOOM_SYNC_CHANNEL && message) {
+        catalogProductBloom.add(message.trim());
+      }
+    });
+    await sub.subscribe(CATALOG_BLOOM_SYNC_CHANNEL);
+    catalogBloomSubClient = sub;
+  } catch {
+    // Best-effort startup
+  }
+}
+
+/** Gracefully closes the catalog Bloom sync subscriber. */
+export async function stopCatalogBloomSync(): Promise<void> {
+  if (!catalogBloomSubClient) return;
+  const sub = catalogBloomSubClient;
+  catalogBloomSubClient = null;
+  try {
+    await sub.unsubscribe(CATALOG_BLOOM_SYNC_CHANNEL);
+    await sub.quit();
+  } catch {
+    sub.disconnect();
+  }
+}
+
+export function registerKnownCatalogKey(
+  idOrSlug: string,
+  options?: { broadcast?: boolean },
+): void {
+  const key = idOrSlug?.trim();
+  if (key) {
+    catalogProductBloom.add(key);
+    if (options?.broadcast !== false) {
+      void redis.client
+        .publish(CATALOG_BLOOM_SYNC_CHANNEL, key)
+        .catch(() => {});
+    }
+  }
 }
 
 export function mightCatalogKeyExist(idOrSlug: string): boolean {

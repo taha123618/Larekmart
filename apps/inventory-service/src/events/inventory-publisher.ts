@@ -1,17 +1,13 @@
 import { InventoryItemStatus } from "@repo/inventory-db";
-import { inventoryMetrics, logger } from "../observability/metrics.js";
-import { producer } from "../utils/kafka.js";
+import { inventoryMetrics } from "../observability/metrics.js";
+import { publishInventoryEventDurably } from "../outbox/inventory-outbox.js";
 
 export async function publish(
   topic: string,
   value: Record<string, unknown>,
   key?: string,
 ): Promise<void> {
-  try {
-    await producer.send(topic, { value }, key ? { key } : undefined);
-  } catch (error) {
-    logger.error(`Failed to publish ${topic}`, error);
-  }
+  await publishInventoryEventDurably(topic, value, key);
 }
 
 export function itemPayload(item: {

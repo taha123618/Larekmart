@@ -5,7 +5,8 @@ import {
   Logger,
 } from "@nestjs/common";
 import {
-  createRedisService,
+  createCacheRedisService,
+  createStateRedisService,
   cacheRead,
   cacheSet,
   cacheDel,
@@ -17,6 +18,7 @@ import { env } from "../config/env.js";
 export class RedisService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RedisService.name);
   private redisInstance: SharedRedisService | null = null;
+  private stateRedisInstance: SharedRedisService | null = null;
 
   async onModuleInit() {
     if (env.NODE_ENV === "test") {
@@ -24,12 +26,17 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
 
     try {
-      this.redisInstance = createRedisService({
-        url: env.REDIS_URL,
+      this.redisInstance = createCacheRedisService({
+        url: process.env.REDIS_CACHE_URL ?? env.REDIS_URL,
         keyPrefix: "support:v1:",
         serviceName: "support-service",
       });
-      this.logger.log("Redis service initialized");
+      this.stateRedisInstance = createStateRedisService({
+        url: process.env.REDIS_STATE_URL ?? env.REDIS_URL,
+        keyPrefix: "support:v1:",
+        serviceName: "support-service-state",
+      });
+      this.logger.log("Redis cache & state services initialized");
     } catch (err) {
       this.logger.error("Failed to initialize Redis service", err);
     }
@@ -38,12 +45,20 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   async onModuleDestroy() {
     if (this.redisInstance) {
       await this.redisInstance.close();
-      this.logger.log("Redis service connection closed");
+      this.logger.log("Redis cache connection closed");
+    }
+    if (this.stateRedisInstance) {
+      await this.stateRedisInstance.close();
+      this.logger.log("Redis state connection closed");
     }
   }
 
   getClient() {
     return this.redisInstance?.client ?? null;
+  }
+
+  getStateClient() {
+    return this.stateRedisInstance?.client ?? this.redisInstance?.client ?? null;
   }
 
   getKeys() {

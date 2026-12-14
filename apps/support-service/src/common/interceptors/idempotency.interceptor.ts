@@ -37,7 +37,10 @@ export class IdempotencyInterceptor implements NestInterceptor {
       return next.handle();
     }
 
-    const client = this.redisService.getClient();
+    const client =
+      typeof this.redisService.getStateClient === "function"
+        ? this.redisService.getStateClient()
+        : this.redisService.getClient();
     const keys = this.redisService.getKeys();
 
     if (

@@ -4,7 +4,7 @@ import {
   commitIdempotencyResponse,
   releaseIdempotencyLock,
 } from "@repo/redis";
-import { redis } from "../utils/redis.js";
+import { stateRedis } from "../utils/redis.js";
 import { logger } from "../observability/metrics.js";
 
 /**
@@ -23,19 +23,22 @@ export async function idempotencyMiddleware(
     return next();
   }
 
-  // Gracefully bypass if Redis is not operational
-  if (redis.client.status !== "ready" && redis.client.status !== "connect") {
+  // Gracefully bypass if State Redis is not operational
+  if (
+    stateRedis.client.status !== "ready" &&
+    stateRedis.client.status !== "connect"
+  ) {
     return next();
   }
 
   const identity = req.userId || req.guestToken || "anonymous";
-  const idempotencyKey = redis.keys.simple(
+  const idempotencyKey = stateRedis.keys.simple(
     `idempotency:${identity}:${rawKey.trim()}`,
   );
 
   try {
     const lockResult = await acquireIdempotencyLock(
-      redis.client,
+      stateRedis.client,
       idempotencyKey,
       {
         lockTtlMs: 10000,
@@ -87,12 +90,12 @@ export async function idempotencyMiddleware(
               parsedBody = body;
             }
           }
-          await commitIdempotencyResponse(redis.client, idempotencyKey, {
+          await commitIdempotencyResponse(stateRedis.client, idempotencyKey, {
             statusCode: res.statusCode,
             body: parsedBody,
           });
         } else {
-          await releaseIdempotencyLock(redis.client, idempotencyKey);
+          await releaseIdempotencyLock(stateRedis.client, idempotencyKey);
         }
       } catch (err) {
         logger.error(

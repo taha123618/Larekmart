@@ -296,6 +296,59 @@ async function runIdempotencyUnitTests() {
     assert.equal(userBReply.getHeaders()["idempotent-replayed"], undefined);
   });
 
+  await test("Dual-Redis isolation: interceptor uses getStateClient() instead of cache getClient()", async () => {
+    let cacheClientTouched = false;
+    const stateStore = new Map<string, string>();
+
+    const mockCacheClient: any = {
+      status: "ready",
+      set: async () => {
+        cacheClientTouched = true;
+        return "OK";
+      },
+      get: async () => {
+        cacheClientTouched = true;
+        return null;
+      },
+    };
+
+    const mockStateClient: any = {
+      status: "ready",
+      set: async (key: string, val: string, ...args: any[]) => {
+        if (args.includes("NX") && stateStore.has(key)) return null;
+        stateStore.set(key, val);
+        return "OK";
+      },
+      get: async (key: string) => stateStore.get(key) || null,
+      del: async (key: string) => {
+        stateStore.delete(key);
+        return 1;
+      },
+      eval: async () => 1,
+    };
+
+    const mockRedis: any = {
+      getClient: () => mockCacheClient,
+      getStateClient: () => mockStateClient,
+      getKeys: () => ({ simple: (k: string) => `state:${k}` }),
+    };
+
+    const interceptor = new IdempotencyInterceptor(mockRedis);
+    const { context } = createMockContext(
+      { "idempotency-key": "dual-redis-key-001" },
+      { userId: "user_state" },
+    );
+
+    const res = await firstValueFrom(
+      interceptor.intercept(context, {
+        handle: () => of({ ok: true, plane: "state" }),
+      } as any),
+    );
+    assert.deepEqual(res, { ok: true, plane: "state" });
+    assert.equal(cacheClientTouched, false);
+    assert.equal(stateStore.size, 1);
+  });
+
   console.log("\n==================================================");
   console.log(
     `  IDEMPOTENCY UNIT TESTS COMPLETED: ${passed} passed, ${failed} failed`,

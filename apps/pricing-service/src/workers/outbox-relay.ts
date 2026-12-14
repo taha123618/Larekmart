@@ -5,7 +5,7 @@ import { withClusterLock } from "@repo/redis";
 import { db } from "../db/connection.js";
 import { pricingOutbox, type PricingOutboxEvent } from "../db/schema.js";
 import { producer } from "../utils/kafka.js";
-import { redis } from "../utils/redis.js";
+import { stateRedis } from "../utils/redis.js";
 
 export const PRICING_OUTBOX_WORKER_ID = `${process.env.HOSTNAME || os.hostname() || "pricing-worker"}:${process.pid}:${randomUUID().slice(0, 8)}`;
 export const PRICING_OUTBOX_CLUSTER_LEADER_KEY = "pricing:outbox:sweeper:leader";
@@ -134,7 +134,7 @@ export function startPricingOutboxRelay(
     isSweeping = true;
     try {
       await withClusterLock(
-        redis.client,
+        stateRedis.client,
         PRICING_OUTBOX_CLUSTER_LEADER_KEY,
         PRICING_OUTBOX_WORKER_ID,
         async () => {

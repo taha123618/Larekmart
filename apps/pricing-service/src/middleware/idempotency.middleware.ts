@@ -5,7 +5,7 @@ import {
   releaseIdempotencyLock,
   type IdempotentResponse,
 } from "@repo/redis";
-import { redis } from "../utils/redis.js";
+import { stateRedis } from "../utils/redis.js";
 
 export interface IdempotencyHandlerOptions {
   prefix?: string;
@@ -31,16 +31,19 @@ export async function executeWithIdempotency<T>(
     return reply.status(result.statusCode).send(result.data);
   }
 
-  // Gracefully pass through if Redis is disconnected
-  if (redis.client.status !== "ready" && redis.client.status !== "connect") {
+  // Gracefully pass through if State Redis is disconnected
+  if (
+    stateRedis.client.status !== "ready" &&
+    stateRedis.client.status !== "connect"
+  ) {
     const result = await handler();
     return reply.status(result.statusCode).send(result.data);
   }
 
   const prefix = options.prefix ?? "pricing:idemp:";
-  const redisKey = redis.keys.simple(`${prefix}${rawKey.trim()}`);
+  const redisKey = stateRedis.keys.simple(`${prefix}${rawKey.trim()}`);
 
-  const lockResult = await acquireIdempotencyLock(redis.client, redisKey, {
+  const lockResult = await acquireIdempotencyLock(stateRedis.client, redisKey, {
     lockTtlMs: options.lockTtlMs ?? 10000,
     retentionTtlSec: options.retentionTtlSec ?? 86400,
   });
@@ -70,16 +73,21 @@ export async function executeWithIdempotency<T>(
         body: result.data,
       };
 
-      await commitIdempotencyResponse(redis.client, redisKey, responsePayload, {
-        retentionTtlSec: options.retentionTtlSec ?? 86400,
-      });
+      await commitIdempotencyResponse(
+        stateRedis.client,
+        redisKey,
+        responsePayload,
+        {
+          retentionTtlSec: options.retentionTtlSec ?? 86400,
+        },
+      );
     } else {
-      await releaseIdempotencyLock(redis.client, redisKey);
+      await releaseIdempotencyLock(stateRedis.client, redisKey);
     }
 
     return reply.status(result.statusCode).send(result.data);
   } catch (error: unknown) {
-    await releaseIdempotencyLock(redis.client, redisKey);
+    await releaseIdempotencyLock(stateRedis.client, redisKey);
     if (
       error &&
       typeof error === "object" &&

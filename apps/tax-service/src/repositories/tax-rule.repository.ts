@@ -1,6 +1,19 @@
 import { eq, and, inArray, lte, or, gte, isNull } from "drizzle-orm";
+import { bumpNamespaceVersion, getNamespaceVersion } from "@repo/redis";
 import { getDb } from "../db/connection.js";
 import { redis } from "../utils/redis.js";
+
+export const TAX_RULES_NS_KEY = "tax:v1:rules:ns_version";
+const taxRulesNsFallback = { value: 1 };
+
+/** O(1) invalidation of all cached tax rules without blocking Redis `KEYS *`. */
+export async function bumpTaxRulesCacheVersion(): Promise<number> {
+  return bumpNamespaceVersion(
+    redis.client,
+    TAX_RULES_NS_KEY,
+    taxRulesNsFallback,
+  );
+}
 import {
   taxRules,
   taxJurisdictions,
@@ -60,6 +73,21 @@ const DEFAULT_MATCHED_RULES: MatchedTaxRule[] = [
     version: "2026-10",
   },
 ];
+
+/** Builds the active namespace-versioned cache key for tax rule lookups. */
+export async function buildTaxRulesCacheKey(
+  jurisdictionIds: string[],
+  categoryIds: string[],
+): Promise<string> {
+  const sortedJur = jurisdictionIds.slice().sort().join(",");
+  const sortedCat = categoryIds.slice().sort().join(",");
+  const rulesVer = await getNamespaceVersion(
+    redis.client,
+    TAX_RULES_NS_KEY,
+    taxRulesNsFallback,
+  ).catch(() => taxRulesNsFallback.value);
+  return `tax:v1:rules:v${rulesVer}:${sortedJur}:${sortedCat}`;
+}
 
 export class TaxRuleRepository {
   private inMemoryRules: Map<string, TaxRule> = new Map();
@@ -149,9 +177,7 @@ export class TaxRuleRepository {
       return [];
     }
 
-    const sortedJur = jurisdictionIds.slice().sort().join(",");
-    const sortedCat = categoryIds.slice().sort().join(",");
-    const cacheKey = `tax:v1:rules:${sortedJur}:${sortedCat}`;
+    const cacheKey = await buildTaxRulesCacheKey(jurisdictionIds, categoryIds);
 
     try {
       const cached = await redis.client.get(cacheKey);

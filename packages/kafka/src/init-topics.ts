@@ -298,6 +298,51 @@ export function getTopicPartitionCount(topic: string): number {
   return defaultPartitions;
 }
 
+/**
+ * Resolves the safe Kafka topic replication factor for the target cluster.
+ *
+ * - Respects an explicit `KAFKA_REPLICATION_FACTOR` environment override (clamped to >= 1).
+ * - Otherwise auto-scales up to RF=3 on multi-broker clusters (`Math.min(3, Math.max(1, brokerCount))`)
+ *   so 3-broker production/staging topologies survive broker failure without data loss, while
+ *   1-broker local dev environments stay functional at RF=1.
+ */
+export function getTopicReplicationFactor(brokerCount: number): number {
+  const envOverride = process.env.KAFKA_REPLICATION_FACTOR;
+  if (envOverride !== undefined && envOverride.trim() !== "") {
+    const parsed = Number.parseInt(envOverride, 10);
+    if (Number.isFinite(parsed) && parsed >= 1) {
+      return brokerCount > 0 ? Math.min(parsed, brokerCount) : parsed;
+    }
+  }
+  const normalizedBrokers =
+    Number.isFinite(brokerCount) && brokerCount > 0 ? Math.floor(brokerCount) : 1;
+  return Math.min(3, normalizedBrokers);
+}
+
+/**
+ * Returns broker durability topic configs paired with the replication factor.
+ * Enforces `min.insync.replicas=2` whenever `replicationFactor >= 3` (or an explicit
+ * `KAFKA_MIN_INSYNC_REPLICAS` override) so `acks=all` producers guarantee quorum writes.
+ */
+export function getTopicConfigEntries(
+  replicationFactor: number,
+): Array<{ name: string; value: string }> {
+  const envOverride = process.env.KAFKA_MIN_INSYNC_REPLICAS;
+  if (envOverride !== undefined && envOverride.trim() !== "") {
+    const parsed = Number.parseInt(envOverride, 10);
+    if (Number.isFinite(parsed) && parsed >= 1) {
+      const clamped = Math.min(parsed, Math.max(1, replicationFactor));
+      return [{ name: "min.insync.replicas", value: String(clamped) }];
+    }
+  }
+
+  if (replicationFactor >= 3) {
+    return [{ name: "min.insync.replicas", value: "2" }];
+  }
+
+  return [];
+}
+
 export async function initializeTopics(): Promise<void> {
   const kafkaBrokers = (
     process.env.KAFKA_BROKERS || "localhost:9094,localhost:9095,localhost:9096"
@@ -312,6 +357,23 @@ export async function initializeTopics(): Promise<void> {
   console.log("[KafkaTopicInit] Connected successfully.");
 
   try {
+    let brokerCount = 1;
+    try {
+      const cluster = await admin.describeCluster();
+      brokerCount = Math.max(1, cluster.brokers.length);
+    } catch (clusterErr: any) {
+      console.warn(
+        `[KafkaTopicInit] Could not describe Kafka cluster (${clusterErr?.message || clusterErr}); defaulting brokerCount=1`,
+      );
+    }
+
+    const replicationFactor = getTopicReplicationFactor(brokerCount);
+    const configEntries = getTopicConfigEntries(replicationFactor);
+
+    console.log(
+      `[KafkaTopicInit] Cluster brokers=${brokerCount}, replicationFactor=${replicationFactor}, configEntries=${JSON.stringify(configEntries)}`,
+    );
+
     const existingTopics = await admin.listTopics();
     const existingSet = new Set(existingTopics);
     const existingNormalized = new Set(
@@ -328,7 +390,8 @@ export async function initializeTopics(): Promise<void> {
     }).map((topic) => ({
       topic,
       numPartitions: getTopicPartitionCount(topic),
-      replicationFactor: 1, // compatible with 1 to 3 broker setups
+      replicationFactor,
+      ...(configEntries.length > 0 ? { configEntries } : {}),
     }));
 
     if (topicsToCreate.length === 0) {

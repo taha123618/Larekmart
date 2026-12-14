@@ -5,7 +5,7 @@ import {
   releaseIdempotencyLock,
   type IdempotentResponse,
 } from "@repo/redis";
-import { redis } from "../utils/redis.js";
+import { stateRedis } from "../utils/redis.js";
 
 export interface IdempotencyMiddlewareOptions {
   prefix?: string;
@@ -36,20 +36,23 @@ export function idempotencyMiddleware(
       return;
     }
 
-    // Gracefully bypass if Redis is not operational
-    if (redis.client.status !== "ready" && redis.client.status !== "connect") {
+    // Gracefully bypass if State Redis is not operational
+    if (
+      stateRedis.client.status !== "ready" &&
+      stateRedis.client.status !== "connect"
+    ) {
       await next();
       return;
     }
 
     const identity = (ctx.state.userId as string) || "anonymous";
     const prefix = options.prefix ?? "return:idemp:";
-    const idempotencyKey = redis.keys.simple(
+    const idempotencyKey = stateRedis.keys.simple(
       `${prefix}${identity}:${rawKey.trim()}`,
     );
 
     const lockResult = await acquireIdempotencyLock(
-      redis.client,
+      stateRedis.client,
       idempotencyKey,
       {
         lockTtlMs: options.lockTtlMs ?? 10000,
@@ -91,7 +94,7 @@ export function idempotencyMiddleware(
         };
 
         await commitIdempotencyResponse(
-          redis.client,
+          stateRedis.client,
           idempotencyKey,
           responsePayload,
           {
@@ -99,10 +102,10 @@ export function idempotencyMiddleware(
           },
         );
       } else {
-        await releaseIdempotencyLock(redis.client, idempotencyKey);
+        await releaseIdempotencyLock(stateRedis.client, idempotencyKey);
       }
     } catch (error) {
-      await releaseIdempotencyLock(redis.client, idempotencyKey);
+      await releaseIdempotencyLock(stateRedis.client, idempotencyKey);
       throw error;
     }
   };

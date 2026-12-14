@@ -1,5 +1,5 @@
 import stripe from "./stripe.js";
-import { producer } from "./kafka.js";
+import { publishPaymentEventDurably } from "../outbox/payment-redis-outbox.js";
 import type { ReturnRefundRequestedPayload } from "@repo/types";
 
 /**
@@ -51,8 +51,9 @@ export async function handleReturnRefundRequest(
     }
 
     // Publish payment.refund.succeeded (consumed by return-service)
-    await producer.send("payment.refund.succeeded", {
-      value: {
+    await publishPaymentEventDurably(
+      "payment.refund.succeeded",
+      {
         returnId,
         orderId,
         paymentIntentId,
@@ -61,7 +62,8 @@ export async function handleReturnRefundRequest(
         refundId,
         refundedAt: new Date().toISOString(),
       },
-    });
+      returnId,
+    );
 
     console.log(
       `[payment-service] Emitted payment.refund.succeeded for return ${returnId}`,
@@ -77,15 +79,17 @@ export async function handleReturnRefundRequest(
     );
 
     // Publish payment.refund.failed (consumed by return-service)
-    await producer.send("payment.refund.failed", {
-      value: {
+    await publishPaymentEventDurably(
+      "payment.refund.failed",
+      {
         returnId,
         orderId,
         paymentIntentId,
         failureReason: errorMsg,
         failedAt: new Date().toISOString(),
       },
-    });
+      returnId,
+    );
   }
 }
 
@@ -142,19 +146,17 @@ export async function handleCheckoutRefundRequest(payload: {
       refundId = refund.id;
     }
 
-    await producer.send(
+    await publishPaymentEventDurably(
       "payment.refund.completed",
       {
-        value: {
-          orderId,
-          refundId,
-          paymentSessionId,
-          amount: amount ?? 0,
-          status: "succeeded",
-          completedAt: new Date().toISOString(),
-        },
+        orderId,
+        refundId,
+        paymentSessionId,
+        amount: amount ?? 0,
+        status: "succeeded",
+        completedAt: new Date().toISOString(),
       },
-      { key: orderId },
+      orderId,
     );
 
     console.log(
@@ -166,20 +168,18 @@ export async function handleCheckoutRefundRequest(payload: {
       `[payment-service] Checkout Saga refund failed for order ${orderId}:`,
       errorMsg,
     );
-    await producer.send(
+    await publishPaymentEventDurably(
       "payment.refund.completed",
       {
-        value: {
-          orderId,
-          refundId: "",
-          paymentSessionId,
-          amount: amount ?? 0,
-          status: "failed",
-          error: errorMsg,
-          completedAt: new Date().toISOString(),
-        },
+        orderId,
+        refundId: "",
+        paymentSessionId,
+        amount: amount ?? 0,
+        status: "failed",
+        error: errorMsg,
+        completedAt: new Date().toISOString(),
       },
-      { key: orderId },
+      orderId,
     );
   }
 }

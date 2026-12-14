@@ -5,6 +5,10 @@ import { redis } from "./utils/redis.js";
 import { consumer, producer } from "./utils/kafka.js";
 import { disconnectPrisma } from "@repo/catalog-db";
 import { startKafkaConsumers } from "./consumers/index.js";
+import {
+  startCatalogBloomSync,
+  stopCatalogBloomSync,
+} from "./cache/catalog-cache.js";
 
 async function main() {
   logger.info("Starting catalog-service...", {
@@ -15,8 +19,8 @@ async function main() {
 
   const app = await buildServer();
 
-  // 1. Connect Kafka consumers
-  await startKafkaConsumers();
+  // 1. Connect Kafka consumers & cross-pod Bloom sync
+  await Promise.all([startKafkaConsumers(), startCatalogBloomSync()]);
 
   // 2. Start HTTP server
   try {
@@ -47,6 +51,7 @@ async function main() {
         logger.warn("Error disconnecting Kafka", { error: String(err) });
       }
 
+      await stopCatalogBloomSync();
       await redis.close();
       logger.info("Redis connection closed");
 

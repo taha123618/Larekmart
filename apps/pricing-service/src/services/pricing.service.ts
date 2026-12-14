@@ -10,6 +10,7 @@ import {
 import { eq, and, sql, desc } from "drizzle-orm";
 import { pricingEventProducer } from "../kafka/producer.js";
 import { convertCurrency } from "../engine/currency.js";
+import { bumpNamespaceVersion, getNamespaceVersion } from "@repo/redis";
 import { redis } from "../utils/redis.js";
 import { env } from "../config/env.js";
 import type {
@@ -21,6 +22,9 @@ import type {
 
 export class PricingService {
   private readonly FX_CACHE_KEY = "pricing:fx_rates:usd";
+  private readonly GLOBAL_PRICING_NS_KEY = "pricing:v1:ns:global";
+  private readonly globalNsFallback = { value: 1 };
+  private readonly productNsFallbacks = new Map<string, { value: number }>();
   private inFlightProductPrices = new Map<string, Promise<any>>();
   private readonly DEFAULT_RATES: Record<string, number> = {
     USD: 1.0,
@@ -93,27 +97,61 @@ export class PricingService {
 
     return 1.0;
   }
+  private getProductNsFallback(productId: string): { value: number } {
+    let entry = this.productNsFallbacks.get(productId);
+    if (!entry) {
+      entry = { value: 1 };
+      this.productNsFallbacks.set(productId, entry);
+    }
+    return entry;
+  }
+
   /**
-   * Invalidates Redis cache for product pricing (called on price/rule/currency changes)
+   * O(1) namespace-versioned cache invalidation for product pricing.
+   * Eliminates blocking Redis `KEYS *` scans during price, rule, or FX mutations.
    */
   public async invalidateProductPricing(productId?: string) {
     try {
       if (productId) {
-        const keys = await redis.client.keys(
-          `*pricing:product:*:${productId}:*`,
+        await bumpNamespaceVersion(
+          redis.client,
+          `pricing:v1:ns:product:${productId}`,
+          this.getProductNsFallback(productId),
         );
-        if (keys.length > 0) {
-          await redis.client.del(...keys);
-        }
       } else {
-        const keys = await redis.client.keys(`*pricing:product:*`);
-        if (keys.length > 0) {
-          await redis.client.del(...keys);
-        }
+        await bumpNamespaceVersion(
+          redis.client,
+          this.GLOBAL_PRICING_NS_KEY,
+          this.globalNsFallback,
+        );
       }
     } catch {
       // Redis failover
     }
+  }
+
+  /**
+   * Builds the namespace-versioned Redis cache key for a product price lookup.
+   */
+  public async buildProductPriceCacheKey(
+    productId: string,
+    targetCurrency = "USD",
+    priceListCode?: string | null,
+  ): Promise<string> {
+    const normCurrency = targetCurrency.toUpperCase();
+    const [globalVer, productVer] = await Promise.all([
+      getNamespaceVersion(
+        redis.client,
+        this.GLOBAL_PRICING_NS_KEY,
+        this.globalNsFallback,
+      ).catch(() => this.globalNsFallback.value),
+      getNamespaceVersion(
+        redis.client,
+        `pricing:v1:ns:product:${productId}`,
+        this.getProductNsFallback(productId),
+      ).catch(() => this.getProductNsFallback(productId).value),
+    ]);
+    return `pricing:product:v${globalVer}:${productVer}:${priceListCode || "default"}:${productId}:${normCurrency}`;
   }
 
   /**
@@ -126,7 +164,11 @@ export class PricingService {
     priceListCode?: string | null,
   ) {
     const normCurrency = targetCurrency.toUpperCase();
-    const cacheKey = `pricing:product:${priceListCode || "default"}:${productId}:${normCurrency}`;
+    const cacheKey = await this.buildProductPriceCacheKey(
+      productId,
+      normCurrency,
+      priceListCode,
+    );
 
     // 1. Check Redis cache
     try {

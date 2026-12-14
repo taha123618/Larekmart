@@ -49,11 +49,61 @@ export function markProductBloomWarmed(warmed: boolean = true): void {
   bloomWarmed = warmed;
 }
 
-/** Registers a known product ID in the Bloom filter. */
-export function registerKnownProductId(id: number | string): void {
+/** Redis Pub/Sub channel fanning out newly created product IDs to all pods. */
+export const PRODUCT_BLOOM_SYNC_CHANNEL = "product:v1:bloom:sync";
+
+let bloomSubClient: ReturnType<typeof redis.client.duplicate> | null = null;
+
+/**
+ * Starts the Redis Pub/Sub subscriber that keeps this pod's local Bloom filter
+ * synchronized with product creations performed on sibling pods (eliminating
+ * cross-pod false-negative 404s).
+ */
+export async function startProductBloomSync(): Promise<void> {
+  if (bloomSubClient) return;
+  try {
+    const sub = redis.client.duplicate();
+    sub.on("error", () => {
+      // Non-fatal: Bloom filter degrades gracefully if Redis Pub/Sub disconnects
+    });
+    sub.on("message", (channel: string, message: string) => {
+      if (channel === PRODUCT_BLOOM_SYNC_CHANNEL && message) {
+        productBloom.add(message.trim());
+      }
+    });
+    await sub.subscribe(PRODUCT_BLOOM_SYNC_CHANNEL);
+    bloomSubClient = sub;
+  } catch {
+    // Best-effort startup when Redis is unavailable
+  }
+}
+
+/** Gracefully closes the Bloom sync Redis Pub/Sub subscriber. */
+export async function stopProductBloomSync(): Promise<void> {
+  if (!bloomSubClient) return;
+  const sub = bloomSubClient;
+  bloomSubClient = null;
+  try {
+    await sub.unsubscribe(PRODUCT_BLOOM_SYNC_CHANNEL);
+    await sub.quit();
+  } catch {
+    sub.disconnect();
+  }
+}
+
+/** Registers a known product ID locally and broadcasts it to sibling pods. */
+export function registerKnownProductId(
+  id: number | string,
+  options?: { broadcast?: boolean },
+): void {
   const key = String(id).trim();
   if (key) {
     productBloom.add(key);
+    if (options?.broadcast !== false) {
+      void redis.client
+        .publish(PRODUCT_BLOOM_SYNC_CHANNEL, key)
+        .catch(() => {});
+    }
   }
 }
 

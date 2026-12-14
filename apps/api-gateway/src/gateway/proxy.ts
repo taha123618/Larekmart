@@ -10,6 +10,7 @@ import {
 } from "../auth/authorization.js";
 import { GATEWAY_HEADERS } from "@repo/types";
 import { gatewayProxyRequestsTotal } from "../observability/metrics.js";
+import { resolveScopedRywClientId } from "../observability/route-label.js";
 import { circuitBreaker } from "../resilience/circuit-breaker.js";
 import {
   isReadYourWritesActive,
@@ -78,12 +79,20 @@ export async function registerProxyRoutes(
           await requireAuth(req, reply);
         }
 
-        // Check for active Read-Your-Writes consistency lease
-        const rywClientId =
-          req.authUserId ||
-          (req.headers[GATEWAY_HEADERS.CLIENT_SESSION_ID] as string) ||
-          (req.headers[GATEWAY_HEADERS.GUEST_TOKEN] as string) ||
-          req.ip;
+        // Scoped Read-Your-Writes check: only for GET/HEAD reads on replica-backed services
+        // with an explicit user/session/guest identity (avoids Redis round-trips on mutations,
+        // non-replica services, and NAT IP collisions for anonymous traffic).
+        const rywClientId = resolveScopedRywClientId({
+          method: req.method,
+          serviceName: route.serviceName,
+          authUserId: req.authUserId,
+          clientSessionId: req.headers[GATEWAY_HEADERS.CLIENT_SESSION_ID] as
+            | string
+            | undefined,
+          guestToken: req.headers[GATEWAY_HEADERS.GUEST_TOKEN] as
+            | string
+            | undefined,
+        });
         if (rywClientId) {
           try {
             const isRyw = await isReadYourWritesActive(

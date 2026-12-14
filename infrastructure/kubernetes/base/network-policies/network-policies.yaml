@@ -225,7 +225,9 @@ spec:
         - protocol: TCP
           port: 9092   # Kafka
         - protocol: TCP
-          port: 6379   # Redis
+          port: 6379   # Redis Cache (volatile)
+        - protocol: TCP
+          port: 6380   # Redis State (noeviction)
         - protocol: TCP
           port: 6432   # PgBouncer
         - protocol: TCP
@@ -258,3 +260,21 @@ spec:
       ports:
         - protocol: TCP
           port: 443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-backend-to-redis-state
+  namespace: larekmart
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: redis-state
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 6380

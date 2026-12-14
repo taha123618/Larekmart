@@ -26,6 +26,7 @@ import {
   gateway4xxTotal,
   gateway5xxTotal,
 } from "./observability/metrics.js";
+import { normalizeGatewayRoute } from "./observability/route-label.js";
 
 function parseTrustProxy(value: string): FastifyServerOptions["trustProxy"] {
   if (value === "true") return true;
@@ -52,9 +53,12 @@ export async function buildApp(): Promise<FastifyInstance> {
   // 1. Centralized Error Handler
   app.setErrorHandler(globalErrorHandler);
 
-  // Request telemetry metrics
+  // Request telemetry metrics (bounded route label prevents Prometheus cardinality OOM)
   app.addHook("onRequest", async (request) => {
-    gatewayRequestsTotal.inc({ method: request.method, route: request.url });
+    gatewayRequestsTotal.inc({
+      method: request.method,
+      route: normalizeGatewayRoute(request.url, request.routeOptions?.url),
+    });
   });
 
   app.addHook("onResponse", async (request, reply) => {

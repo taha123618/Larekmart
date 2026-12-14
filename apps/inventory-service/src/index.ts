@@ -19,6 +19,7 @@ import { redis } from "./utils/redis.js";
 import { startReservationExpiryWorker } from "./workers/reservation-expiry.worker.js";
 import { startInventoryEventConsumer } from "./workers/inventory-event.consumer.js";
 import { startReservationBatchWorker } from "./workers/reservation-batch.worker.js";
+import { startInventoryOutboxRelay } from "./outbox/inventory-outbox.js";
 
 const port = Number.parseInt(process.env.PORT ?? "8007", 10);
 const health = createHealthRegistry("inventory-service", "1.0.0");
@@ -155,6 +156,7 @@ app.onError((error, c) => {
 });
 
 let stopExpiryWorker: (() => void) | null = null;
+let stopOutboxRelay: (() => void) | null = null;
 
 async function start(): Promise<void> {
   try {
@@ -169,6 +171,7 @@ async function start(): Promise<void> {
     await startInventoryEventConsumer();
     await startReservationBatchWorker();
     stopExpiryWorker = startReservationExpiryWorker();
+    stopOutboxRelay = startInventoryOutboxRelay();
 
     serve({ fetch: app.fetch, port }, () => {
       logger.info(`Inventory service is running on port ${port}`);
@@ -183,6 +186,9 @@ async function shutdown(signal: string): Promise<void> {
   logger.info(`Received ${signal}, shutting down gracefully...`);
   if (stopExpiryWorker) {
     stopExpiryWorker();
+  }
+  if (stopOutboxRelay) {
+    stopOutboxRelay();
   }
   try {
     await consumer.disconnect();

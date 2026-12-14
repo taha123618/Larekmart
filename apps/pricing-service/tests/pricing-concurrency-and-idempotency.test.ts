@@ -46,7 +46,11 @@ async function runConcurrencyAndIdempotencyTests() {
   console.log("\n[Test 2] Product Price Caching & SingleFlight Shielding");
 
   const testProductId = `prod_test_${Date.now()}`;
-  const cacheKey = `pricing:product:default:${testProductId}:USD`;
+  const cacheKey = await pricingService.buildProductPriceCacheKey(
+    testProductId,
+    "USD",
+    null,
+  );
 
   // Seed simulated price in Redis cache
   const simulatedPriceDetails = {
@@ -91,11 +95,21 @@ async function runConcurrencyAndIdempotencyTests() {
   console.log("\n[Test 3] Cache Invalidation on Mutations");
 
   await pricingService.invalidateProductPricing(testProductId);
-  const cacheAfterInvalidation = await redis.client.get(cacheKey);
+  const nextCacheKey = await pricingService.buildProductPriceCacheKey(
+    testProductId,
+    "USD",
+    null,
+  );
+  assert.notEqual(
+    nextCacheKey,
+    cacheKey,
+    "O(1) namespace version bump must rotate the active cache key",
+  );
+  const cacheAfterInvalidation = await redis.client.get(nextCacheKey);
   assert.equal(
     cacheAfterInvalidation,
     null,
-    "Cache entry must be evicted upon product price invalidation",
+    "Rotated namespace cache key must be cold after invalidation",
   );
   console.log(
     "  ✓ Product price cache successfully purged on price modification",

@@ -1,7 +1,7 @@
 import os from "node:os";
 import { randomUUID } from "node:crypto";
 import { withClusterLock } from "@repo/redis";
-import { redis } from "../utils/redis.js";
+import { stateRedis } from "../utils/redis.js";
 import { expirationService } from "../services/expiration.service.js";
 import { logger } from "../observability/metrics.js";
 
@@ -23,7 +23,7 @@ export const startCartExpirationWorker = (intervalMs: number = 60000): void => {
   workerInterval = setInterval(async () => {
     try {
       await withClusterLock(
-        redis.client,
+        stateRedis.client,
         CART_EXPIRATION_LEADER_KEY,
         WORKER_ID,
         async () => {
