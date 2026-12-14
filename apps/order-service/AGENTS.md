@@ -34,10 +34,11 @@ It consumes `payment.successful` to create orders and publishes `order.created` 
 ## Persistence
 
 - Mongoose via `@repo/order-db`. Use `Order`, `OrderStatus`, `OrderSchemaType`, `OutboxEvent`,
-  and `connectOrderDB` as the public surface.
-- Horizontal Sharding & Indexes: `Order` collection enforces horizontal hashed sharding on `{ userId: "hashed" }`.
+  `SagaEarlyAck`, and `connectOrderDB` as the public surface.
+- Horizontal Sharding & Indexes: `Order` collection enforces horizontal hashed sharding on `{ userId: "hashed" }` and a partial unique index on `{ paymentSessionId: 1 }` (`unique: true`, `partialFilterExpression: { paymentSessionId: { $type: "string" } }`) for atomic race-safe Stripe idempotency (allowing unlimited `null` COD orders).
   Multi-seller queries and saga status queries are protected by compound scatter-gather mitigation indexes
   (`{ sellerId: 1, createdAt: -1 }`, `{ "products.sellerId": 1, createdAt: -1 }`, and `{ status: 1, createdAt: -1 }`).
+- Durable Early-ACK Inbox (`SagaEarlyAck`): Persists early `inventory.stock.sold` and `tax.calculation.completed` confirmations durably in MongoDB (with State Redis as best-effort fast cache only) so confirmations arriving prior to order creation or during Redis outages are never lost, and enables timeout sweeper reconciliation (`reconcilePendingOrder`) before triggering refunds.
 - Outbox collection (`OutboxEvent`) records all lifecycle events inside atomic MongoDB transactions
   alongside `Order` document changes to guarantee zero event loss (Transactional Outbox pattern).
 - Do not create ad-hoc Mongo clients or bypass the shared model.
@@ -75,7 +76,7 @@ It consumes `payment.successful` to create orders and publishes `order.created` 
   - Retention: Events are automatically pruned after 7 days via MongoDB TTL index on `publishedAt`.
 - This service publishes `order.created`, `order.confirmed`, `order.cancelled`, `payment.refund.requested`, `inventory.reservation.cancelled`, and `tax.calculation.voided`.
 - Use the `{ value: payload }` envelope and read `message.value` in handlers.
-- Because subscriptions use `fromBeginning: true`, handlers must be tolerant of re-processing.
+- Subscriptions default to `fromBeginning: false` via `@repo/kafka`, and all saga handlers remain idempotent with atomic conditional `findOneAndUpdate` transitions and Mongo `E11000` duplicate-key recovery.
 - If you change a payload, update the producer, every consumer, `@repo/types`, and
   `docs/EVENT-DRIVEN-ARCHITECTURE.md` together.
 
@@ -91,7 +92,7 @@ It consumes `payment.successful` to create orders and publishes `order.created` 
 ## Error handling
 
 - Return `{ message }` JSON with the correct status.
-- Kafka handlers must catch and log so a bad message does not kill the consumer loop.
+- Kafka saga handlers MUST propagate retryable database, durable-inbox, and outbox errors to `@repo/kafka` (never swallow failures and silently commit offsets); `@repo/kafka` handles exponential retries and durable `<topic>.dlq` routing.
 - Outbox events retry with exponential backoff up to 5 attempts before remaining in `FAILED` state for dead-letter review.
 
 ## Health and observability

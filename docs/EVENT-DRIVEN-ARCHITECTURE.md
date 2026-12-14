@@ -5,23 +5,24 @@ contract registry: every topic, its payload, who produces it, and who consumes i
 When you change a payload you must update this file, `@repo/types`, the producer, and
 every consumer together.
 
-## Infrastructure
+## Infrastructure & Version Compatibility Matrix
 
-Local Kafka is provided by `packages/kafka/docker-compose.yml`:
+Larekmart runs **ZooKeeper-less KRaft** Apache Kafka **3.8.0** across all environments so local development, CI, staging, and Kubernetes share the same protocol and replication semantics:
 
-- 3 brokers (`confluentinc/cp-kafka:7.5.0`) on `localhost:9094`, `:9095`, `:9096`
-- ZooKeeper on `:2181`
-- Kafka UI on `http://localhost:8080`
-- `KAFKA_CLUSTER_ID`-style fixed `CLUSTER_ID`, replication factor 3 for internal topics
+| Environment                                                                | Topology                                                                            | Image / Operator                                               | Replication & ISR               | Topic Provisioning                                                                                                                                                 |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Local (`packages/kafka/docker-compose.yml`)                                | 3-node KRaft (`127.0.0.1:9094-9096`) + Kafka UI (`127.0.0.1:8080`)                  | `apache/kafka:3.8.0` + `provectuslabs/kafka-ui:v0.7.2`         | `RF=3`, `min.insync.replicas=2` | Explicit (`KAFKA_AUTO_CREATE_TOPICS_ENABLE=false`); run `pnpm --filter @repo/kafka topics:init`                                                                    |
+| Root Compose (`docker-compose.yml` / `docker/kafka/Dockerfile`)            | 3-node KRaft (`kafka`, `kafka-broker-2`, `kafka-broker-3`)                          | `apache/kafka:3.8.0`                                           | `RF=3`, `min.insync.replicas=2` | Dedicated topic initializer (`init-topics.ts`)                                                                                                                     |
+| Kubernetes (`infrastructure/kubernetes/base/messaging/kafka-cluster.yaml`) | 3-node Strimzi KRaft (`kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092`) | Strimzi Kafka `3.8.0` (`inter.broker.protocol.version: "3.8"`) | `RF=3`, `min.insync.replicas=2` | Explicit (`auto.create.topics.enable: "false"`); KEDA scales `email-service`, `notification-service`, and `analytic-service` against the Strimzi bootstrap service |
 
-Start it with:
+Start the standalone local cluster with:
 
 ```bash
 docker compose -f packages/kafka/docker-compose.yml up -d
+pnpm --filter @repo/kafka topics:init
 ```
 
-The client is created with `createKafkaClient(<serviceName>)`, which sets `clientId` and
-the three broker addresses (currently hardcoded in `packages/kafka/src/client.ts`).
+The client is created with `createKafkaClient(<serviceName>)` (`packages/kafka/src/client.ts`), which resolves brokers from `KAFKA_BROKERS` (defaulting to `localhost:9094,localhost:9095,localhost:9096`) and isolates the Node 20+ KafkaJS 2.x compatibility shim in `packages/kafka/src/kafkajs-compat.ts` (version-gated to `2.x`, opt-out via `KAFKAJS_DISABLE_NODE20_PATCH=true`).
 
 ## Conventions
 
@@ -45,11 +46,18 @@ the three broker addresses (currently hardcoded in `packages/kafka/src/client.ts
   ]);
   ```
 
-- **Consumer groups:** one per service (`<service>-group`, or the service name for
+- **Consumer groups:** one per service (`<service>-group`, or `email-service` for
   `email-service`). A topic is subscribed once per consumer instance.
-- **Delivery:** subscriptions use `fromBeginning: true`. A new consumer group therefore
-  replays the topic's history — make handlers tolerant of re-processing.
-- **Failure handling & Dead-Letter Queue (DLQ):** The consumer wrapper in `@repo/kafka` incorporates intelligent poison-pill isolation. Malformed payloads or deterministic schema decode errors (`SyntaxError`, `ZodError`) fast-fail immediately to `<topic>.dlq` on attempt 1 without retry loops. Transient operational errors (database timeouts, lock contention) retry with exponential backoff (1s, 2s, 4s) before routing to `<topic>.dlq` with comprehensive diagnostics headers (`x-original-topic`, `x-error-message`, `x-is-poison-pill`, `x-attempt-count`). Offsets commit cleanly, ensuring partitions never stall.
+- **Explicit replay policy (`fromBeginning`):** Subscriptions default to `fromBeginning: false` (overridable via `KAFKA_FROM_BEGINNING=true`, consumer-level `ConsumerRetryOptions.fromBeginning`, or per-topic `fromBeginning: true`) so new side-effecting business consumer groups do not accidentally replay retained historical payment, inventory, or order events. Read-model rebuilders and backfill workers opt in explicitly. All handlers must still be idempotent for at-least-once delivery.
+- **Topic provisioning consolidation:** `autoCreateTopics` defaults to `false` in `NODE_ENV=production` so application consumers fail fast if required topics were not provisioned by `init-topics.ts` or Strimzi `KafkaTopic` manifests. In non-production dev/test environments, fallback creation queries `admin.describeCluster()` and applies the shared `getTopicReplicationFactor(brokerCount)` + `getTopicConfigEntries(rf)` policy (`RF=3`, `min.insync.replicas=2` on 3-broker clusters — never hardcoded `RF=1`).
+- **Failure handling, DLQ Durability & Offset Safety:** Both single-message (`eachMessage`) and micro-batch (`eachBatch`) consumers in `@repo/kafka` enforce a strict durability invariant: **offsets NEVER advance until either the handler succeeds OR the message is durably persisted to `<topic>.dlq`**.
+  - Malformed JSON (`SyntaxError`) or deterministic schema validation errors (`ZodError`, `ValidationError`) bypass retries on attempt 1 and route immediately to `<topic>.dlq` in both single and batch paths.
+  - Transient errors retry with exponential backoff (1s, 2s, 4s) before routing to `<topic>.dlq` with diagnostic headers (`x-original-topic`, `x-error-message`, `x-is-poison-pill`, `x-attempt-count`).
+  - If DLQ publishing fails (or `enableDlq: false`), the error propagates directly out of `eachMessage` / `eachBatch` before `resolveOffset` or `commitOffsetsIfNecessary`, preventing silent message loss.
+- **Order Checkout Saga Durability & Reconciliation (`order-service` + `@repo/order-db`):**
+  - `Order.paymentSessionId` enforces a MongoDB partial unique index (`{ paymentSessionId: 1 }`, `unique: true`, `partialFilterExpression: { paymentSessionId: { $type: "string" } }`) with atomic `E11000` duplicate-key recovery in `createOrder()` (allowing unlimited `null` COD orders while eliminating concurrent duplicate-order races).
+  - Early `inventory.stock.sold` and `tax.calculation.completed` confirmations arriving before order creation are durably persisted to the MongoDB `SagaEarlyAck` inbox (with State Redis as a best-effort fast cache only). All saga handlers propagate retryable DB/outbox errors to Kafka so confirmations are never silently dropped.
+  - Before the 60s timeout sweeper (`processPendingConfirmationTimeouts`) triggers compensation/refund, `reconcilePendingOrder()` checks durable `SagaEarlyAck` records and promotes orders whose confirmations already arrived straight to `confirmed`.
 - **Real-Time CDC Outbox Streaming (Debezium Server):** In transactional relational databases (`inventory_db`, `payout_db`), events are persisted atomically to an `outbox_events` table (`aggregatetype`, `aggregateid`, `type`, `payload`) inside the primary business transaction. A lightweight, standalone Debezium Server container (`docker-compose.cdc.yml`) streams WAL changes via PostgreSQL logical replication (`pgoutput`). The Debezium Outbox Event Router SMT intercepts rows, routes the clean JSON payload to the Kafka topic designated by `type`, and partitions records by `aggregateid`, delivering sub-5ms event dispatch with zero polling overhead or database table locks.
 - **Distributed Tracing (W3C Trace Context) & Outbox Trace Continuity:** Producers in `@repo/kafka` automatically inject active OpenTelemetry trace context headers (`traceparent`, `x-correlation-id`) into Kafka record headers. In transactional outbox services (`order-service`), `OutboxEvent` documents preserve these transport headers during checkout; when asynchronous background sweepers publish events to Kafka, `publishOutboxEvent` runs within `runWithTraceContext` and forwards the original headers. Consumer wrappers extract these headers and link span contexts, establishing continuous trace lineage from the customer's checkout HTTP request through the outbox, across Kafka message queues, to downstream consumer workers in Grafana Tempo.
 - **Event Consumer Idempotency:** Consumers enforce deduplication using `@repo/redis`'s atomic helper `claimEventIdempotency(redisClient, eventId, ttlSeconds)`. By executing `SET idempotency:event:{eventId} 1 EX {ttl} NX`, only the first consumer invocation proceeds to process the event, neutralizing Kafka at-least-once duplicate deliveries without redundant database lookups.

@@ -250,6 +250,16 @@ spec:
           port: 3100   # Loki
         - protocol: TCP
           port: 8080   # API Gateway
+    # Allow cross-namespace egress to Strimzi Kafka brokers in the `kafka` namespace
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kafka
+      ports:
+        - protocol: TCP
+          port: 9092   # Strimzi internal plain listener
+        - protocol: TCP
+          port: 9093   # Strimzi internal TLS listener
     # Allow HTTPS egress for external third-party APIs (Stripe, Clerk, Resend)
     - to:
         - ipBlock:

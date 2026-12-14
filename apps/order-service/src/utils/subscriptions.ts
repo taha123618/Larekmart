@@ -64,42 +64,28 @@ export const runKafkaSubscriptions = async () => {
     {
       topicName: "shipment.created",
       topicHandler: async (message) => {
-        try {
-          const { Order } = await import("@repo/order-db");
-          const payload = message.value;
-          if (payload?.orderId && payload?.trackingNumber) {
-            await Order.findByIdAndUpdate(payload.orderId, {
-              trackingNumber: payload.trackingNumber,
-              carrier: payload.carrier,
-              status: "shipped",
-            });
-          }
-        } catch (err) {
-          console.warn(
-            "[order-service] Failed to link shipment to order:",
-            err,
-          );
+        const { Order } = await import("@repo/order-db");
+        const payload = message.value;
+        if (payload?.orderId && payload?.trackingNumber) {
+          await Order.findByIdAndUpdate(payload.orderId, {
+            trackingNumber: payload.trackingNumber,
+            carrier: payload.carrier,
+            status: "shipped",
+          });
         }
       },
     },
     {
       topicName: "return.completed",
       topicHandler: async (message) => {
-        try {
-          const { Order } = await import("@repo/order-db");
-          const payload = message.value;
-          if (payload?.orderId) {
-            await Order.findByIdAndUpdate(payload.orderId, {
-              status: "refunded",
-            });
-            console.log(
-              `[order-service] Order ${payload.orderId} marked refunded via return.completed`,
-            );
-          }
-        } catch (err) {
-          console.warn(
-            "[order-service] Failed to update order on return.completed:",
-            err,
+        const { Order } = await import("@repo/order-db");
+        const payload = message.value;
+        if (payload?.orderId) {
+          await Order.findByIdAndUpdate(payload.orderId, {
+            status: "refunded",
+          });
+          console.log(
+            `[order-service] Order ${payload.orderId} marked refunded via return.completed`,
           );
         }
       },

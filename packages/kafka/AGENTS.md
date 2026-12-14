@@ -29,14 +29,14 @@ Current helper surface is intentionally small. Expose helpers, not raw clients.
 - Subscriptions: `[{ topicName, topicHandler }]`. A topic appears once per consumer.
 - Consumer groups: one per service, named `<service>-group` or the service name for
   `email-service`.
-- `fromBeginning: true` is the current delivery behavior. New consumer groups replay topic
-  history; keep handlers defensive and idempotent-friendly.
+- `fromBeginning` defaults to `false` (configurable per consumer via `ConsumerRetryOptions.fromBeginning`, per topic via `{ topicName, topicHandler, fromBeginning }`, or globally via `KAFKA_FROM_BEGINNING=true`). Side-effecting business consumers do not replay history unexpectedly; backfill/replay consumers opt in explicitly. Keep handlers idempotent for at-least-once delivery.
+- `autoCreateTopics` defaults to `false` in `NODE_ENV=production` (failing fast if topics are not provisioned by `init-topics.ts` / Strimzi) and dynamically mirrors the central `RF=3` / `min.insync.replicas=2` policy in dev/test via `admin.describeCluster()`.
 
 ## Local infrastructure
 
-- `packages/kafka/docker-compose.yml` runs 3 brokers (`confluentinc/cp-kafka:7.5.0`) on
-  `localhost:9094`, `:9095`, `:9096`, plus ZooKeeper `:2181` and Kafka UI `:8080`.
-- Start it with `docker compose -f packages/kafka/docker-compose.yml up -d`.
+- `packages/kafka/docker-compose.yml` runs 3 KRaft (ZooKeeper-less) brokers (`apache/kafka:3.8.0`, matching Strimzi `3.8.0`) on
+  `127.0.0.1:9094`, `:9095`, `:9096` and Kafka UI (`provectuslabs/kafka-ui:v0.7.2`) on `127.0.0.1:8080`, with `RF=3`, `min.insync.replicas=2`, and `KAFKA_AUTO_CREATE_TOPICS_ENABLE=false`.
+- Start it with `docker compose -f packages/kafka/docker-compose.yml up -d && pnpm --filter @repo/kafka topics:init`.
 - Broker ports are bound to `127.0.0.1` only: a PLAINTEXT broker reachable from the
   network lets any peer impersonate any service on the event bus. Do not re-publish
   these ports on `0.0.0.0`; SASL/SCRAM + ACLs are required before any shared exposure.
@@ -48,10 +48,10 @@ Current helper surface is intentionally small. Expose helpers, not raw clients.
 ## Error handling & Dead-Letter Queue (DLQ)
 
 - `createConsumer` implements automated retry and Dead-Letter Queue routing by default (`ConsumerRetryOptions`):
-  - **Poison-Pill Fast-Fail**: Non-transient errors (such as `SyntaxError` on malformed JSON or `ZodError` schema validation failures) bypass retries and route directly to `<topic>.dlq` on attempt 1.
+  - **Poison-Pill Fast-Fail (Single & Batch)**: Non-transient errors (`SyntaxError`, `ZodError`, `ValidationError`) bypass retries and route directly to `<topic>.dlq` on attempt 1 in both `subscribe()` and `subscribeBatch()`.
   - **Exponential Backoff**: Transient handler errors retry up to `maxRetries` (default 3) with exponential backoff (default 1s, 2s, 4s).
-  - **Terminal DLQ Routing**: If retries are exhausted, the message is dispatched to `<topic>.dlq` with failure metadata headers (`x-original-topic`, `x-original-partition`, `x-original-offset`, `x-consumer-group`, `x-error-message`, `x-attempt-count`, `x-is-poison-pill`, `x-failed-at`), and the partition offset is committed so partition consumption is not blocked.
-  - An embedded lazy producer is managed automatically per consumer instance and cleanly disconnected on shutdown.
+  - **Strict Offset & DLQ Durability**: Offsets NEVER advance until either the handler succeeds or `<topic>.dlq` publishing succeeds. If the DLQ producer fails (or `enableDlq: false`), the error propagates directly out of `eachMessage` / `eachBatch` before `resolveOffset` or `commitOffsetsIfNecessary`.
+  - **Isolated KafkaJS Compatibility Shim**: Node 20+ KafkaJS 2.x compatibility guards live in `src/kafkajs-compat.ts` (version-gated to `2.x`, opt-out via `KAFKAJS_DISABLE_NODE20_PATCH=true`).
 
 ## DLQ Operations & Guarded Replay Engine
 

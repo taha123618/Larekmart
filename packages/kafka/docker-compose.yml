@@ -2,7 +2,7 @@ name: larekmart-kafka
 
 services:
   kafka-broker-1:
-    image: apache/kafka:latest
+    image: apache/kafka:3.8.0
     container_name: kafka-broker-1
     hostname: kafka-broker-1
 
@@ -23,18 +23,20 @@ services:
       # KRaft controller quorum
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-broker-1:9093,2@kafka-broker-2:9093,3@kafka-broker-3:9093
 
-      # Cluster defaults
+      # Cluster defaults (aligned with Strimzi 3.8.0 production topology)
       KAFKA_NUM_PARTITIONS: 3
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+      KAFKA_MIN_INSYNC_REPLICAS: 2
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
 
-      # Development convenience
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      # Explicit topic provisioning via `pnpm --filter @repo/kafka topics:init`
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
 
     ports:
-      - "9094:9094"
+      - "127.0.0.1:9094:9094"
 
     volumes:
       - kafka-broker-1-data:/var/lib/kafka/data
@@ -43,7 +45,7 @@ services:
       - kafka-network
 
   kafka-broker-2:
-    image: apache/kafka:latest
+    image: apache/kafka:3.8.0
     container_name: kafka-broker-2
     hostname: kafka-broker-2
 
@@ -64,18 +66,20 @@ services:
       # KRaft controller quorum
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-broker-1:9093,2@kafka-broker-2:9093,3@kafka-broker-3:9093
 
-      # Cluster defaults
+      # Cluster defaults (aligned with Strimzi 3.8.0 production topology)
       KAFKA_NUM_PARTITIONS: 3
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+      KAFKA_MIN_INSYNC_REPLICAS: 2
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
 
-      # Development convenience
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      # Explicit topic provisioning via `pnpm --filter @repo/kafka topics:init`
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
 
     ports:
-      - "9095:9095"
+      - "127.0.0.1:9095:9095"
 
     volumes:
       - kafka-broker-2-data:/var/lib/kafka/data
@@ -84,7 +88,7 @@ services:
       - kafka-network
 
   kafka-broker-3:
-    image: apache/kafka:latest
+    image: apache/kafka:3.8.0
     container_name: kafka-broker-3
     hostname: kafka-broker-3
 
@@ -105,18 +109,20 @@ services:
       # KRaft controller quorum
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-broker-1:9093,2@kafka-broker-2:9093,3@kafka-broker-3:9093
 
-      # Cluster defaults
+      # Cluster defaults (aligned with Strimzi 3.8.0 production topology)
       KAFKA_NUM_PARTITIONS: 3
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+      KAFKA_MIN_INSYNC_REPLICAS: 2
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
 
-      # Development convenience
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      # Explicit topic provisioning via `pnpm --filter @repo/kafka topics:init`
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
 
     ports:
-      - "9096:9096"
+      - "127.0.0.1:9096:9096"
 
     volumes:
       - kafka-broker-3-data:/var/lib/kafka/data
@@ -125,17 +131,17 @@ services:
       - kafka-network
 
   kafka-ui:
-    image: provectuslabs/kafka-ui:latest
+    image: provectuslabs/kafka-ui:v0.7.2
     container_name: kafka-ui
 
     environment:
       KAFKA_CLUSTERS_0_NAME: local-cluster
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-broker-1:9092,kafka-broker-2:9092,kafka-broker-3:9092
       KAFKA_CLUSTERS_0_READONLY: "false"
-      KAFKA_CLUSTERS_0_TOPIC_AUTO_CREATE: "true"
+      KAFKA_CLUSTERS_0_TOPIC_AUTO_CREATE: "false"
 
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
 
     depends_on:
       - kafka-broker-1

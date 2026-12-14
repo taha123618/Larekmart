@@ -6,7 +6,11 @@ import {
   extractTraceContext,
   runWithTraceContext,
 } from "@repo/monitoring";
-import { getTopicPartitionCount } from "./init-topics.js";
+import {
+  getTopicPartitionCount,
+  getTopicReplicationFactor,
+  getTopicConfigEntries,
+} from "./init-topics.js";
 import { schemaRegistry } from "./schema-registry/client.js";
 
 /** Delay before the first retry during consumer connect/subscribe; doubles on every attempt. */
@@ -44,6 +48,20 @@ export interface ConsumerRetryOptions {
    * Defaults to `".dlq"`.
    */
   dlqTopicSuffix?: string;
+  /**
+   * Explicit replay setting for new consumer groups without committed offsets.
+   * Defaults to `false` (or `true` when `KAFKA_FROM_BEGINNING=true`) so side-effecting
+   * business consumers do not accidentally replay historical events. Operational
+   * replay or read-model backfill consumers should opt in explicitly.
+   */
+  fromBeginning?: boolean;
+  /**
+   * Controls whether the consumer may auto-create missing topics on startup.
+   * Defaults to `false` when `NODE_ENV=production` (requiring topics to be provisioned
+   * via `init-topics` or Strimzi `KafkaTopic` manifests) and `true` in non-production
+   * environments, unless overridden via `KAFKA_AUTO_CREATE_TOPICS`.
+   */
+  autoCreateTopics?: boolean;
 }
 
 export interface KafkaBatchItem<T = unknown> {
@@ -60,6 +78,8 @@ export interface KafkaBatchItem<T = unknown> {
 export interface KafkaBatchConsumerConfig<T = unknown> {
   topicName: string;
   batchSize?: number;
+  /** Optional per-topic override for `fromBeginning` replay behavior. */
+  fromBeginning?: boolean;
   topicHandler: (batch: KafkaBatchItem<T>[]) => Promise<void>;
 }
 
@@ -105,19 +125,35 @@ export const createConsumer = (
     initialRetryDelayMs = 1_000,
     backoffMultiplier = 2,
     dlqTopicSuffix = ".dlq",
+    fromBeginning: defaultFromBeginning = process.env.KAFKA_FROM_BEGINNING ===
+      "true",
+    autoCreateTopics = process.env.KAFKA_AUTO_CREATE_TOPICS === "true"
+      ? true
+      : process.env.KAFKA_AUTO_CREATE_TOPICS === "false"
+        ? false
+        : process.env.NODE_ENV !== "production",
   } = options;
 
   let dlqProducer: Producer | null = null;
 
   const getDlqProducer = async (): Promise<Producer> => {
     if (!dlqProducer) {
-      dlqProducer = kafka.producer();
-      await dlqProducer.connect();
+      const nextProducer = kafka.producer();
+      await nextProducer.connect();
+      dlqProducer = nextProducer;
       logger.info(`Kafka DLQ producer connected for group [${groupId}]`);
     }
     return dlqProducer;
   };
 
+  /**
+   * Durably persists a failed message to `<topic><dlqTopicSuffix>`.
+   *
+   * CRITICAL DURABILITY INVARIANT:
+   * - Never swallows DLQ publish errors and never returns silently when DLQ is disabled.
+   * - Propagates errors to the caller (`eachMessage` / `eachBatch`) so KafkaJS NEVER
+   *   commits offsets for messages that were neither processed nor persisted to the DLQ.
+   */
   const dispatchToDlq = async (params: {
     topic: string;
     partition: number;
@@ -128,7 +164,14 @@ export const createConsumer = (
     attemptCount: number;
     isPoisonPill: boolean;
   }): Promise<void> => {
-    if (!enableDlq) return;
+    if (!enableDlq) {
+      logger.error(
+        `DLQ is disabled for group [${groupId}]; propagating failure for [${params.topic}] offset ${params.offset} so offset is not committed`,
+      );
+      throw params.error instanceof Error
+        ? params.error
+        : new Error(String(params.error));
+    }
 
     const dlqTopic = `${params.topic}${dlqTopicSuffix}`;
     const errorMessage =
@@ -180,6 +223,7 @@ export const createConsumer = (
         logger,
         context: `consumer.dlq_dispatch_failed:${params.topic}`,
       });
+      throw dlqErr;
     }
   };
 
@@ -210,54 +254,83 @@ export const createConsumer = (
 
   const ensureTopicsExist = async (topicNames: string[]) => {
     if (typeof (kafka as any).admin !== "function") return;
+    const admin = kafka.admin();
+    let connected = false;
     try {
-      const admin = kafka.admin();
       await admin.connect();
-      try {
-        const existingTopics = await admin.listTopics();
-        const existingSet = new Set(existingTopics);
-        const existingNormalized = new Set(
-          existingTopics.map((t) => t.replace(/\./g, "_")),
+      connected = true;
+
+      const existingTopics = await admin.listTopics();
+      const existingSet = new Set(existingTopics);
+      const existingNormalized = new Set(
+        existingTopics.map((t) => t.replace(/\./g, "_")),
+      );
+      const missingTopics = topicNames.filter(
+        (t) =>
+          !existingSet.has(t) && !existingNormalized.has(t.replace(/\./g, "_")),
+      );
+
+      if (missingTopics.length === 0) return;
+
+      if (!autoCreateTopics) {
+        throw new Error(
+          `Missing required Kafka topics for group [${groupId}] with autoCreateTopics disabled: ${missingTopics.join(", ")}. Provision topics via @repo/kafka topics:init or Strimzi KafkaTopic manifests.`,
         );
-        const missingTopics = topicNames.filter(
-          (t) =>
-            !existingSet.has(t) &&
-            !existingNormalized.has(t.replace(/\./g, "_")),
-        );
-        if (missingTopics.length > 0) {
-          logger.info(
-            `Auto-creating missing topics before consumer subscribe: ${missingTopics.join(", ")}`,
-          );
-          try {
-            await admin.createTopics({
-              topics: missingTopics.map((topic) => ({
-                topic,
-                numPartitions: getTopicPartitionCount(topic),
-                replicationFactor: 1,
-              })),
-              waitForLeaders: true,
-              timeout: 15_000,
-            });
-            await sleep(500);
-          } catch (createErr) {
-            logger.warn(
-              `Could not auto-create missing topics: ${String(createErr)}`,
-            );
-          }
-        }
-      } finally {
-        await admin.disconnect().catch(() => {});
       }
+
+      // Match central initializer replication & ISR policy instead of hardcoding RF=1
+      let brokerCount = 1;
+      if (typeof (admin as any).describeCluster === "function") {
+        try {
+          const cluster = await admin.describeCluster();
+          brokerCount = Math.max(1, cluster.brokers.length);
+        } catch (clusterErr) {
+          logger.warn(
+            `Could not describe Kafka cluster (${String(clusterErr)}); defaulting brokerCount=1`,
+          );
+        }
+      }
+
+      const replicationFactor = getTopicReplicationFactor(brokerCount);
+      const configEntries = getTopicConfigEntries(replicationFactor);
+
+      logger.info(
+        `Auto-creating missing topics before consumer subscribe (brokers=${brokerCount}, rf=${replicationFactor}): ${missingTopics.join(", ")}`,
+      );
+      await admin.createTopics({
+        topics: missingTopics.map((topic) => ({
+          topic,
+          numPartitions: getTopicPartitionCount(topic),
+          replicationFactor,
+          ...(configEntries.length > 0 ? { configEntries } : {}),
+        })),
+        waitForLeaders: true,
+        timeout: 15_000,
+      });
+      await sleep(500);
     } catch (err) {
+      if (!autoCreateTopics) {
+        throw err;
+      }
       logger.warn(
         `Failed to verify or auto-create topics before subscription: ${String(err)}`,
       );
+    } finally {
+      if (connected) {
+        await admin.disconnect().catch(() => {});
+      }
     }
   };
 
   let isConsumerRunning = false;
   let autoRecoveryTimer: NodeJS.Timeout | null = null;
-  const registeredHandlers = new Map<string, (message: any) => Promise<void>>();
+  const registeredHandlers = new Map<
+    string,
+    {
+      topicHandler: (message: any) => Promise<void>;
+      fromBeginning: boolean;
+    }
+  >();
 
   if (
     typeof (consumer as any).on === "function" &&
@@ -294,9 +367,10 @@ export const createConsumer = (
             await connect();
             const topicsToResubscribe = Array.from(
               registeredHandlers.entries(),
-            ).map(([topicName, topicHandler]) => ({
+            ).map(([topicName, entry]) => ({
               topicName,
-              topicHandler,
+              topicHandler: entry.topicHandler,
+              fromBeginning: entry.fromBeginning,
             }));
             await subscribe(topicsToResubscribe);
             logger.info(
@@ -327,14 +401,43 @@ export const createConsumer = (
     }
   };
 
+  const subscribeByReplayPolicy = async (
+    entries: Array<{ topicName: string; fromBeginning: boolean }>,
+  ) => {
+    const replayTrue = entries
+      .filter((e) => e.fromBeginning)
+      .map((e) => e.topicName);
+    const replayFalse = entries
+      .filter((e) => !e.fromBeginning)
+      .map((e) => e.topicName);
+
+    if (replayTrue.length > 0) {
+      await consumer.subscribe({
+        topics: replayTrue,
+        fromBeginning: true,
+      });
+    }
+    if (replayFalse.length > 0) {
+      await consumer.subscribe({
+        topics: replayFalse,
+        fromBeginning: false,
+      });
+    }
+  };
+
   const subscribe = async (
     topics: {
       topicName: string;
       topicHandler: (message: any) => Promise<void>;
+      /** Optional per-topic override for `fromBeginning` replay behavior. */
+      fromBeginning?: boolean;
     }[],
   ) => {
     for (const item of topics) {
-      registeredHandlers.set(item.topicName, item.topicHandler);
+      registeredHandlers.set(item.topicName, {
+        topicHandler: item.topicHandler,
+        fromBeginning: item.fromBeginning ?? defaultFromBeginning,
+      });
     }
 
     if (isConsumerRunning) {
@@ -353,15 +456,18 @@ export const createConsumer = (
       isConsumerRunning = false;
     }
 
-    const allTopicNames = Array.from(registeredHandlers.keys());
+    const allEntries = Array.from(registeredHandlers.entries()).map(
+      ([topicName, entry]) => ({
+        topicName,
+        fromBeginning: entry.fromBeginning,
+      }),
+    );
+    const allTopicNames = allEntries.map((e) => e.topicName);
     await ensureTopicsExist(allTopicNames);
     try {
       await retry(async () => {
         try {
-          await consumer.subscribe({
-            topics: allTopicNames,
-            fromBeginning: true,
-          });
+          await subscribeByReplayPolicy(allEntries);
         } catch (subErr: any) {
           if (
             subErr?.name === "KafkaJSNonRetriableError" &&
@@ -374,10 +480,7 @@ export const createConsumer = (
               `Caught active consumer running state; stopping consumer and retrying subscribe...`,
             );
             await consumer.stop();
-            await consumer.subscribe({
-              topics: allTopicNames,
-              fromBeginning: true,
-            });
+            await subscribeByReplayPolicy(allEntries);
             return;
           }
           if (
@@ -398,7 +501,8 @@ export const createConsumer = (
       isConsumerRunning = true;
       await consumer.run({
         eachMessage: async ({ topic, partition, message }) => {
-          const handler = registeredHandlers.get(topic);
+          const entry = registeredHandlers.get(topic);
+          const handler = entry?.topicHandler;
           if (!handler) return;
 
           const rawValue = message.value?.toString();
@@ -521,13 +625,13 @@ export const createConsumer = (
 
   const subscribeBatch = async (topics: KafkaBatchConsumerConfig[]) => {
     await ensureTopicsExist(topics.map((t) => t.topicName));
+    const batchEntries = topics.map((topic) => ({
+      topicName: topic.topicName,
+      fromBeginning: topic.fromBeginning ?? defaultFromBeginning,
+    }));
     try {
       await retry(
-        () =>
-          consumer.subscribe({
-            topics: topics.map((topic) => topic.topicName),
-            fromBeginning: true,
-          }),
+        () => subscribeByReplayPolicy(batchEntries),
         "subscribeBatch",
       );
 
@@ -660,7 +764,10 @@ export const createConsumer = (
               }
             }
 
-            if (lastError && attempt > maxRetries) {
+            if (lastError) {
+              const poison = isPoisonPill(lastError);
+              const effectiveAttempts =
+                attempt > maxRetries ? maxRetries : attempt;
               captureError(lastError, {
                 serviceName: `kafka-consumer:${groupId}`,
                 logger,
@@ -675,8 +782,8 @@ export const createConsumer = (
                   key: item.key,
                   rawPayload: item.rawPayload,
                   error: lastError,
-                  attemptCount: maxRetries,
-                  isPoisonPill: isPoisonPill(lastError),
+                  attemptCount: effectiveAttempts,
+                  isPoisonPill: poison,
                 });
               }
             }

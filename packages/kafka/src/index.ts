@@ -1,5 +1,9 @@
 export { createKafkaClient } from "./client";
 export {
+  applyKafkaJsNode20Compat,
+  type KafkaJsCompatResult,
+} from "./kafkajs-compat";
+export {
   createProducer,
   type KafkaProducer,
   type KafkaSendOptions,
@@ -10,7 +14,13 @@ export {
   type KafkaBatchItem,
   type KafkaBatchConsumerConfig,
 } from "./consumer";
-export { initializeTopics, ALL_LAREKMART_TOPICS } from "./init-topics";
+export {
+  initializeTopics,
+  ALL_LAREKMART_TOPICS,
+  getTopicPartitionCount,
+  getTopicReplicationFactor,
+  getTopicConfigEntries,
+} from "./init-topics";
 export { initializeSchemas, CORE_EVENT_SCHEMAS } from "./init-schemas";
 export {
   createEventAttestation,

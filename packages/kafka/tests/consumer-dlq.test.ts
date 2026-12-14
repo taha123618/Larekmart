@@ -350,6 +350,251 @@ async function runConsumerDlqTests(): Promise<void> {
       "  ✓ Schema validation failure classified as poison pill; retries bypassed",
     );
 
+    // -------------------------------------------------------------------------
+    // TEST 6: DLQ Producer Failure MUST Propagate (Prevent Silent Offset Commit)
+    // -------------------------------------------------------------------------
+    console.log(
+      "\n6. Testing DLQ producer failure propagates error instead of advancing offset...",
+    );
+    const failingDlqKafka: Kafka = {
+      consumer: () => mockConsumer,
+      producer: () =>
+        ({
+          connect: async () => {},
+          disconnect: async () => {},
+          send: async () => {
+            throw new Error("Kafka broker unreachable during DLQ send");
+          },
+        }) as unknown as Producer,
+    } as unknown as Kafka;
+
+    const consumerDlqFail = createConsumer(
+      failingDlqKafka,
+      "test-dlq-fail-group",
+      {
+        maxRetries: 2,
+        initialRetryDelayMs: 10,
+      },
+    );
+
+    await consumerDlqFail.subscribe([
+      {
+        topicName: "order.dlq.fail",
+        topicHandler: async () => {
+          throw new Error("Downstream DB write failed");
+        },
+      },
+    ]);
+
+    await assert.rejects(
+      () =>
+        invokeMessage({
+          topic: "order.dlq.fail",
+          partition: 0,
+          message: {
+            key: Buffer.from("ord_999"),
+            value: Buffer.from(JSON.stringify({ orderId: "ord_999" })),
+            headers: {},
+            offset: "900",
+            attributes: 0,
+            timestamp: String(Date.now()),
+          },
+          heartbeat: async () => {},
+          pause: () => () => {},
+        }),
+      /Kafka broker unreachable during DLQ send/,
+      "eachMessage MUST reject when DLQ publish fails so KafkaJS does not commit offset",
+    );
+    console.log(
+      "  ✓ DLQ publish failure propagated out of eachMessage (offset protected)",
+    );
+
+    // -------------------------------------------------------------------------
+    // TEST 7: DLQ Producer Failure on Malformed JSON Poison Pill MUST Propagate
+    // -------------------------------------------------------------------------
+    console.log(
+      "\n7. Testing DLQ producer failure on malformed JSON poison pill propagates...",
+    );
+    await assert.rejects(
+      () =>
+        invokeMessage({
+          topic: "order.dlq.fail",
+          partition: 0,
+          message: {
+            key: null,
+            value: Buffer.from("{bad-json-payload"),
+            headers: {},
+            offset: "901",
+            attributes: 0,
+            timestamp: String(Date.now()),
+          },
+          heartbeat: async () => {},
+          pause: () => () => {},
+        }),
+      /Kafka broker unreachable during DLQ send/,
+      "Poison-pill DLQ publish failure MUST reject so offset is not committed",
+    );
+    console.log("  ✓ Poison-pill DLQ failure propagated cleanly");
+
+    // -------------------------------------------------------------------------
+    // TEST 8: enableDlq: false MUST Propagate Failure (Never Silently Drop)
+    // -------------------------------------------------------------------------
+    console.log(
+      "\n8. Testing enableDlq: false propagates handler failure instead of dropping...",
+    );
+    const consumerNoDlq = createConsumer(mockKafka, "test-no-dlq-group", {
+      enableDlq: false,
+      maxRetries: 1,
+      initialRetryDelayMs: 5,
+    });
+
+    await consumerNoDlq.subscribe([
+      {
+        topicName: "payment.no_dlq",
+        topicHandler: async () => {
+          throw new Error("Critical handler failure without DLQ");
+        },
+      },
+    ]);
+
+    await assert.rejects(
+      () =>
+        invokeMessage({
+          topic: "payment.no_dlq",
+          partition: 0,
+          message: {
+            key: null,
+            value: Buffer.from(JSON.stringify({ id: "pay_1" })),
+            headers: {},
+            offset: "902",
+            attributes: 0,
+            timestamp: String(Date.now()),
+          },
+          heartbeat: async () => {},
+          pause: () => () => {},
+        }),
+      /Critical handler failure without DLQ/,
+      "When enableDlq is false, handler error MUST propagate to prevent silent commit",
+    );
+    console.log("  ✓ enableDlq: false propagates error without silent drop");
+
+    // -------------------------------------------------------------------------
+    // TEST 9: Explicit Replay Policy (fromBeginning) & Dynamic RF Provisioning
+    // -------------------------------------------------------------------------
+    console.log(
+      "\n9. Testing explicit fromBeginning policy and dynamic RF topic provisioning...",
+    );
+    const subscribeCalls: Array<{ topics: any; fromBeginning?: boolean }> = [];
+    const createdTopicSpecs: any[] = [];
+
+    const provisioningMockKafka: Kafka = {
+      consumer: () =>
+        ({
+          connect: async () => {},
+          disconnect: async () => {},
+          subscribe: async (cfg: any) => {
+            subscribeCalls.push(cfg);
+          },
+          run: async (config?: ConsumerRunConfig) => {
+            capturedEachMessage = config?.eachMessage ?? null;
+          },
+        }) as unknown as Consumer,
+      producer: () => mockProducer,
+      admin: () =>
+        ({
+          connect: async () => {},
+          disconnect: async () => {},
+          listTopics: async () => [],
+          describeCluster: async () => ({
+            brokers: [
+              { nodeId: 1, host: "b1", port: 9092 },
+              { nodeId: 2, host: "b2", port: 9092 },
+              { nodeId: 3, host: "b3", port: 9092 },
+            ],
+          }),
+          createTopics: async (req: any) => {
+            createdTopicSpecs.push(...req.topics);
+            return true;
+          },
+        }) as any,
+    } as unknown as Kafka;
+
+    const prevRf = process.env.KAFKA_REPLICATION_FACTOR;
+    const prevIsr = process.env.KAFKA_MIN_INSYNC_REPLICAS;
+    delete process.env.KAFKA_REPLICATION_FACTOR;
+    delete process.env.KAFKA_MIN_INSYNC_REPLICAS;
+
+    try {
+      const rfConsumer = createConsumer(
+        provisioningMockKafka,
+        "test-rf-policy-group",
+        {
+          autoCreateTopics: true,
+        },
+      );
+      await rfConsumer.subscribe([
+        { topicName: "order.created", topicHandler: async () => {} },
+        {
+          topicName: "catalog.backfill",
+          fromBeginning: true,
+          topicHandler: async () => {},
+        },
+      ]);
+
+      assert.equal(createdTopicSpecs.length, 2, "Both missing topics created");
+      for (const spec of createdTopicSpecs) {
+        assert.equal(
+          spec.replicationFactor,
+          3,
+          `Topic ${spec.topic} must use dynamic RF=3 on 3-broker cluster (never hardcoded RF=1)`,
+        );
+        assert.deepEqual(
+          spec.configEntries,
+          [{ name: "min.insync.replicas", value: "2" }],
+          `Topic ${spec.topic} must enforce min.insync.replicas=2 at RF=3`,
+        );
+      }
+
+      const replayTrueCall = subscribeCalls.find(
+        (c) => c.fromBeginning === true,
+      );
+      const replayFalseCall = subscribeCalls.find(
+        (c) => c.fromBeginning === false,
+      );
+      assert.deepEqual(
+        replayTrueCall?.topics,
+        ["catalog.backfill"],
+        "Only explicit replay topic subscribes with fromBeginning: true",
+      );
+      assert.deepEqual(
+        replayFalseCall?.topics,
+        ["order.created"],
+        "Default business consumer topic subscribes with fromBeginning: false",
+      );
+
+      // Verify autoCreateTopics: false fails clearly when required topics are absent
+      const strictProdConsumer = createConsumer(
+        provisioningMockKafka,
+        "test-strict-prod-group",
+        { autoCreateTopics: false },
+      );
+      await assert.rejects(
+        () =>
+          strictProdConsumer.subscribe([
+            { topicName: "unprovisioned.topic", topicHandler: async () => {} },
+          ]),
+        /Missing required Kafka topics.*unprovisioned\.topic/,
+        "Consumer with autoCreateTopics: false must fail clearly on missing topics",
+      );
+    } finally {
+      if (prevRf !== undefined) process.env.KAFKA_REPLICATION_FACTOR = prevRf;
+      if (prevIsr !== undefined)
+        process.env.KAFKA_MIN_INSYNC_REPLICAS = prevIsr;
+    }
+    console.log(
+      "  ✓ Dynamic RF=3 + min.insync.replicas=2, strict production missing-topic check, and explicit fromBeginning verified",
+    );
+
     console.log("\n==================================================");
     console.log("🎉 All Kafka Consumer DLQ & Poison-Pill Tests Passed!");
     console.log("==================================================");

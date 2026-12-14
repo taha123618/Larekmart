@@ -1,6 +1,5 @@
-import { Order } from "@repo/order-db";
+import { Order, SagaEarlyAck, type SagaAckType } from "@repo/order-db";
 import {
-  OrderType,
   OrderConfirmedPayload,
   PaymentRefundRequestedPayload,
   OrderCancelledPayload,
@@ -16,9 +15,27 @@ import { createLogger, captureError, measureAsync } from "@repo/monitoring";
 
 const logger = createLogger("order-service:saga-orchestrator");
 
+function isDuplicateKeyError(err: unknown): boolean {
+  return Boolean(
+    err &&
+      typeof err === "object" &&
+      "code" in err &&
+      (err as { code?: unknown }).code === 11000,
+  );
+}
+
+function getRedisEarlyAckKey(ackType: SagaAckType, refKey: string): string {
+  return ackType === "inventory"
+    ? `early_ack:inv:${refKey}`
+    : `early_ack:tax:${refKey}`;
+}
+
 /**
  * Retries finding an order with exponential backoff and jitter to resolve transient
  * race conditions where downstream ACKs arrive before MongoDB persistence completes.
+ *
+ * Database errors propagate immediately so Kafka consumers retry rather than
+ * misclassifying a DB outage as a missing order.
  */
 async function findOrderWithRetry(
   query: any,
@@ -38,41 +55,232 @@ async function findOrderWithRetry(
 }
 
 /**
- * Buffers early saga ACKs in Redis when received prior to MongoDB order document creation.
+ * Durably records an early saga ACK in MongoDB (`SagaEarlyAck` inbox) when received
+ * prior to Order document persistence, then mirrors to State Redis as a best-effort
+ * fast-path cache.
+ *
+ * DURABILITY INVARIANT:
+ * - MongoDB persistence is authoritative: if MongoDB fails, this throws so the Kafka
+ *   consumer retries and NEVER acknowledges a lost confirmation.
+ * - Redis failure is logged and tolerated ONLY after durable MongoDB persistence succeeds.
  */
-async function recordEarlyAck(
-  key: string,
+export async function recordEarlyAck(
+  ackType: SagaAckType,
+  refKey: string,
   value: string,
+  payload?: Record<string, unknown>,
   ttlSeconds = 300,
 ): Promise<void> {
+  await SagaEarlyAck.findOneAndUpdate(
+    { refKey, ackType },
+    {
+      $set: {
+        value,
+        payload: payload ?? null,
+        receivedAt: new Date(),
+      },
+      $setOnInsert: { consumedAt: null },
+    },
+    { upsert: true, new: true },
+  );
+
+  logger.info(
+    `Durably recorded early saga ACK in MongoDB [type=${ackType}, ref=${refKey}]`,
+  );
+
+  const redisKey = getRedisEarlyAckKey(ackType, refKey);
   try {
-    await redis.client.set(key, value, "EX", ttlSeconds);
-    logger.info(
-      `Buffered early saga ACK in Redis [${key}] (TTL ${ttlSeconds}s)`,
-    );
+    await redis.client.set(redisKey, value, "EX", ttlSeconds);
   } catch (err) {
     logger.warn(
-      `Failed to buffer early saga ACK in Redis [${key}]: ${String(err)}`,
+      `Best-effort Redis cache mirror failed for early saga ACK [${redisKey}] (durable MongoDB record preserved): ${String(err)}`,
     );
   }
 }
 
 /**
- * Retrieves and consumes (deletes) a buffered early saga ACK from Redis.
+ * Atomically retrieves and consumes an early saga ACK from the durable MongoDB inbox
+ * (falling back to State Redis cache for in-flight rolling-upgrade entries).
+ *
+ * Durable MongoDB read errors propagate so reconciliation never silently misses an ACK.
  */
-async function consumeEarlyAck(key: string): Promise<string | null> {
+export async function consumeEarlyAck(
+  ackType: SagaAckType,
+  refKey: string,
+): Promise<string | null> {
+  const redisKey = getRedisEarlyAckKey(ackType, refKey);
+
+  const durableAck = await SagaEarlyAck.findOneAndUpdate(
+    { refKey, ackType, consumedAt: null },
+    { $set: { consumedAt: new Date() } },
+    { new: false },
+  );
+
+  let redisVal: string | null = null;
   try {
-    const val = await redis.client.get(key);
-    if (val) {
-      await redis.client.del(key);
+    redisVal = await redis.client.get(redisKey);
+    if (redisVal) {
+      await redis.client.del(redisKey);
     }
-    return val;
   } catch (err) {
     logger.warn(
-      `Failed to read early saga ACK from Redis [${key}]: ${String(err)}`,
+      `Best-effort Redis early ACK read/cleanup failed for [${redisKey}]: ${String(err)}`,
     );
+  }
+
+  return durableAck?.value ?? redisVal ?? null;
+}
+
+/**
+ * Atomically transitions an order from `pending_confirmation` to `confirmed` once
+ * Dual-ACK invariants (`inventoryStatus === "sold"` AND tax settled) hold, and emits
+ * `order.confirmed` via the transactional outbox ONLY for the single winner.
+ */
+async function tryAtomicConfirmOrder(
+  orderId: unknown,
+  trigger: string,
+): Promise<any | null> {
+  const confirmedOrder = await Order.findOneAndUpdate(
+    {
+      _id: orderId,
+      status: "pending_confirmation",
+      inventoryStatus: "sold",
+      $or: [
+        { taxCalculationId: null },
+        { taxCalculationId: "" },
+        { taxCalculationId: { $exists: false } },
+        { taxStatus: "completed" },
+      ],
+    },
+    {
+      $set: { status: "confirmed" },
+      $push: {
+        sagaHistory: {
+          state: "confirmed",
+          trigger,
+          timestamp: new Date(),
+        },
+      },
+    },
+    { new: true },
+  );
+
+  if (!confirmedOrder) {
     return null;
   }
+
+  logger.info(
+    `Order ${confirmedOrder._id} Dual-ACK achieved (${trigger}): transitioned to CONFIRMED.`,
+  );
+
+  const confirmedPayload: OrderConfirmedPayload = {
+    orderId: confirmedOrder._id.toString(),
+    userId: confirmedOrder.userId,
+    email: confirmedOrder.email,
+    paymentSessionId: (confirmedOrder as any).paymentSessionId,
+    reservationId: (confirmedOrder as any).reservationId,
+    amount: confirmedOrder.amount,
+    products: confirmedOrder.products,
+    shippingAddress: (confirmedOrder as any).shippingAddress,
+    confirmedAt: new Date().toISOString(),
+  };
+
+  await dispatchViaOutbox(
+    "order.confirmed",
+    confirmedPayload as unknown as Record<string, unknown>,
+  );
+
+  return confirmedOrder;
+}
+
+/**
+ * Checks durable early ACKs for a `pending_confirmation` order and reconciles it to
+ * `confirmed` if both inventory and tax confirmations have already arrived.
+ *
+ * Returns `true` if the order was reconciled to `confirmed`, `false` otherwise.
+ */
+export async function reconcilePendingOrder(
+  order: any,
+  trigger = "dual_ack:timeout_reconciled",
+): Promise<boolean> {
+  if (!order || order.status !== "pending_confirmation") {
+    return false;
+  }
+
+  const candidateRefs = Array.from(
+    new Set(
+      [
+        order.paymentSessionId,
+        order.reservationId,
+        order._id?.toString(),
+        order.taxCalculationId,
+      ].filter((ref): ref is string => Boolean(ref)),
+    ),
+  );
+
+  let invSettled = order.inventoryStatus === "sold";
+  let taxSettled = !order.taxCalculationId || order.taxStatus === "completed";
+  let discoveredInv = false;
+  let discoveredTax = false;
+
+  for (const ref of candidateRefs) {
+    if (!invSettled) {
+      const invAck = await consumeEarlyAck("inventory", ref);
+      if (invAck === "sold") {
+        invSettled = true;
+        discoveredInv = true;
+      }
+    }
+    if (!taxSettled) {
+      const taxAck = await consumeEarlyAck("tax", ref);
+      if (taxAck) {
+        taxSettled = true;
+        discoveredTax = true;
+      }
+    }
+  }
+
+  if (discoveredInv || discoveredTax) {
+    const setFields: Record<string, unknown> = {};
+    const historyEntries: Array<{
+      state: string;
+      trigger: string;
+      timestamp: Date;
+    }> = [];
+
+    if (discoveredInv) {
+      setFields.inventoryStatus = "sold";
+      historyEntries.push({
+        state: "pending_confirmation",
+        trigger: "early_ack:inventory.stock.sold",
+        timestamp: new Date(),
+      });
+    }
+    if (discoveredTax) {
+      setFields.taxStatus = "completed";
+      historyEntries.push({
+        state: "pending_confirmation",
+        trigger: "early_ack:tax.calculation.completed",
+        timestamp: new Date(),
+      });
+    }
+
+    await Order.findOneAndUpdate(
+      { _id: order._id, status: "pending_confirmation" },
+      {
+        $set: setFields,
+        $push: { sagaHistory: { $each: historyEntries } },
+      },
+      { new: true },
+    );
+  }
+
+  if (invSettled && taxSettled) {
+    const confirmed = await tryAtomicConfirmOrder(order._id, trigger);
+    return Boolean(confirmed);
+  }
+
+  return false;
 }
 
 /**
@@ -83,7 +291,7 @@ export const createOrder = async (orderPayload: any) => {
   const reservationId = orderPayload.reservationId || null;
 
   try {
-    // Idempotency check: if order with this paymentSessionId already exists, do not recreate
+    // Fast-path idempotency check before insert
     if (sessionId) {
       const existing = await Order.findOne({ paymentSessionId: sessionId });
       if (existing) {
@@ -127,53 +335,92 @@ export const createOrder = async (orderPayload: any) => {
 
     const newOrder = new Order(orderDoc);
 
-    const { result: savedOrder } = await measureAsync(
-      "db.order.save",
-      async () => {
+    let savedOrder: any;
+    try {
+      const { result } = await measureAsync("db.order.save", async () => {
         return await newOrder.save();
-      },
-    );
+      });
+      savedOrder = result;
+    } catch (saveErr) {
+      // Atomic race-safe deduplication backed by MongoDB's partial unique index on paymentSessionId
+      if (sessionId && isDuplicateKeyError(saveErr)) {
+        const existing = await Order.findOne({ paymentSessionId: sessionId });
+        if (existing) {
+          logger.info(
+            `Deduplicated concurrent order creation via unique index for paymentSessionId: ${sessionId} (Order ID: ${existing._id})`,
+          );
+          return existing;
+        }
+      }
+      throw saveErr;
+    }
 
     logger.info(
       `Order initialized in PENDING_CONFIRMATION with ID: ${savedOrder._id} (TaxStatus: ${orderDoc.taxStatus}, InvStatus: pending)`,
     );
 
-    // Reconcile any early ACKs that arrived from Kafka while MongoDB was saving
-    const earlyRefs = [
-      sessionId,
-      reservationId,
-      savedOrder._id.toString(),
-    ].filter(Boolean) as string[];
+    // Reconcile any durable early ACKs that arrived from Kafka before MongoDB persisted the order
+    const earlyRefs = Array.from(
+      new Set(
+        [
+          sessionId,
+          reservationId,
+          savedOrder._id.toString(),
+          savedOrder.taxCalculationId,
+        ].filter((ref): ref is string => Boolean(ref)),
+      ),
+    );
     let earlyInvSold = false;
     let earlyTaxCompleted = false;
 
     for (const ref of earlyRefs) {
       if (!earlyInvSold) {
-        const invAck = await consumeEarlyAck(`early_ack:inv:${ref}`);
+        const invAck = await consumeEarlyAck("inventory", ref);
         if (invAck === "sold") earlyInvSold = true;
       }
       if (!earlyTaxCompleted) {
-        const taxAck = await consumeEarlyAck(`early_ack:tax:${ref}`);
+        const taxAck = await consumeEarlyAck("tax", ref);
         if (taxAck) earlyTaxCompleted = true;
       }
     }
 
-    if (earlyInvSold) {
-      (savedOrder as any).inventoryStatus = "sold";
-      (savedOrder as any).sagaHistory.push({
-        state: "pending_confirmation",
-        trigger: "early_ack:inventory.stock.sold",
-        timestamp: new Date(),
-      });
-    }
+    if (earlyInvSold || earlyTaxCompleted) {
+      const setFields: Record<string, unknown> = {};
+      const historyEntries: Array<{
+        state: string;
+        trigger: string;
+        timestamp: Date;
+      }> = [];
 
-    if (earlyTaxCompleted) {
-      (savedOrder as any).taxStatus = "completed";
-      (savedOrder as any).sagaHistory.push({
-        state: "pending_confirmation",
-        trigger: "early_ack:tax.calculation.completed",
-        timestamp: new Date(),
-      });
+      if (earlyInvSold) {
+        setFields.inventoryStatus = "sold";
+        historyEntries.push({
+          state: "pending_confirmation",
+          trigger: "early_ack:inventory.stock.sold",
+          timestamp: new Date(),
+        });
+      }
+
+      if (earlyTaxCompleted) {
+        setFields.taxStatus = "completed";
+        historyEntries.push({
+          state: "pending_confirmation",
+          trigger: "early_ack:tax.calculation.completed",
+          timestamp: new Date(),
+        });
+      }
+
+      const updated = await Order.findOneAndUpdate(
+        { _id: savedOrder._id, status: "pending_confirmation" },
+        {
+          $set: setFields,
+          $push: { sagaHistory: { $each: historyEntries } },
+        },
+        { new: true },
+      );
+      if (updated) {
+        savedOrder = updated;
+      }
     }
 
     const isTaxSettled =
@@ -182,35 +429,13 @@ export const createOrder = async (orderPayload: any) => {
     const isInvSettled = (savedOrder as any).inventoryStatus === "sold";
 
     if (isTaxSettled && isInvSettled) {
-      savedOrder.status = "confirmed";
-      (savedOrder as any).sagaHistory.push({
-        state: "confirmed",
-        trigger: "dual_ack:early_reconciled",
-        timestamp: new Date(),
-      });
-      await savedOrder.save();
-      logger.info(
-        `Order ${savedOrder._id} Dual-ACK achieved via early ACK reconciliation: transitioned to CONFIRMED.`,
+      const confirmed = await tryAtomicConfirmOrder(
+        savedOrder._id,
+        "dual_ack:early_reconciled",
       );
-
-      const confirmedPayload: OrderConfirmedPayload = {
-        orderId: savedOrder._id.toString(),
-        userId: savedOrder.userId,
-        email: savedOrder.email,
-        paymentSessionId: (savedOrder as any).paymentSessionId,
-        reservationId: (savedOrder as any).reservationId,
-        amount: savedOrder.amount,
-        products: savedOrder.products,
-        shippingAddress: (savedOrder as any).shippingAddress,
-        confirmedAt: new Date().toISOString(),
-      };
-
-      await dispatchViaOutbox(
-        "order.confirmed",
-        confirmedPayload as unknown as Record<string, unknown>,
-      );
-    } else if (earlyInvSold || earlyTaxCompleted) {
-      await savedOrder.save();
+      if (confirmed) {
+        savedOrder = confirmed;
+      }
     }
 
     await dispatchViaOutbox("order.created", {
@@ -250,71 +475,78 @@ export const confirmOrder = async (inventorySoldPayload: any) => {
   );
 
   try {
-    const query = reservationId
-      ? { reservationId, status: "pending_confirmation" }
-      : { paymentSessionId: referenceId, status: "pending_confirmation" };
+    const baseFilter = reservationId
+      ? { reservationId }
+      : { paymentSessionId: referenceId };
+    const query = { ...baseFilter, status: "pending_confirmation" };
 
     const order = await findOrderWithRetry(query);
     if (!order) {
+      // Check whether the order already moved past pending_confirmation (duplicate delivery)
+      const existingAnyState = await Order.findOne(baseFilter);
+      if (existingAnyState) {
+        logger.info(
+          `Order ${existingAnyState._id} is already in status "${existingAnyState.status}"; ignoring duplicate inventory.stock.sold event`,
+        );
+        return;
+      }
+
       logger.info(
-        `No pending_confirmation order found matching reservation ${reservationId} or reference ${referenceId}; buffering early inventory ACK in Redis`,
+        `No order found yet matching reservation ${reservationId} or reference ${referenceId}; durably recording early inventory ACK`,
       );
       const earlyRef = reservationId || referenceId;
       if (earlyRef) {
-        await recordEarlyAck(`early_ack:inv:${earlyRef}`, "sold");
+        await recordEarlyAck(
+          "inventory",
+          earlyRef,
+          "sold",
+          inventorySoldPayload as Record<string, unknown>,
+        );
       }
       return;
     }
 
-    (order as any).inventoryStatus = "sold";
+    const updatedOrder = await Order.findOneAndUpdate(
+      { _id: order._id, status: "pending_confirmation" },
+      {
+        $set: { inventoryStatus: "sold" },
+        $push: {
+          sagaHistory: {
+            state: "pending_confirmation",
+            trigger: "inventory.stock.sold",
+            timestamp: new Date(),
+          },
+        },
+      },
+      { new: true },
+    );
+
+    if (!updatedOrder) {
+      logger.info(
+        `Order ${order._id} transitioned concurrently out of pending_confirmation; skipping inventory update`,
+      );
+      return;
+    }
 
     // Dual-ACK check: Has tax settled (or does not require tax)?
     const isTaxSettled =
-      !(order as any).taxCalculationId ||
-      (order as any).taxStatus === "completed";
+      !(updatedOrder as any).taxCalculationId ||
+      (updatedOrder as any).taxStatus === "completed";
 
     if (isTaxSettled) {
-      order.status = "confirmed";
-      (order as any).sagaHistory.push({
-        state: "confirmed",
-        trigger: "inventory.stock.sold",
-        timestamp: new Date(),
-      });
-
-      await order.save();
-      logger.info(
-        `Order ${order._id} Dual-ACK achieved: transitioned to CONFIRMED.`,
-      );
-
-      const confirmedPayload: OrderConfirmedPayload = {
-        orderId: order._id.toString(),
-        userId: order.userId,
-        email: order.email,
-        paymentSessionId: (order as any).paymentSessionId,
-        reservationId: (order as any).reservationId,
-        amount: order.amount,
-        products: order.products,
-        shippingAddress: (order as any).shippingAddress,
-        confirmedAt: new Date().toISOString(),
-      };
-
-      await dispatchViaOutbox(
-        "order.confirmed",
-        confirmedPayload as unknown as Record<string, unknown>,
-      );
+      await tryAtomicConfirmOrder(updatedOrder._id, "inventory.stock.sold");
     } else {
-      (order as any).sagaHistory.push({
-        state: "pending_confirmation",
-        trigger: "inventory.stock.sold (awaiting tax completion)",
-        timestamp: new Date(),
-      });
-      await order.save();
       logger.info(
-        `Order ${order._id} inventory sold; waiting for tax calculation confirmation.`,
+        `Order ${updatedOrder._id} inventory sold; waiting for tax calculation confirmation.`,
       );
     }
   } catch (err) {
-    logger.error("Error confirming inventory during checkout saga:", err);
+    captureError(err, {
+      serviceName: "order-service",
+      logger,
+      context: "confirmOrder",
+    });
+    throw err;
   }
 };
 
@@ -330,69 +562,78 @@ export const handleTaxCompleted = async (
   );
 
   try {
-    const query = referenceId
-      ? { _id: referenceId, status: "pending_confirmation" }
-      : { taxCalculationId: calculationId, status: "pending_confirmation" };
+    const baseFilter = referenceId
+      ? { _id: referenceId }
+      : { taxCalculationId: calculationId };
+    const query = { ...baseFilter, status: "pending_confirmation" };
 
     const order = await findOrderWithRetry(query);
     if (!order) {
+      const existingAnyState = await Order.findOne(baseFilter);
+      if (existingAnyState) {
+        logger.info(
+          `Order ${existingAnyState._id} is already in status "${existingAnyState.status}"; ignoring duplicate tax.calculation.completed event`,
+        );
+        return;
+      }
+
       logger.info(
-        `No pending_confirmation order found matching tax calculation ${calculationId} / reference ${referenceId}; buffering early tax ACK in Redis`,
+        `No order found yet matching tax calculation ${calculationId} / reference ${referenceId}; durably recording early tax ACK`,
       );
       const earlyRef = referenceId || calculationId;
       if (earlyRef) {
-        await recordEarlyAck(`early_ack:tax:${earlyRef}`, calculationId);
+        await recordEarlyAck(
+          "tax",
+          earlyRef,
+          calculationId,
+          taxPayload as unknown as Record<string, unknown>,
+        );
       }
       return;
     }
 
-    (order as any).taxStatus = "completed";
+    const updatedOrder = await Order.findOneAndUpdate(
+      { _id: order._id, status: "pending_confirmation" },
+      {
+        $set: { taxStatus: "completed" },
+        $push: {
+          sagaHistory: {
+            state: "pending_confirmation",
+            trigger: "tax.calculation.completed",
+            timestamp: new Date(),
+          },
+        },
+      },
+      { new: true },
+    );
+
+    if (!updatedOrder) {
+      logger.info(
+        `Order ${order._id} transitioned concurrently out of pending_confirmation; skipping tax update`,
+      );
+      return;
+    }
 
     // Dual-ACK check: Has inventory sold?
-    const isInventorySold = (order as any).inventoryStatus === "sold";
+    const isInventorySold = (updatedOrder as any).inventoryStatus === "sold";
 
     if (isInventorySold) {
-      order.status = "confirmed";
-      (order as any).sagaHistory.push({
-        state: "confirmed",
-        trigger: "tax.calculation.completed",
-        timestamp: new Date(),
-      });
-
-      await order.save();
-      logger.info(
-        `Order ${order._id} Dual-ACK achieved: transitioned to CONFIRMED.`,
-      );
-
-      const confirmedPayload: OrderConfirmedPayload = {
-        orderId: order._id.toString(),
-        userId: order.userId,
-        email: order.email,
-        paymentSessionId: (order as any).paymentSessionId,
-        reservationId: (order as any).reservationId,
-        amount: order.amount,
-        products: order.products,
-        shippingAddress: (order as any).shippingAddress,
-        confirmedAt: new Date().toISOString(),
-      };
-
-      await dispatchViaOutbox(
-        "order.confirmed",
-        confirmedPayload as unknown as Record<string, unknown>,
+      await tryAtomicConfirmOrder(
+        updatedOrder._id,
+        "tax.calculation.completed",
       );
     } else {
-      (order as any).sagaHistory.push({
-        state: "pending_confirmation",
-        trigger: "tax.calculation.completed (awaiting inventory stock sold)",
-        timestamp: new Date(),
-      });
-      await order.save();
       logger.info(
-        `Order ${order._id} tax settled; waiting for inventory stock sale.`,
+        `Order ${updatedOrder._id} tax settled; waiting for inventory stock sale.`,
       );
     }
   } catch (err) {
-    logger.error("Error confirming tax settlement during checkout saga:", err);
+    captureError(err, {
+      serviceName: "order-service",
+      logger,
+      context: "handleTaxCompleted",
+    });
+    throw err;
   }
 };
 
@@ -412,7 +653,24 @@ export const handleTaxFailed = async (
       ? { _id: referenceId, status: "pending_confirmation" }
       : { taxCalculationId: calculationId, status: "pending_confirmation" };
 
-    const order = await Order.findOne(query);
+    const order = await Order.findOneAndUpdate(
+      query,
+      {
+        $set: {
+          status: "cancelled_tax_mismatch",
+          taxStatus: "failed",
+        },
+        $push: {
+          sagaHistory: {
+            state: "cancelled_tax_mismatch",
+            trigger: "tax.calculation.failed",
+            error: error || "Tax calculation snapshot failed or mismatched",
+            timestamp: new Date(),
+          },
+        },
+      },
+      { new: true },
+    );
     if (!order) {
       logger.info(
         `No pending_confirmation order found to compensate for tax failure ${calculationId} / ${referenceId}`,
@@ -420,16 +678,6 @@ export const handleTaxFailed = async (
       return;
     }
 
-    order.status = "cancelled_tax_mismatch";
-    (order as any).taxStatus = "failed";
-    (order as any).sagaHistory.push({
-      state: "cancelled_tax_mismatch",
-      trigger: "tax.calculation.failed",
-      error: error || "Tax calculation snapshot failed or mismatched",
-      timestamp: new Date(),
-    });
-
-    await order.save();
     logger.warn(
       `Order ${order._id} cancelled due to tax mismatch. Emitting refund and compensating releases...`,
     );
@@ -473,7 +721,12 @@ export const handleTaxFailed = async (
       invCancelPayload as unknown as Record<string, unknown>,
     );
   } catch (err) {
-    logger.error("Error executing Saga compensation for tax failure:", err);
+    captureError(err, {
+      serviceName: "order-service",
+      logger,
+      context: "handleTaxFailed",
+    });
+    throw err;
   }
 };
 
@@ -494,7 +747,24 @@ export const cancelOutOfStockOrder = async (failedPayload: any) => {
         ? { reservationId, status: "pending_confirmation" }
         : { paymentSessionId: referenceId, status: "pending_confirmation" };
 
-    const order = await Order.findOne(query);
+    const order = await Order.findOneAndUpdate(
+      query,
+      {
+        $set: {
+          status: "cancelled_out_of_stock",
+          inventoryStatus: "failed",
+        },
+        $push: {
+          sagaHistory: {
+            state: "cancelled_out_of_stock",
+            trigger: "inventory.reservation.failed",
+            error: details || reason,
+            timestamp: new Date(),
+          },
+        },
+      },
+      { new: true },
+    );
     if (!order) {
       logger.info(
         `No pending_confirmation order found to compensate for reservation ${reservationId} or order ${orderId}`,
@@ -502,16 +772,6 @@ export const cancelOutOfStockOrder = async (failedPayload: any) => {
       return;
     }
 
-    order.status = "cancelled_out_of_stock";
-    (order as any).inventoryStatus = "failed";
-    (order as any).sagaHistory.push({
-      state: "cancelled_out_of_stock",
-      trigger: "inventory.reservation.failed",
-      error: details || reason,
-      timestamp: new Date(),
-    });
-
-    await order.save();
     logger.warn(
       `Order ${order._id} cancelled due to out-of-stock. Emitting refund, order.cancelled, and tax void...`,
     );
@@ -557,7 +817,12 @@ export const cancelOutOfStockOrder = async (failedPayload: any) => {
       );
     }
   } catch (err) {
-    logger.error("Error executing Saga compensation for cancelled order:", err);
+    captureError(err, {
+      serviceName: "order-service",
+      logger,
+      context: "cancelOutOfStockOrder",
+    });
+    throw err;
   }
 };
 
@@ -577,7 +842,21 @@ export const handlePaymentFailed = async (failedPayload: any) => {
       ? { reservationId, status: "pending_confirmation" }
       : { paymentSessionId: ref, status: "pending_confirmation" };
 
-    const order = await Order.findOne(query);
+    const order = await Order.findOneAndUpdate(
+      query,
+      {
+        $set: { status: "failed" },
+        $push: {
+          sagaHistory: {
+            state: "failed",
+            trigger: "payment.failed",
+            error: reason || "Payment authorization failed or session expired",
+            timestamp: new Date(),
+          },
+        },
+      },
+      { new: true },
+    );
     if (!order) {
       logger.info(
         `No pending_confirmation order found matching payment.failed ref: ${ref}`,
@@ -585,15 +864,6 @@ export const handlePaymentFailed = async (failedPayload: any) => {
       return;
     }
 
-    order.status = "failed";
-    (order as any).sagaHistory.push({
-      state: "failed",
-      trigger: "payment.failed",
-      error: reason || "Payment authorization failed or session expired",
-      timestamp: new Date(),
-    });
-
-    await order.save();
     logger.warn(
       `Order ${order._id} transitioned to failed due to payment.failed event. Emitting order.cancelled...`,
     );
@@ -610,10 +880,12 @@ export const handlePaymentFailed = async (failedPayload: any) => {
       cancelledPayload as unknown as Record<string, unknown>,
     );
   } catch (err) {
-    logger.error(
-      "Error executing payment.failed saga compensation in order-service:",
-      err,
-    );
+    captureError(err, {
+      serviceName: "order-service",
+      logger,
+      context: "handlePaymentFailed",
+    });
+    throw err;
   }
 };
 
@@ -625,28 +897,44 @@ export const markOrderRefunded = async (refundPayload: any) => {
   try {
     const query = orderId ? { _id: orderId } : { paymentSessionId };
 
-    const order = await Order.findOne(query);
+    const order = await Order.findOneAndUpdate(
+      { ...query, status: { $ne: "refunded" } },
+      {
+        $set: { status: "refunded", refundId },
+        $push: {
+          sagaHistory: {
+            state: "refunded",
+            trigger: "payment.refund.completed",
+            timestamp: new Date(),
+          },
+        },
+      },
+      { new: true },
+    );
     if (order) {
-      order.status = "refunded";
-      (order as any).refundId = refundId;
-      (order as any).sagaHistory.push({
-        state: "refunded",
-        trigger: "payment.refund.completed",
-        timestamp: new Date(),
-      });
-      await order.save();
       logger.info(
         `Order ${order._id} marked REFUNDED with refund ID: ${refundId}`,
       );
     }
   } catch (err) {
-    logger.error("Error marking order refunded:", err);
+    captureError(err, {
+      serviceName: "order-service",
+      logger,
+      context: "markOrderRefunded",
+    });
+    throw err;
   }
 };
 
 /**
  * 7. Saga Resilience: Sweeper for pending_confirmation orders that timed out.
- * Protected by distributed cluster locking so that horizontally scaled replicas
+ *
+ * Before triggering compensation/refund, reconciles each stuck order against
+ * durable early saga ACKs (`SagaEarlyAck`) so a paid order whose inventory and
+ * tax confirmations already arrived is promoted to `confirmed` rather than
+ * erroneously cancelled.
+ *
+ * Protected by distributed cluster locking so horizontally scaled replicas
  * never process the same timed-out saga simultaneously.
  */
 export const processPendingConfirmationTimeouts = async (
@@ -668,6 +956,17 @@ export const processPendingConfirmationTimeouts = async (
     );
 
     for (const order of stuckOrders) {
+      const reconciled = await reconcilePendingOrder(
+        order,
+        "dual_ack:timeout_reconciled",
+      );
+      if (reconciled) {
+        logger.info(
+          `Reconciled timed-out order ${order._id} to CONFIRMED from durable saga ACKs; skipping refund/cancellation`,
+        );
+        continue;
+      }
+
       await cancelOutOfStockOrder({
         orderId: order._id.toString(),
         reservationId: (order as any).reservationId,
@@ -714,7 +1013,7 @@ export const startPendingConfirmationTimeoutSweeper = (
 };
 
 /**
- * 6. Saga Fraud Quarantine: Handle fraud.risk.detected with BLOCK decision or critical score
+ * 8. Saga Fraud Quarantine: Handle fraud.risk.detected with BLOCK decision or critical score
  */
 export const handleFraudDetected = async (fraudPayload: any) => {
   const { entityId, workflow, decision, riskScore, triggeredRules, reason } =
@@ -735,22 +1034,26 @@ export const handleFraudDetected = async (fraudPayload: any) => {
   );
 
   try {
-    const order = await Order.findById(entityId);
+    const order = await Order.findOneAndUpdate(
+      {
+        _id: entityId,
+        status: { $nin: ["cancelled", "fraud_blocked"] },
+      },
+      {
+        $set: { status: "fraud_blocked" },
+        $push: {
+          sagaHistory: {
+            state: "fraud_blocked",
+            trigger: "fraud.risk.detected",
+            error: `Fraud risk detected (score=${riskScore}): ${triggeredRules?.join(", ") || reason || "High risk"}`,
+            timestamp: new Date(),
+          },
+        },
+      },
+      { new: true },
+    );
     if (!order) return;
 
-    if (order.status === "cancelled" || order.status === "fraud_blocked") {
-      return;
-    }
-
-    order.status = "fraud_blocked";
-    (order as any).sagaHistory.push({
-      state: "fraud_blocked",
-      trigger: "fraud.risk.detected",
-      error: `Fraud risk detected (score=${riskScore}): ${triggeredRules?.join(", ") || reason || "High risk"}`,
-      timestamp: new Date(),
-    });
-
-    await order.save();
     logger.warn(`Order ${order._id} quarantined and marked fraud_blocked.`);
 
     // If prepaid, emit refund request
@@ -796,6 +1099,11 @@ export const handleFraudDetected = async (fraudPayload: any) => {
       cancelledPayload as unknown as Record<string, unknown>,
     );
   } catch (err) {
-    logger.error("Error executing Saga fraud quarantine:", err);
+    captureError(err, {
+      serviceName: "order-service",
+      logger,
+      context: "handleFraudDetected",
+    });
+    throw err;
   }
 };

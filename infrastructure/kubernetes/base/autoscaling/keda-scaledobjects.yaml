@@ -1,23 +1,15 @@
-apiVersion: keda.sh/v1alpha1
-kind: TriggerAuthentication
-metadata:
-  name: keda-kafka-auth
-  namespace: larekmart
-  labels:
-    app.kubernetes.io/name: keda-kafka-auth
-    app.kubernetes.io/part-of: larekmart
-spec:
-  secretTargetRef:
-    - parameter: sasl
-      name: larekmart-secrets
-      key: KAFKA_SASL_MECHANISM
-    - parameter: username
-      name: larekmart-secrets
-      key: KAFKA_USERNAME
-    - parameter: password
-      name: larekmart-secrets
-      key: KAFKA_PASSWORD
----
+# ==============================================================================
+# KEDA Kafka Lag-Based Autoscaling for Larekmart Event Consumers
+#
+# All triggers target the Strimzi internal bootstrap service in the `kafka`
+# namespace (`kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092`),
+# aligned with `infrastructure/kubernetes/base/messaging/kafka-cluster.yaml`
+# (plaintext internal listener on 9092, no SASL) and `common-config.yaml`.
+#
+# If a production overlay enables TLS + SCRAM-SHA-512 on Strimzi listener 9093,
+# attach a TriggerAuthentication referencing a `keda-kafka-auth` secret and
+# point `bootstrapServers` to `:9093` with `tls: enable`.
+# ==============================================================================
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
 metadata:
@@ -53,20 +45,20 @@ spec:
   triggers:
     - type: kafka
       metadata:
-        bootstrapServers: kafka-service.larekmart.svc.cluster.local:9092
-        consumerGroup: email-service-group
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: email-service
         topic: order.created
         lagThreshold: "25"
     - type: kafka
       metadata:
-        bootstrapServers: kafka-service.larekmart.svc.cluster.local:9092
-        consumerGroup: email-service-group
-        topic: order.status_updated
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: email-service
+        topic: email.dispatch
         lagThreshold: "25"
     - type: kafka
       metadata:
-        bootstrapServers: kafka-service.larekmart.svc.cluster.local:9092
-        consumerGroup: email-service-group
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: email-service
         topic: user.registered
         lagThreshold: "25"
 ---
@@ -90,15 +82,15 @@ spec:
   triggers:
     - type: kafka
       metadata:
-        bootstrapServers: kafka-service.larekmart.svc.cluster.local:9092
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
         consumerGroup: notification-service-group
-        topic: notification.send
+        topic: notification.dispatch
         lagThreshold: "50"
     - type: kafka
       metadata:
-        bootstrapServers: kafka-service.larekmart.svc.cluster.local:9092
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
         consumerGroup: notification-service-group
-        topic: order.status_updated
+        topic: order.confirmed
         lagThreshold: "50"
 ---
 apiVersion: keda.sh/v1alpha1
@@ -136,17 +128,13 @@ spec:
   triggers:
     - type: kafka
       metadata:
-        bootstrapServers: kafka-service.larekmart.svc.cluster.local:9092
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
         consumerGroup: analytic-service-group
         topic: order.created
         lagThreshold: "100"
-      authenticationRef:
-        name: keda-kafka-auth
     - type: kafka
       metadata:
-        bootstrapServers: kafka-service.larekmart.svc.cluster.local:9092
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
         consumerGroup: analytic-service-group
         topic: payment.successful
         lagThreshold: "100"
-      authenticationRef:
-        name: keda-kafka-auth

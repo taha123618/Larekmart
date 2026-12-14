@@ -1,5 +1,11 @@
 export { Order, type OrderSchemaType, OrderStatus } from "./order-model";
 export {
+  SagaEarlyAck,
+  SagaAckTypes,
+  type SagaAckType,
+  type SagaEarlyAckSchemaType,
+} from "./saga-ack-model";
+export {
   OutboxEvent,
   type OutboxEventSchemaType,
   type OutboxEventDocument,
