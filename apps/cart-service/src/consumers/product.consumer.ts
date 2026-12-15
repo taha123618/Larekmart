@@ -1,20 +1,78 @@
 import crypto from "crypto";
 import { Cart, ProcessedEvent, ProductSnapshot } from "@repo/cart-db";
 
-function deterministicEventId(
+function canonicalizePayload(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(canonicalizePayload);
+  }
+  if (value && typeof value === "object") {
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      sorted[key] = canonicalizePayload(
+        (value as Record<string, unknown>)[key],
+      );
+    }
+    return sorted;
+  }
+  return value;
+}
+
+/**
+ * Resolves a stable, replay-safe event identifier for Kafka deduplication.
+ * Precedence:
+ * 1. Kafka `x-event-id` message header (stamped by transactional outbox & Debezium CDC)
+ * 2. Envelope `payload.eventId`
+ * 3. Canonical key-sorted SHA-256 hash of `(prefix, targetId, payload)` — never `Date.now()`.
+ */
+export function resolveCartEventId(
   prefix: string,
   targetId: string,
   payload: Record<string, unknown>,
+  headerEventId?: string,
 ): string {
-  if (typeof payload.eventId === "string" && payload.eventId.length > 0) {
-    return payload.eventId;
+  if (typeof headerEventId === "string" && headerEventId.trim().length > 0) {
+    return headerEventId.trim();
+  }
+  if (
+    typeof payload.eventId === "string" &&
+    payload.eventId.trim().length > 0
+  ) {
+    return payload.eventId.trim();
   }
   const digest = crypto
     .createHash("sha256")
-    .update(JSON.stringify(payload))
+    .update(JSON.stringify(canonicalizePayload(payload)))
     .digest("hex")
     .slice(0, 24);
   return `${prefix}_${targetId}_${digest}`;
+}
+
+/**
+ * Persists a processed-event marker while gracefully treating MongoDB E11000
+ * unique-index duplicate-key races as idempotent completion.
+ */
+export async function recordProcessedEventIdempotently(
+  doc: {
+    eventId: string;
+    eventType: string;
+    aggregateId: string;
+  },
+  createFn: (d: {
+    eventId: string;
+    eventType: string;
+    aggregateId: string;
+  }) => Promise<unknown> = (d) => ProcessedEvent.create(d),
+): Promise<"recorded" | "duplicate"> {
+  try {
+    await createFn(doc);
+    return "recorded";
+  } catch (err) {
+    const code = (err as { code?: number })?.code;
+    if (code === 11000) {
+      return "duplicate";
+    }
+    throw err;
+  }
 }
 import { logger } from "../observability/metrics.js";
 import { invalidateCartCache } from "../cache/cart-cache.js";
@@ -33,11 +91,17 @@ interface ProductEventPayload {
 
 export const handleProductCreated = async (
   payload: ProductEventPayload,
+  headerEventId?: string,
 ): Promise<void> => {
   const targetId = String(payload.id || payload.productId || "");
   if (!targetId) return;
 
-  const eventId = deterministicEventId("prod_crt", targetId, payload);
+  const eventId = resolveCartEventId(
+    "prod_crt",
+    targetId,
+    payload,
+    headerEventId,
+  );
   const existing = await ProcessedEvent.findOne({ eventId });
   if (existing) return;
 
@@ -81,7 +145,7 @@ export const handleProductCreated = async (
       86400,
     );
 
-    await ProcessedEvent.create({
+    await recordProcessedEventIdempotently({
       eventId,
       eventType: "product.created",
       aggregateId: targetId,
@@ -104,11 +168,17 @@ export const handleProductCreated = async (
 
 export const handleProductUpdated = async (
   payload: ProductEventPayload,
+  headerEventId?: string,
 ): Promise<void> => {
   const targetId = String(payload.id || payload.productId || "");
   if (!targetId) return;
 
-  const eventId = deterministicEventId("prod_upd", targetId, payload);
+  const eventId = resolveCartEventId(
+    "prod_upd",
+    targetId,
+    payload,
+    headerEventId,
+  );
   const existing = await ProcessedEvent.findOne({ eventId });
   if (existing) return;
 
@@ -219,7 +289,7 @@ export const handleProductUpdated = async (
       );
     }
 
-    await ProcessedEvent.create({
+    await recordProcessedEventIdempotently({
       eventId,
       eventType: "product.updated",
       aggregateId: targetId,
@@ -236,11 +306,17 @@ export const handleProductUpdated = async (
 
 export const handleProductDeleted = async (
   payload: ProductEventPayload,
+  headerEventId?: string,
 ): Promise<void> => {
   const targetId = String(payload.id || payload.productId || "");
   if (!targetId) return;
 
-  const eventId = deterministicEventId("prod_del", targetId, payload);
+  const eventId = resolveCartEventId(
+    "prod_del",
+    targetId,
+    payload,
+    headerEventId,
+  );
   const existing = await ProcessedEvent.findOne({ eventId });
   if (existing) return;
 
@@ -281,7 +357,7 @@ export const handleProductDeleted = async (
       await invalidateCartCache({ userId: c.userId, guestToken: c.guestToken });
     }
 
-    await ProcessedEvent.create({
+    await recordProcessedEventIdempotently({
       eventId,
       eventType: "product.deleted",
       aggregateId: targetId,
@@ -302,12 +378,15 @@ export const handleProductDeleted = async (
   }
 };
 
-export const handlePriceUpdated = async (payload: {
-  productId?: string | number;
-  newPrice?: number;
-  price?: number;
-  [key: string]: unknown;
-}): Promise<void> => {
+export const handlePriceUpdated = async (
+  payload: {
+    productId?: string | number;
+    newPrice?: number;
+    price?: number;
+    [key: string]: unknown;
+  },
+  headerEventId?: string,
+): Promise<void> => {
   const targetId = String(payload.productId || payload.id || "");
   const priceValue = payload.newPrice ?? payload.price;
 
@@ -320,7 +399,12 @@ export const handlePriceUpdated = async (payload: {
     return;
   }
 
-  const eventId = deterministicEventId("price_upd", targetId, payload);
+  const eventId = resolveCartEventId(
+    "price_upd",
+    targetId,
+    payload,
+    headerEventId,
+  );
   const existing = await ProcessedEvent.findOne({ eventId });
   if (existing) return;
 
@@ -403,7 +487,7 @@ export const handlePriceUpdated = async (payload: {
       );
     }
 
-    await ProcessedEvent.create({
+    await recordProcessedEventIdempotently({
       eventId,
       eventType: "pricing.price.updated",
       aggregateId: targetId,

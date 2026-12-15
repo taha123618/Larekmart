@@ -101,8 +101,8 @@ function runPartitionKedaAlignmentTests() {
   const kedaYaml = fs.readFileSync(kedaPath, "utf-8");
   const scaledObjects = parseKedaScaledObjects(kedaYaml);
   assert.ok(
-    scaledObjects.length >= 3,
-    `Expected at least 3 KEDA ScaledObjects, found ${scaledObjects.length}`,
+    scaledObjects.length >= 6,
+    `Expected at least 6 KEDA ScaledObjects (including order, inventory, payment), found ${scaledObjects.length}`,
   );
 
   for (const so of scaledObjects) {
@@ -163,6 +163,34 @@ function runPartitionKedaAlignmentTests() {
     "utf-8",
   );
 
+  const orderKafkaSrc = fs.readFileSync(
+    path.join(REPO_ROOT, "apps/order-service/src/utils/kafka.ts"),
+    "utf-8",
+  );
+  const orderSubSrc = fs.readFileSync(
+    path.join(REPO_ROOT, "apps/order-service/src/utils/subscriptions.ts"),
+    "utf-8",
+  );
+  const inventoryKafkaSrc = fs.readFileSync(
+    path.join(REPO_ROOT, "apps/inventory-service/src/utils/kafka.ts"),
+    "utf-8",
+  );
+  const inventoryConsumerSrc = fs.readFileSync(
+    path.join(
+      REPO_ROOT,
+      "apps/inventory-service/src/workers/inventory-event.consumer.ts",
+    ),
+    "utf-8",
+  );
+  const paymentKafkaSrc = fs.readFileSync(
+    path.join(REPO_ROOT, "apps/payment-service/src/utils/kafka.ts"),
+    "utf-8",
+  );
+  const paymentSubSrc = fs.readFileSync(
+    path.join(REPO_ROOT, "apps/payment-service/src/utils/subscriptions.ts"),
+    "utf-8",
+  );
+
   const serviceChecks: Record<
     string,
     { groupSource: string; topicSource: string }
@@ -176,7 +204,56 @@ function runPartitionKedaAlignmentTests() {
       groupSource: analyticConfigSrc,
       topicSource: analyticConsumerSrc,
     },
+    "order-service": {
+      groupSource: orderKafkaSrc,
+      topicSource: orderSubSrc,
+    },
+    "inventory-service": {
+      groupSource: inventoryKafkaSrc,
+      topicSource: inventoryConsumerSrc,
+    },
+    "payment-service": {
+      groupSource: paymentKafkaSrc,
+      topicSource: paymentSubSrc,
+    },
   };
+
+  for (const requiredTarget of [
+    "email-service",
+    "notification-service",
+    "analytic-service",
+    "order-service",
+    "inventory-service",
+    "payment-service",
+  ]) {
+    assert.ok(
+      scaledObjects.some((so) => so.targetName === requiredTarget),
+      `Missing KEDA ScaledObject for critical consumer deployment "${requiredTarget}"`,
+    );
+  }
+
+  // 4. Verify zero dual-HPA conflicts between static hpa.yaml and KEDA ScaledObjects
+  const hpaYaml = fs.readFileSync(
+    path.join(REPO_ROOT, "infrastructure/kubernetes/base/autoscaling/hpa.yaml"),
+    "utf-8",
+  );
+  const staticHpaTargets = new Set<string>();
+  for (const doc of hpaYaml.split(/^---\s*$/m)) {
+    if (!/kind:\s*HorizontalPodAutoscaler\b/.test(doc)) continue;
+    const targetMatch = doc.match(
+      /scaleTargetRef:\s*\n(?:\s+.*\n)*?\s+name:\s*([^\s#]+)/,
+    );
+    if (targetMatch?.[1]) staticHpaTargets.add(targetMatch[1]);
+  }
+  for (const so of scaledObjects) {
+    assert.ok(
+      !staticHpaTargets.has(so.targetName),
+      `Dual-HPA conflict: "${so.targetName}" has BOTH a KEDA ScaledObject and a static HorizontalPodAutoscaler in hpa.yaml`,
+    );
+  }
+  console.log(
+    "  ✓ Zero dual-HPA conflicts between KEDA ScaledObjects and static hpa.yaml",
+  );
 
   for (const so of scaledObjects) {
     const check = serviceChecks[so.targetName];

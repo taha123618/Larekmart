@@ -197,6 +197,15 @@ export async function processInventoryOutboxBatch(
   let publishedCount = 0;
 
   for (const event of events) {
+    const payloadObj =
+      event.payload && typeof event.payload === "object"
+        ? (event.payload as { eventId?: unknown })
+        : null;
+    const stableEventId =
+      typeof payloadObj?.eventId === "string" && payloadObj.eventId.length > 0
+        ? payloadObj.eventId
+        : String(event.id);
+
     try {
       await kafkaProducer.send(
         event.type,
@@ -204,7 +213,7 @@ export async function processInventoryOutboxBatch(
         {
           ...(event.aggregateid ? { key: event.aggregateid } : {}),
           headers: {
-            "x-event-id": String(event.id),
+            "x-event-id": stableEventId,
             "x-aggregate-type": String(event.aggregatetype),
             "x-outbox-mechanism": "polling",
             "x-outbox-service": "inventory-service",
@@ -224,6 +233,39 @@ export async function processInventoryOutboxBatch(
   }
 
   return publishedCount;
+}
+
+/**
+ * Triggers an immediate best-effort leader-fenced flush of pending `outbox_events`
+ * right after a transactional commit in polling mode (no-op in Debezium CDC mode).
+ *
+ * Because the outbox row is ALREADY durably committed in PostgreSQL inside the same
+ * transaction as the reservation mutation, any Kafka/Redis failure during this fast-path
+ * flush is non-fatal: the background relay worker will deliver the row FIFO on recovery.
+ */
+export async function flushInventoryOutboxNow(
+  deps: InventoryOutboxDeps = {},
+): Promise<number> {
+  if (isInventoryOutboxCdcMode(deps.cdcMode)) {
+    return 0;
+  }
+
+  try {
+    const flushed = await withClusterLock(
+      redis.client,
+      INVENTORY_OUTBOX_LEADER_KEY,
+      INVENTORY_OUTBOX_WORKER_ID,
+      async () => processInventoryOutboxBatch(50, deps),
+      { ttlMs: INVENTORY_OUTBOX_LEADER_TTL_MS },
+    );
+    return flushed ?? 0;
+  } catch (err) {
+    logger.warn(
+      "Immediate inventory outbox flush deferred; background relay worker will retry durably",
+      { error: String(err) },
+    );
+    return 0;
+  }
 }
 
 /**

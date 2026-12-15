@@ -22,6 +22,14 @@ const RETRY_MAX_ATTEMPTS = 8;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+export interface KafkaMessageMeta {
+  headers: Record<string, string>;
+  topic: string;
+  partition: number;
+  offset: string;
+  key?: string;
+}
+
 export interface ConsumerRetryOptions {
   /**
    * Whether to route failed messages to `<topic>.dlq` upon terminal failure.
@@ -339,7 +347,7 @@ export const createConsumer = (
   const registeredHandlers = new Map<
     string,
     {
-      topicHandler: (message: any) => Promise<void>;
+      topicHandler: (message: any, meta?: KafkaMessageMeta) => Promise<void>;
       fromBeginning: boolean;
     }
   >();
@@ -451,7 +459,7 @@ export const createConsumer = (
   const subscribe = async (
     topics: {
       topicName: string;
-      topicHandler: (message: any) => Promise<void>;
+      topicHandler: (message: any, meta?: KafkaMessageMeta) => Promise<void>;
       /** Optional per-topic override for `fromBeginning` replay behavior. */
       fromBeginning?: boolean;
     }[],
@@ -586,7 +594,13 @@ export const createConsumer = (
             while (attempt <= maxRetries) {
               try {
                 await measureAsync(`kafka.handle.${topic}`, async () => {
-                  await handler(parsed);
+                  await handler(parsed, {
+                    headers: carrier,
+                    topic,
+                    partition,
+                    offset,
+                    key: message.key?.toString("utf8"),
+                  });
                 });
                 return; // Success!
               } catch (handlerError) {

@@ -730,7 +730,9 @@ async function transitionReservation(
       data: { status: targetStatus },
     });
     if (transitioned.count !== 1) {
-      throw new Error("Inventory reservation is no longer active");
+      throw new InvalidInventoryStateError(
+        "Inventory reservation is no longer active",
+      );
     }
 
     const item = await transaction.inventoryItem.update({
@@ -759,41 +761,57 @@ async function transitionReservation(
       },
     });
 
-    // Transactional CDC Outbox Event (captured by Debezium Server and streamed to Kafka)
-    try {
-      const outboxType =
-        targetStatus === InventoryReservationStatus.CONFIRMED
-          ? "inventory.stock.sold"
-          : targetStatus === InventoryReservationStatus.RELEASED
-            ? "inventory.reservation.released"
-            : "inventory.reservation.expired";
+    // Atomic Transactional Outbox Event (same PostgreSQL transaction as reservation transition).
+    // INVARIANT: An inventory reservation MUST NEVER become CONFIRMED/RELEASED/EXPIRED
+    // without a durable outbox_events record. Never swallow outbox errors here; any failure
+    // rolls back the entire transaction so Kafka retries safely.
+    const outboxType =
+      targetStatus === InventoryReservationStatus.CONFIRMED
+        ? "inventory.stock.sold"
+        : targetStatus === InventoryReservationStatus.RELEASED
+          ? "inventory.reservation.released"
+          : "inventory.reservation.expired";
 
-      await createInventoryOutboxEvent(
-        {
-          aggregateType: "InventoryItem",
-          aggregateId: `${updatedItem.productId}:${updatedItem.variantId ?? "default"}`,
-          type: outboxType,
-          payload: {
-            inventoryItemId: updatedItem.id,
-            productId: updatedItem.productId,
-            variantId: updatedItem.variantId,
-            warehouseId: updatedItem.warehouseId,
-            quantity: reservation.quantity,
-            availableQuantity: updatedItem.availableQuantity,
-            reservedQuantity: updatedItem.reservedQuantity,
-            soldQuantity: updatedItem.soldQuantity,
-            status: updatedItem.status,
-            reservationId: updatedReservation.id,
-            referenceType: reference.referenceType ?? reservation.referenceType,
-            referenceId: reference.referenceId ?? reservation.referenceId,
-            occurredAt: new Date().toISOString(),
-          },
+    const stableEventId =
+      targetStatus === InventoryReservationStatus.CONFIRMED
+        ? `inv_sold:${updatedReservation.id}`
+        : targetStatus === InventoryReservationStatus.RELEASED
+          ? `inv_rel:${updatedReservation.id}`
+          : `inv_exp:${updatedReservation.id}`;
+
+    const resolvedReferenceId =
+      reference.referenceId ?? reservation.referenceId ?? undefined;
+    const outboxAggregateId =
+      targetStatus === InventoryReservationStatus.CONFIRMED &&
+      resolvedReferenceId
+        ? resolvedReferenceId
+        : `${updatedItem.productId}:${updatedItem.variantId ?? "default"}`;
+
+    await createInventoryOutboxEvent(
+      {
+        aggregateType: "InventoryItem",
+        aggregateId: outboxAggregateId,
+        type: outboxType,
+        payload: {
+          eventId: stableEventId,
+          inventoryItemId: updatedItem.id,
+          productId: updatedItem.productId,
+          variantId: updatedItem.variantId,
+          warehouseId: updatedItem.warehouseId,
+          quantity: updatedItem.quantity,
+          soldDelta: reservation.quantity,
+          availableQuantity: updatedItem.availableQuantity,
+          reservedQuantity: updatedItem.reservedQuantity,
+          soldQuantity: updatedItem.soldQuantity,
+          status: updatedItem.status,
+          reservationId: updatedReservation.id,
+          referenceType: reference.referenceType ?? reservation.referenceType,
+          referenceId: resolvedReferenceId ?? null,
+          occurredAt: new Date().toISOString(),
         },
-        transaction,
-      );
-    } catch {
-      // In isolated environments where outbox table is not migrated, continue gracefully
-    }
+      },
+      transaction,
+    );
 
     return { ...updatedReservation, inventoryItem: updatedItem };
   });

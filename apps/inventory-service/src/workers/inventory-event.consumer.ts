@@ -5,7 +5,10 @@ import {
   listInventoryItems,
   restockInventory,
 } from "@repo/inventory-db";
-import { publishInventoryEventDurably } from "../outbox/inventory-outbox.js";
+import {
+  publishInventoryEventDurably,
+  flushInventoryOutboxNow,
+} from "../outbox/inventory-outbox.js";
 import {
   PaymentSuccessfulType,
   ReturnInspectionCompletedPayload,
@@ -18,12 +21,265 @@ import { verifyPaidCheckoutSession } from "../utils/stripe-verify.js";
 import { redisStockGatekeeper } from "../gatekeeper/redis-stock-gatekeeper.js";
 
 /**
+ * Determines whether legacy unattested `payment.successful` events are allowed
+ * to fall back to a synchronous Stripe API verification call inside the primary
+ * inventory consumer.
+ *
+ * Security & latency hardening:
+ * - Defaults to `false` across all environments (especially production) so the
+ *   primary Kafka consumer never blocks on external Stripe HTTP calls.
+ * - Operators must explicitly opt in via `ALLOW_LEGACY_UNATTESTED_STRIPE_FALLBACK=true`
+ *   (and not set `REQUIRE_PAYMENT_ATTESTATION=true`) for temporary legacy migrations.
+ */
+export function isLegacyStripeFallbackAllowed(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (env.REQUIRE_PAYMENT_ATTESTATION === "true") {
+    return false;
+  }
+  return env.ALLOW_LEGACY_UNATTESTED_STRIPE_FALLBACK === "true";
+}
+
+export interface PaymentSuccessfulHandlerDeps {
+  verifyAttestation?: typeof verifyEventAttestation;
+  verifyStripeSession?: typeof verifyPaidCheckoutSession;
+  confirmByReference?: typeof confirmReservationsByReference;
+  findConfirmedByReference?: typeof findConfirmedReservationsByReference;
+  publishEventDurably?: typeof publishInventoryEventDurably;
+  flushOutboxNow?: typeof flushInventoryOutboxNow;
+  invalidateCache?: typeof invalidateInventoryCache;
+  env?: NodeJS.ProcessEnv;
+}
+
+export interface PaymentSuccessfulResult {
+  status:
+    | "skipped"
+    | "rejected_invalid_attestation"
+    | "routed_unattested"
+    | "rejected_stripe_verification"
+    | "confirmed"
+    | "already_confirmed"
+    | "not_found";
+  confirmedCount: number;
+}
+
+/**
+ * Processes a `payment.successful` Kafka event with:
+ * 1. Strict cryptographic HMAC attestation verification (zero synchronous Stripe HTTP
+ *    dependency in the primary consumer path unless explicitly opted into legacy mode).
+ * 2. Atomic reservation confirmation + `inventory.stock.sold` transactional outbox persistence
+ *    inside the exact same PostgreSQL transaction (`confirmReservationsByReference`).
+ * 3. Best-effort immediate outbox relay flush (with automatic background/CDC recovery on
+ *    Kafka outage or process crash — zero dual-write and zero lost events).
+ * 4. Duplicate-safe idempotency distinguishing already-confirmed reservations from genuine NOT_FOUND.
+ */
+export async function handlePaymentSuccessfulEvent(
+  payload: PaymentSuccessfulType | null | undefined,
+  deps: PaymentSuccessfulHandlerDeps = {},
+): Promise<PaymentSuccessfulResult> {
+  if (!payload) return { status: "skipped", confirmedCount: 0 };
+
+  const referenceId =
+    payload.reservationId || payload.sessionId || payload.referenceId;
+  if (!referenceId) {
+    logger.info(
+      "payment.successful event received without reservation/session reference, skipping",
+    );
+    return { status: "skipped", confirmedCount: 0 };
+  }
+
+  const verifyAttest = deps.verifyAttestation ?? verifyEventAttestation;
+  const verifyStripe = deps.verifyStripeSession ?? verifyPaidCheckoutSession;
+  const confirmByRef =
+    deps.confirmByReference ?? confirmReservationsByReference;
+  const findConfirmedByRef =
+    deps.findConfirmedByReference ?? findConfirmedReservationsByReference;
+  const publishDurably =
+    deps.publishEventDurably ?? publishInventoryEventDurably;
+  const flushOutbox = deps.flushOutboxNow ?? flushInventoryOutboxNow;
+  const invalidateCache = deps.invalidateCache ?? invalidateInventoryCache;
+  const runtimeEnv = deps.env ?? process.env;
+
+  logger.info(
+    `Processing payment.successful event for reference: ${referenceId}`,
+  );
+
+  // 1. Cryptographic event attestation gate (no external Stripe call on primary path)
+  if (payload.attestation) {
+    const attestationResult = verifyAttest(payload);
+    if (!attestationResult.verified) {
+      logger.warn(
+        `Cryptographic attestation failed for reference ${referenceId}: ${attestationResult.reason}`,
+      );
+      inventoryMetrics.paymentVerificationRejectedTotal.inc();
+      const outcome = await publishDurably(
+        "inventory.reservation.failed",
+        {
+          eventId: `inv_fail:attest:${referenceId}`,
+          reservationId: referenceId,
+          referenceId: payload.sessionId || payload.referenceId,
+          reason: "VERIFICATION_REJECTED",
+          details:
+            attestationResult.reason ||
+            "Payment session cryptographic attestation verification failed",
+          occurredAt: new Date().toISOString(),
+        },
+        referenceId,
+      );
+      if (outcome === "failed") {
+        throw new Error(
+          `Failed to durably publish VERIFICATION_REJECTED for ${referenceId}`,
+        );
+      }
+      return { status: "rejected_invalid_attestation", confirmedCount: 0 };
+    }
+    logger.debug(
+      `payment.successful cryptographically verified via attestation for reference: ${referenceId}`,
+    );
+  } else if (!isLegacyStripeFallbackAllowed(runtimeEnv)) {
+    // Route unattested legacy/malformed events to a dedicated compatibility topic
+    // instead of blocking the primary Kafka consumer on synchronous Stripe API calls.
+    logger.warn(
+      `Missing HMAC attestation on payment.successful for reference ${referenceId}; routing to payment.successful.unattested without synchronous Stripe lookup`,
+    );
+    inventoryMetrics.paymentVerificationRejectedTotal.inc();
+    const outcome = await publishDurably(
+      "payment.successful.unattested",
+      {
+        eventId: `pay_unattested:${referenceId}`,
+        referenceId,
+        sessionId: payload.sessionId ?? null,
+        reservationId: payload.reservationId ?? null,
+        userId: payload.userId ?? null,
+        reason: "MISSING_PAYMENT_ATTESTATION",
+        originalPayload: payload,
+        routedAt: new Date().toISOString(),
+      },
+      referenceId,
+    );
+    if (outcome === "failed") {
+      throw new Error(
+        `Failed to durably route unattested payment.successful for ${referenceId}`,
+      );
+    }
+    return { status: "routed_unattested", confirmedCount: 0 };
+  } else {
+    logger.warn(
+      `ALLOW_LEGACY_UNATTESTED_STRIPE_FALLBACK enabled; performing legacy Stripe verification for reference ${referenceId}`,
+    );
+    const verification = await verifyStripe(referenceId);
+    if (!verification.verified) {
+      logger.warn(
+        `Rejected unattested payment.successful via legacy Stripe verification for reference ${referenceId}: ${verification.reason}`,
+      );
+      inventoryMetrics.paymentVerificationRejectedTotal.inc();
+      const outcome = await publishDurably(
+        "inventory.reservation.failed",
+        {
+          eventId: `inv_fail:stripe:${referenceId}`,
+          reservationId: referenceId,
+          referenceId: payload.sessionId || payload.referenceId,
+          reason: "VERIFICATION_REJECTED",
+          details:
+            verification.reason ||
+            "Legacy Stripe payment session verification failed",
+          occurredAt: new Date().toISOString(),
+        },
+        referenceId,
+      );
+      if (outcome === "failed") {
+        throw new Error(
+          `Failed to durably publish VERIFICATION_REJECTED for ${referenceId}`,
+        );
+      }
+      return { status: "rejected_stripe_verification", confirmedCount: 0 };
+    }
+  }
+
+  // 2. Atomically confirm reservations AND persist `inventory.stock.sold` to `outbox_events`
+  // inside the exact same PostgreSQL transaction (transient DB errors propagate for Kafka retry).
+  const confirmed = await confirmByRef(
+    referenceId,
+    payload.userId ?? undefined,
+  );
+
+  if (confirmed.length > 0) {
+    inventoryMetrics.reservationsConfirmedTotal.inc({}, confirmed.length);
+
+    try {
+      await invalidateCache();
+      const seenConfirmedProds = new Set<string>();
+      for (const item of confirmed) {
+        const k = `${item.inventoryItem.productId}:${item.inventoryItem.variantId ?? ""}`;
+        if (!seenConfirmedProds.has(k)) {
+          seenConfirmedProds.add(k);
+          await invalidateCache(
+            item.inventoryItem.productId,
+            item.inventoryItem.variantId,
+          );
+        }
+      }
+    } catch (cacheErr) {
+      logger.warn(
+        `Non-fatal inventory cache invalidation error after confirming ${referenceId}`,
+        { error: String(cacheErr) },
+      );
+    }
+
+    // Best-effort low-latency outbox flush in polling mode (no-op in CDC mode).
+    // Even if Kafka is down or this process crashes immediately, the `inventory.stock.sold`
+    // outbox rows are ALREADY committed atomically in PostgreSQL and will be replayed FIFO.
+    await flushOutbox();
+
+    logger.info(
+      `Successfully confirmed ${confirmed.length} reservations (with atomic transactional outbox) for reference: ${referenceId}`,
+    );
+    return { status: "confirmed", confirmedCount: confirmed.length };
+  }
+
+  // 3. Distinguish duplicate payment.successful delivery (already CONFIRMED) from genuine NOT_FOUND
+  const alreadyConfirmed = await findConfirmedByRef(
+    referenceId,
+    payload.userId ?? undefined,
+  );
+  if (alreadyConfirmed.length > 0) {
+    logger.info(
+      `Reservations for reference ${referenceId} are already CONFIRMED (${alreadyConfirmed.length}); triggering outbox flush and ignoring duplicate without emitting failure`,
+    );
+    await flushOutbox();
+    return { status: "already_confirmed", confirmedCount: 0 };
+  }
+
+  logger.info(
+    `No active or confirmed reservations found matching reference: ${referenceId}`,
+  );
+  const failOutcome = await publishDurably(
+    "inventory.reservation.failed",
+    {
+      eventId: `inv_fail:not_found:${referenceId}`,
+      reservationId: referenceId,
+      referenceId: payload.sessionId || payload.referenceId,
+      reason: "NOT_FOUND",
+      details: `No active reservation found matching reference: ${referenceId}`,
+      occurredAt: new Date().toISOString(),
+    },
+    referenceId,
+  );
+  if (failOutcome === "failed") {
+    throw new Error(
+      `Failed to durably publish NOT_FOUND inventory.reservation.failed for ${referenceId}`,
+    );
+  }
+  return { status: "not_found", confirmedCount: 0 };
+}
+
+/**
  * Subscribes to cross-service payment and order Kafka events to synchronize inventory state.
  *
  * Golden Rule #3: Cross-service communication is strictly asynchronous via Kafka.
  * When a checkout completes in payment-service (Stripe webhook), this consumer automatically
  * confirms matching inventory reservations (converting reserved stock to sold stock)
- * and dispatches inventory confirmation/sold events.
+ * and dispatches inventory confirmation/sold events via the transactional outbox.
  */
 export async function startInventoryEventConsumer(): Promise<void> {
   logger.info("Initializing inventory Kafka event consumer...");
@@ -34,152 +290,7 @@ export async function startInventoryEventConsumer(): Promise<void> {
       topicHandler: async (message) => {
         try {
           const payload = message.value as PaymentSuccessfulType;
-          if (!payload) return;
-
-          const referenceId =
-            payload.reservationId || payload.sessionId || payload.referenceId;
-          if (!referenceId) {
-            logger.info(
-              "payment.successful event received without reservation/session reference, skipping",
-            );
-            return;
-          }
-
-          logger.info(
-            `Processing payment.successful event for reference: ${referenceId}`,
-          );
-
-          // Application-level producer verification:
-          // 1. If payload carries cryptographic HMAC event attestation, verify it locally (<0.01ms)
-          // 2. Fall back to synchronous Stripe API check only if attestation is missing (e.g. legacy events or dev mocks)
-          let isVerified = false;
-          let rejectionReason: string | undefined;
-
-          if (payload.attestation) {
-            const attestationResult = verifyEventAttestation(payload);
-            if (attestationResult.verified) {
-              isVerified = true;
-              logger.debug(
-                `payment.successful cryptographically verified via attestation for reference: ${referenceId}`,
-              );
-            } else {
-              isVerified = false;
-              rejectionReason = attestationResult.reason;
-              logger.warn(
-                `Cryptographic attestation failed for reference ${referenceId}: ${attestationResult.reason}`,
-              );
-            }
-          } else {
-            logger.info(
-              `Missing attestation on payment.successful; falling back to Stripe API verification for reference ${referenceId}`,
-            );
-            const verification = await verifyPaidCheckoutSession(referenceId);
-            isVerified = verification.verified;
-            rejectionReason = verification.reason;
-          }
-
-          if (!isVerified) {
-            logger.warn(
-              `Rejected payment.successful for reference ${referenceId}: ${rejectionReason}`,
-            );
-            inventoryMetrics.paymentVerificationRejectedTotal.inc();
-            await producer.send(
-              "inventory.reservation.failed",
-              {
-                value: {
-                  reservationId: referenceId,
-                  referenceId: payload.sessionId || payload.referenceId,
-                  reason: "VERIFICATION_REJECTED",
-                  details:
-                    rejectionReason ||
-                    "Payment session attestation and verification failed",
-                  occurredAt: new Date().toISOString(),
-                },
-              },
-              { key: referenceId },
-            );
-            return;
-          }
-
-          const confirmed = await confirmReservationsByReference(
-            referenceId,
-            payload.userId ?? undefined,
-          );
-
-          if (confirmed.length > 0) {
-            inventoryMetrics.reservationsConfirmedTotal.inc(
-              {},
-              confirmed.length,
-            );
-            await invalidateInventoryCache();
-            const seenConfirmedProds = new Set<string>();
-            for (const item of confirmed) {
-              const k = `${item.inventoryItem.productId}:${item.inventoryItem.variantId ?? ""}`;
-              if (!seenConfirmedProds.has(k)) {
-                seenConfirmedProds.add(k);
-                await invalidateInventoryCache(
-                  item.inventoryItem.productId,
-                  item.inventoryItem.variantId,
-                );
-              }
-            }
-
-            for (const item of confirmed) {
-              const outcome = await publishInventoryEventDurably(
-                "inventory.stock.sold",
-                {
-                  inventoryItemId: item.inventoryItemId,
-                  productId: item.inventoryItem.productId,
-                  variantId: item.inventoryItem.variantId,
-                  warehouseId: item.inventoryItem.warehouseId,
-                  quantity: item.inventoryItem.quantity,
-                  availableQuantity: item.inventoryItem.availableQuantity,
-                  reservedQuantity: item.inventoryItem.reservedQuantity,
-                  soldQuantity: item.inventoryItem.soldQuantity,
-                  status: item.inventoryItem.status,
-                  occurredAt: new Date().toISOString(),
-                  reservationId: item.id,
-                  referenceType: item.referenceType,
-                  referenceId: item.referenceId,
-                },
-                item.referenceId || referenceId,
-              );
-              if (outcome === "failed") {
-                throw new Error(
-                  `Failed to durably publish inventory.stock.sold for reservation ${item.id}`,
-                );
-              }
-            }
-
-            logger.info(
-              `Successfully confirmed ${confirmed.length} reservations for reference: ${referenceId}`,
-            );
-          } else {
-            // Distinguish duplicate payment.successful delivery (already CONFIRMED) from genuine NOT_FOUND
-            const alreadyConfirmed = await findConfirmedReservationsByReference(
-              referenceId,
-              payload.userId ?? undefined,
-            );
-            if (alreadyConfirmed.length > 0) {
-              logger.info(
-                `Reservations for reference ${referenceId} are already CONFIRMED (${alreadyConfirmed.length}); ignoring duplicate payment.successful without emitting failure`,
-              );
-              return;
-            }
-
-            logger.info(
-              `No active or confirmed reservations found matching reference: ${referenceId}`,
-            );
-            await producer.send("inventory.reservation.failed", {
-              value: {
-                reservationId: referenceId,
-                referenceId: payload.sessionId || payload.referenceId,
-                reason: "NOT_FOUND",
-                details: `No active reservation found matching reference: ${referenceId}`,
-                occurredAt: new Date().toISOString(),
-              },
-            });
-          }
+          await handlePaymentSuccessfulEvent(payload);
         } catch (error) {
           logger.error(
             "Error processing payment.successful Kafka message in inventory-service",

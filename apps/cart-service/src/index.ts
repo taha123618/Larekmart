@@ -115,26 +115,42 @@ export const startServer = async (): Promise<void> => {
       await consumer.subscribe([
         {
           topicName: "product.created",
-          topicHandler: async (msg) => {
-            if (msg.value) await handleProductCreated(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handleProductCreated(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {
           topicName: "product.updated",
-          topicHandler: async (msg) => {
-            if (msg.value) await handleProductUpdated(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handleProductUpdated(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {
           topicName: "pricing.price.updated",
-          topicHandler: async (msg) => {
-            if (msg.value) await handlePriceUpdated(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handlePriceUpdated(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {
           topicName: "product.deleted",
-          topicHandler: async (msg) => {
-            if (msg.value) await handleProductDeleted(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handleProductDeleted(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {

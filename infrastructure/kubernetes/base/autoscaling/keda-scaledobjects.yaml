@@ -15,6 +15,13 @@
 #       notification.dispatch (16p), order.confirmed (16p) -> min=16 >= 10
 #   - analytic-service (maxReplicaCount: 8):
 #       order.created (16p), payment.successful (16p) -> min=16 >= 8
+#   - order-service (maxReplicaCount: 8):
+#       payment.successful (16p), inventory.stock.sold (16p),
+#       tax.calculation.completed (16p), inventory.reservation.failed (16p) -> min=16 >= 8
+#   - inventory-service (maxReplicaCount: 8):
+#       payment.successful (16p), order.cancelled (16p), payment.failed (16p) -> min=16 >= 8
+#   - payment-service (maxReplicaCount: 8):
+#       payment.refund.requested (16p), return.refund.requested (16p) -> min=16 >= 8
 #
 # If a production overlay enables TLS + SCRAM-SHA-512 on Strimzi listener 9093,
 # attach a TriggerAuthentication referencing a `keda-kafka-auth` secret and
@@ -148,3 +155,183 @@ spec:
         consumerGroup: analytic-service-group
         topic: payment.successful
         lagThreshold: "100"
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: order-service-scaledobject
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: order-service-scaledobject
+    app.kubernetes.io/part-of: larekmart
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: order-service
+  minReplicaCount: 2
+  maxReplicaCount: 8
+  cooldownPeriod: 300
+  pollingInterval: 15
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Percent
+              value: 100
+              periodSeconds: 15
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Percent
+              value: 20
+              periodSeconds: 60
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: order-group
+        topic: payment.successful
+        lagThreshold: "20"
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: order-group
+        topic: inventory.stock.sold
+        lagThreshold: "20"
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: order-group
+        topic: tax.calculation.completed
+        lagThreshold: "20"
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: order-group
+        topic: inventory.reservation.failed
+        lagThreshold: "20"
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: "70"
+    - type: memory
+      metricType: Utilization
+      metadata:
+        value: "80"
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: inventory-service-scaledobject
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: inventory-service-scaledobject
+    app.kubernetes.io/part-of: larekmart
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: inventory-service
+  minReplicaCount: 2
+  maxReplicaCount: 8
+  cooldownPeriod: 300
+  pollingInterval: 15
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Percent
+              value: 100
+              periodSeconds: 15
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Percent
+              value: 20
+              periodSeconds: 60
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: inventory-service-group
+        topic: payment.successful
+        lagThreshold: "20"
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: inventory-service-group
+        topic: order.cancelled
+        lagThreshold: "25"
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: inventory-service-group
+        topic: payment.failed
+        lagThreshold: "25"
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: "70"
+    - type: memory
+      metricType: Utilization
+      metadata:
+        value: "80"
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: payment-service-scaledobject
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: payment-service-scaledobject
+    app.kubernetes.io/part-of: larekmart
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: payment-service
+  minReplicaCount: 2
+  maxReplicaCount: 8
+  cooldownPeriod: 300
+  pollingInterval: 15
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Percent
+              value: 100
+              periodSeconds: 15
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Percent
+              value: 20
+              periodSeconds: 60
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: payment-group
+        topic: payment.refund.requested
+        lagThreshold: "15"
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: payment-group
+        topic: return.refund.requested
+        lagThreshold: "15"
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: "70"
+    - type: memory
+      metricType: Utilization
+      metadata:
+        value: "80"

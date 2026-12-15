@@ -19,6 +19,7 @@ export const ALL_LAREKMART_TOPICS = [
 
   // Payments
   "payment.successful",
+  "payment.successful.unattested",
   "payment.failed",
   "payment-successful",
   "payment.refund.requested",
@@ -256,7 +257,10 @@ export const TIER_1_TOPICS = new Set<string>([
   "payment-successful",
   "payment.refund.requested",
   "payment.refund.completed",
+  "return.refund.requested",
+  "tax.calculation.completed",
   "inventory.reservation.requested",
+  "inventory.reservation.failed",
   "inventory.stock.sold",
   "inventory.reserved",
   "inventory.restocked",
