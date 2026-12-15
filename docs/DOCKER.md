@@ -272,7 +272,7 @@ docker compose -f docker-compose.yml -f docker-compose.tier1-db.yml -f docker-co
 If developing individual services locally using `pnpm dev`, start only the databases and message bus:
 
 ```bash
-docker compose up -d postgres pgbouncer postgres-analytics clickhouse mongo mysql mysql-returns redis redis-state kafka kafka-broker-2 kafka-broker-3 opensearch kafka-ui
+docker compose up -d postgres postgres-inventory postgres-pricing postgres-payout pgbouncer postgres-analytics clickhouse mongo mysql mysql-returns redis redis-state kafka kafka-broker-2 kafka-broker-3 opensearch kafka-ui
 ```
 
 ### 4. Stop the Environment

@@ -54,6 +54,8 @@ spec:
           env:
             - name: PORT
               value: "8002"
+            - name: DATABASE_URL
+              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):5432/payment_db?sslmode=disable"
           resources:
             requests:
               cpu: 100m

@@ -99,7 +99,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password123}
       POSTGRES_DB: ${POSTGRES_DB:-product_db}
-      POSTGRES_MULTIPLE_DATABASES: ${POSTGRES_MULTIPLE_DATABASES:-product_db,catalog_db,shipping_db,notification_db,recommendation_db,user_db,media_db,review_db,wishlist_db,promotion_db,vendor_db,seller_db,commission_db,fraud_db,support_db,chat_db}
+      POSTGRES_MULTIPLE_DATABASES: ${POSTGRES_MULTIPLE_DATABASES:-product_db,catalog_db,shipping_db,notification_db,recommendation_db,user_db,media_db,review_db,wishlist_db,promotion_db,vendor_db,seller_db,commission_db,payment_db,fraud_db,support_db,chat_db}
     command:
       - "postgres"
       - "-c"
@@ -685,6 +685,7 @@ services:
     env_file:
       - ./apps/payment-service/.env
     environment:
+      - "DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/payment_db"
       - "REDIS_URL=redis://redis:6379"
       - "REDIS_STATE_URL=redis://redis-state:6380"
     healthcheck:
@@ -698,6 +699,8 @@ services:
       retries: 3
       start_period: 15s
     depends_on:
+      pgbouncer:
+        condition: service_healthy
       redis-state:
         condition: service_healthy
       kafka:

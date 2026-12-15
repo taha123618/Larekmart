@@ -5,6 +5,11 @@ import sessionRoute from "./routes/session.route.js";
 import { cors } from "hono/cors";
 import { consumer, producer } from "./utils/kafka.js";
 import { redis } from "./utils/redis.js";
+import {
+  initPaymentLedgerStore,
+  pingPaymentLedgerDb,
+  closePaymentLedgerStore,
+} from "./db/payment-ledger.store.js";
 import { startPaymentOutboxSweeper } from "./outbox/payment-redis-outbox.js";
 import { runKafkaSubscriptions } from "./utils/subscriptions.js";
 import webhookRoute from "./routes/webhooks.route.js";
@@ -30,6 +35,15 @@ health.register(
     if (!(await redis.ping())) throw new Error("PING did not return PONG");
   }),
   { critical: false },
+);
+health.register(
+  "postgres-ledger",
+  createDbCheck("PostgreSQL Payment Ledger", async () => {
+    if (!(await pingPaymentLedgerDb())) {
+      throw new Error("PostgreSQL ledger health check failed");
+    }
+  }),
+  { critical: process.env.NODE_ENV === "production" },
 );
 
 const allowedOrigins = [process.env.CLIENT_URL || "http://localhost:3002"];
@@ -93,6 +107,8 @@ const start = async () => {
       process.env.NODE_ENV,
       "payment-service",
     );
+    // Initialize PostgreSQL COD & reconciliation ledger schema
+    await initPaymentLedgerStore();
     // Initialize Kafka producer and consumer with resilient timeouts
     await Promise.all([producer.connect(), consumer.connect()]);
     await runKafkaSubscriptions();
@@ -121,6 +137,7 @@ const shutdown = async (signal: string) => {
     consumer.disconnect(),
     producer.disconnect(),
     redis.close(),
+    closePaymentLedgerStore(),
   ]);
   process.exit(0);
 };

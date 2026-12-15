@@ -13,6 +13,7 @@ Stripe product sync driven by Kafka. It emits `payment.successful` after verifyi
 - `src/index.ts` — Hono server bootstrap, middleware, route mounting, health, test route.
 - `src/routes/` — session route, webhook route, operations route (`/api/v1/payments`).
 - `src/adapters/` — multi-provider payment adapters (`STRIPE`, `JAZZCASH`, `EASYPAISA`, `COD`) with constant-time HMAC verification.
+- `src/db/payment-ledger.store.ts` — durable PostgreSQL (`payment_db`) COD collection/remittance and batch reconciliation ledger with parameterized SQL, idempotent transaction keys (`Idempotency-Key` / SHA-256 fallback), `SELECT ... FOR UPDATE` row locking, and fail-closed production enforcement.
 - `src/services/` — batch payment reconciliation & COD collection/remittance lifecycle (`reconciliation-cod.service.ts`).
 - `src/middleware/` — auth middleware (`shouldBeUser`, `shouldBeAdmin`) built with
   `@hono/clerk-auth`.

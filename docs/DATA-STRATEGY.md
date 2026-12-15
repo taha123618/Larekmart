@@ -13,16 +13,16 @@
 
 ## 2. Bounded Contexts & Data Ownership
 
-| Bounded Context                 | Owning Microservice       | Storage Engine                         | Access Layer                       | Data Lifecycle                                                  |
-| :------------------------------ | :------------------------ | :------------------------------------- | :--------------------------------- | :-------------------------------------------------------------- |
-| **Catalog & Products**          | `apps/product-service`    | PostgreSQL                             | `@repo/product-db` (Prisma)        | CRUD with transactional ACID guarantees                         |
-| **Orders & Sales**              | `apps/order-service`      | MongoDB                                | `@repo/order-db` (Mongoose)        | Append-mostly with high write throughput                        |
-| **Checkout & Billing**          | `apps/payment-service`    | Stripe Vault                           | `stripe` Node SDK                  | Tokenized sessions with PCI-DSS compliance                      |
-| **User Identity**               | `apps/auth-service`       | Clerk Identity                         | `@clerk/express` SDK               | Managed user store with JWT session claims                      |
-| **Transactional Mail**          | `apps/email-service`      | Ephemeral                              | Nodemailer / OAuth2                | In-memory message consumption                                   |
-| **Platform Analytics**          | `apps/analytic-service`   | PostgreSQL / Mem                       | `pgxpool` (`jackc/pgx/v5`)         | Partitioned binary COPY audit logs + atomic in-memory KPI store |
-| **Marketplace Commissions**     | `apps/commission-service` | PostgreSQL (`larekmart_commission_db`) | Drizzle ORM (`drizzle-orm` + `pg`) | Dynamic commission plans, rule version snapshots, and quotes    |
-| **Seller Settlements & Ledger** | `apps/payout-service`     | PostgreSQL (`larekmart_payout_db`)     | Drizzle ORM (`drizzle-orm` + `pg`) | Append-only balanced double-entry ledger & disbursement batches |
+| Bounded Context                 | Owning Microservice       | Storage Engine                           | Access Layer                       | Data Lifecycle                                                   |
+| :------------------------------ | :------------------------ | :--------------------------------------- | :--------------------------------- | :--------------------------------------------------------------- |
+| **Catalog & Products**          | `apps/product-service`    | PostgreSQL                               | `@repo/product-db` (Prisma)        | CRUD with transactional ACID guarantees                          |
+| **Orders & Sales**              | `apps/order-service`      | MongoDB                                  | `@repo/order-db` (Mongoose)        | Append-mostly with high write throughput                         |
+| **Checkout & Billing**          | `apps/payment-service`    | Stripe Vault + PostgreSQL (`payment_db`) | `stripe` Node SDK + `pg`           | Tokenized sessions (PCI-DSS) + durable COD/reconciliation ledger |
+| **User Identity**               | `apps/auth-service`       | Clerk Identity                           | `@clerk/express` SDK               | Managed user store with JWT session claims                       |
+| **Transactional Mail**          | `apps/email-service`      | Ephemeral                                | Nodemailer / OAuth2                | In-memory message consumption                                    |
+| **Platform Analytics**          | `apps/analytic-service`   | PostgreSQL / Mem                         | `pgxpool` (`jackc/pgx/v5`)         | Partitioned binary COPY audit logs + atomic in-memory KPI store  |
+| **Marketplace Commissions**     | `apps/commission-service` | PostgreSQL (`larekmart_commission_db`)   | Drizzle ORM (`drizzle-orm` + `pg`) | Dynamic commission plans, rule version snapshots, and quotes     |
+| **Seller Settlements & Ledger** | `apps/payout-service`     | PostgreSQL (`larekmart_payout_db`)       | Drizzle ORM (`drizzle-orm` + `pg`) | Append-only balanced double-entry ledger & disbursement batches  |
 
 ---
 
@@ -39,7 +39,7 @@
 
 - **Serialization**: JSON-encoded payload enveloped under `{ value: <data> }`.
 - **Partitioning & Ordering**: Topic-level ordering guaranteed per key.
-- **Consumer Offsets**: Managed via Kafka Consumer Groups (`fromBeginning: true` for state recovery).
+- **Consumer Offsets**: Managed via Kafka Consumer Groups (`fromBeginning: false` by default for side-effecting consumers; explicit `fromBeginning: true` opt-in for replay/backfill).
 - **At-Least-Once Delivery**: Handlers must be idempotent to tolerate duplicate event consumption or historical replays.
 
 ---

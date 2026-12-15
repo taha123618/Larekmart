@@ -25,7 +25,9 @@ apps/order-service ───┬─▶ @repo/order-db
                       └─▶ @repo/types
 
 apps/payment-service ─┬─▶ @repo/kafka
+                      ├─▶ @repo/redis ─▶ ioredis ─▶ State Redis
                       ├─▶ @repo/types
+                      ├─▶ pg ─▶ PostgreSQL (payment_db)
                       └─▶ stripe
 
 apps/auth-service ────┬─▶ @repo/kafka

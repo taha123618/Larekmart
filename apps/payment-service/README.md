@@ -5,8 +5,10 @@ Microservice responsible for Stripe checkout session management, webhook signatu
 ## Tech Stack
 
 - **Framework**: Hono 4 (running on `@hono/node-server`)
-- **Payments**: Stripe Node SDK
+- **Payments**: Stripe Node SDK, JazzCash, EasyPaisa, COD adapters
+- **Database**: PostgreSQL (`payment_db` via `pg` — durable `payment_reconciliation_records` & `cod_collections` tables with idempotent transaction keys and `SELECT ... FOR UPDATE` remittance locking)
 - **Messaging**: Apache Kafka (`@repo/kafka`)
+- **State / Outbox**: State Redis (`@repo/redis`)
 - **Auth**: Clerk (`@hono/clerk-auth`)
 - **Port**: `8002`
 
@@ -32,6 +34,7 @@ Microservice responsible for Stripe checkout session management, webhook signatu
 Copy `.env.example` to `.env`:
 
 ```env
+DATABASE_URL=postgresql://postgres:password123@localhost:6432/payment_db
 STRIPE_SECRET_KEY=sk_test_...
 STRIPE_WEBHOOK_SECRET=whsec_...
 CLERK_SECRET_KEY=sk_test_...
