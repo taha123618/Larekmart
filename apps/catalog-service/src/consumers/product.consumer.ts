@@ -13,6 +13,7 @@ export async function handleProductCreated(payload: any): Promise<void> {
     logger.error("Error handling product.created in catalog-service", {
       error: String(error),
     });
+    throw error;
   }
 }
 
@@ -27,6 +28,7 @@ export async function handleProductUpdated(payload: any): Promise<void> {
     logger.error("Error handling product.updated in catalog-service", {
       error: String(error),
     });
+    throw error;
   }
 }
 
@@ -41,6 +43,7 @@ export async function handleProductDeleted(payload: any): Promise<void> {
     logger.error("Error handling product.deleted in catalog-service", {
       error: String(error),
     });
+    throw error;
   }
 }
 
@@ -68,6 +71,7 @@ export async function handleRatingSummaryUpdated(payload: any): Promise<void> {
         error: String(error),
       },
     );
+    throw error;
   }
 }
 
@@ -93,5 +97,6 @@ export async function handlePriceUpdated(payload: any): Promise<void> {
     logger.error("Error handling pricing.price.updated in catalog-service", {
       error: String(error),
     });
+    throw error;
   }
 }

@@ -8,7 +8,7 @@ Financially critical seller payout and settlement engine managing seller payout 
 
 - **Port**: `8023` (via API Gateway `:8080`)
 - **Runtime**: Node.js 22 + TypeScript + NestJS 11 on Fastify
-- **ORM / Database**: Drizzle ORM + PostgreSQL (`larekmart_payout_db`)
+- **ORM / Database**: Drizzle ORM + PostgreSQL (`payout_db`)
 - **Caching**: Redis namespace `payout:v1:*`
 - **Event Bus**: Apache Kafka via `@repo/kafka`
 - **Precision Arithmetic**: `decimal.js` for arbitrary-precision financial ledger mathematics

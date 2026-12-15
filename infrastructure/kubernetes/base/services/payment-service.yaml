@@ -55,7 +55,7 @@ spec:
             - name: PORT
               value: "8002"
             - name: DATABASE_URL
-              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):5432/payment_db?sslmode=disable"
+              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(PGBOUNCER_HOST):$(PGBOUNCER_PORT)/payment_db?sslmode=disable&pgbouncer=true&statement_cache_size=0"
           resources:
             requests:
               cpu: 100m

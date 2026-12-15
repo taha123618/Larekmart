@@ -19,12 +19,13 @@ This runbook outlines standard operating procedures (SOP) for deploying, managin
 
 Before deploying application workloads, ensure stateful backing services are provisioned and accessible:
 
-- **PostgreSQL**: 16+ (multi-database setup for `product_db`, `inventory_db`, `catalog_db`, `shipping_db`, `user_db`, `media_db`, `payment_db`, `vendor_db`, `seller_db`, `commission_db`, `payout_db`, `support_db`, `chat_db`).
-- **MongoDB**: 7.0+ ReplicaSet (`order_db`, `cart_db`).
-- **Apache Kafka / Redpanda**: 3.7+ (with standard topics configured: `order-events`, `inventory-events`, `payment-events`, `product-events`, etc.).
-- **Redis**: 7.2+ Cluster or Sentinel for caching, rate limiting, and session state.
-- **OpenSearch**: 2.11+ for product search, autocomplete, and catalog indexing.
-- **MinIO / AWS S3**: Object storage for media uploads and image variants.
+- **PostgreSQL + PgBouncer**: PostgreSQL 16+ fronted by in-cluster PgBouncer (`pgbouncer.larekmart.svc.cluster.local:6432`, transaction pooling) for `product_db`, `inventory_db`, `catalog_db`, `shipping_db`, `user_db`, `media_db`, `payment_db`, `vendor_db`, `seller_db`, `commission_db`, `payout_db`, `support_db`, `chat_db`, `pricing_db`, `promotion_db`, `fraud_db`, `notification_db`, `review_db`, `wishlist_db`.
+- **MongoDB**: 7.0+ ReplicaSet (`order_db` with unsharded `OrderIdempotency` + `SagaEarlyAck`, `cart_db` with `expiresAt` TTL).
+- **Apache Kafka (KRaft / Strimzi)**: 3.8.0 in dedicated `kafka` namespace (`kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092`, RF=3, `min.insync.replicas=2`).
+- **Redis Dual-Plane**: Cache plane (`redis-master:6379`) + isolated `noeviction` + AOF state plane (`redis-state:6380`).
+- **OpenSearch**: 2.11+ for product search, autocomplete, and DLQ audit indexing.
+- **MinIO / AWS S3**: Object storage (`:9000`) for media uploads and image variants.
+- **Resilience & Zero-Trust**: All external `api.larekmart.com` & `/ws` traffic routes exclusively through `larekmart-api-gateway:8080`; 32 PodDisruptionBudgets (`minAvailable: 1–2`) and 29 HorizontalPodAutoscalers (`scaleDown.stabilizationWindowSeconds: 300`) plus KEDA ScaledObjects for Kafka workers.
 
 ---
 
@@ -61,8 +62,9 @@ kubectl create secret generic larekmart-secrets \
   --from-literal=STRIPE_WEBHOOK_SECRET="whsec_..." \
   --from-literal=JWT_SECRET="super-secure-jwt-key" \
   --from-literal=MONGO_URI="mongodb+srv://..." \
-  --from-literal=KAFKA_BROKERS="kafka-0.kafka:9092,kafka-1.kafka:9092" \
+  --from-literal=KAFKA_BROKERS="kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092" \
   --from-literal=REDIS_URL="redis://:password@redis-master:6379" \
+  --from-literal=REDIS_STATE_URL="redis://redis-state:6380" \
   --from-literal=OPENSEARCH_NODE="http://opensearch-cluster:9200"
 ```
 
@@ -113,7 +115,7 @@ Use the GitHub Actions manual workflow `.github/workflows/migrate.yml`:
 Staging deployments occur automatically upon push to the `staging` branch:
 
 1. **Code Validation**: Fast-fail gates run lint, format, typecheck, unit tests, Go race checks, Python pytest, and build validation.
-2. **Container Build**: Multi-architecture container builds for `base-node` and 26 microservices, pushed to GHCR with tags `staging` and `staging-${SHA_SHORT}`.
+2. **Container Build**: Multi-architecture container builds for `base-node`, `api-gateway`, frontends, and all backend microservices, pushed to GHCR with immutable `:${SHA_SHORT}` tags.
 3. **Trivy Vulnerability Scan**: All images scanned for CRITICAL and HIGH CVEs.
 4. **Database Migration**: Safe Prisma and Drizzle deployments applied to staging database instances.
 5. **Kubernetes Rollout**: Kustomize overlay `infrastructure/kubernetes/overlays/staging` applied to namespace `larekmart-staging`.

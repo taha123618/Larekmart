@@ -152,11 +152,25 @@ export default function LiveChatDrawer({
     if (activeConv) {
       loadMessages(activeConv.id, true);
 
-      // Setup 4s polling for incoming live messages
+      // Visibility-aware polling (pauses automatically when tab is hidden)
+      const onVisibilityChange = () => {
+        if (!document.hidden) {
+          loadMessages(activeConv.id, false);
+        }
+      };
+      document.addEventListener("visibilitychange", onVisibilityChange);
+
       if (pollingRef.current) clearInterval(pollingRef.current);
       pollingRef.current = setInterval(() => {
-        loadMessages(activeConv.id, false);
-      }, 4000);
+        if (!document.hidden) {
+          loadMessages(activeConv.id, false);
+        }
+      }, 6000);
+
+      return () => {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+        if (pollingRef.current) clearInterval(pollingRef.current);
+      };
     }
     return () => {
       if (pollingRef.current) clearInterval(pollingRef.current);

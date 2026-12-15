@@ -87,6 +87,7 @@ export interface FeatureFlagEngineOptions {
   subscriberClient?: Redis;
   keyPrefix?: string;
   cacheTtlMs?: number;
+  maxLocalCacheEntries?: number;
   logger?: {
     debug: (...args: any[]) => void;
     info: (...args: any[]) => void;
@@ -100,6 +101,7 @@ export class FeatureFlagEngine {
   private readonly subClient?: Redis;
   private readonly keyPrefix: string;
   private readonly cacheTtlMs: number;
+  private readonly maxLocalCacheEntries: number;
   private readonly logger?: FeatureFlagEngineOptions["logger"];
 
   // Local in-memory cache: flagKey -> { def, cachedAt }
@@ -114,6 +116,10 @@ export class FeatureFlagEngine {
     this.subClient = options.subscriberClient;
     this.keyPrefix = options.keyPrefix ?? "ff:";
     this.cacheTtlMs = options.cacheTtlMs ?? 15_000;
+    this.maxLocalCacheEntries = Math.max(
+      1,
+      options.maxLocalCacheEntries ?? 1_000,
+    );
     this.logger = options.logger;
 
     if (this.subClient) {
@@ -170,6 +176,22 @@ export class FeatureFlagEngine {
     }
   }
 
+  private setLocalCacheEntry(
+    flagKey: string,
+    def: FeatureFlagDefinition<any> | null,
+    cachedAt: number,
+  ): void {
+    if (this.localCache.has(flagKey)) {
+      this.localCache.delete(flagKey);
+    } else if (this.localCache.size >= this.maxLocalCacheEntries) {
+      const oldestKey = this.localCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.localCache.delete(oldestKey);
+      }
+    }
+    this.localCache.set(flagKey, { def, cachedAt });
+  }
+
   /**
    * Retrieves flag definition with local cache + Redis fallback
    */
@@ -186,12 +208,12 @@ export class FeatureFlagEngine {
     try {
       const raw = await this.redis.get(this.flagKey(flagKey));
       if (!raw) {
-        this.localCache.set(flagKey, { def: null, cachedAt: now });
+        this.setLocalCacheEntry(flagKey, null, now);
         return null;
       }
 
       const parsed = JSON.parse(raw) as FeatureFlagDefinition<T>;
-      this.localCache.set(flagKey, { def: parsed, cachedAt: now });
+      this.setLocalCacheEntry(flagKey, parsed, now);
       return parsed;
     } catch (err: any) {
       this.logger?.error(
@@ -276,21 +298,49 @@ export class FeatureFlagEngine {
   }
 
   /**
-   * Lists all feature flags in the namespace
+   * Lists all feature flags in the namespace using non-blocking SCAN + chunked MGET.
    */
   public async listFlags(): Promise<FeatureFlagDefinition<any>[]> {
     const pattern = `${this.keyPrefix}flag:*`;
-    const keys = await this.redis.keys(pattern);
-    if (!keys || keys.length === 0) return [];
+    const keys: string[] = [];
 
-    const rawValues = await this.redis.mget(keys);
+    if (typeof (this.redis as any).scan === "function") {
+      let cursor = "0";
+      do {
+        const [nextCursor, batch] = await (this.redis as any).scan(
+          cursor,
+          "MATCH",
+          pattern,
+          "COUNT",
+          200,
+        );
+        cursor = String(nextCursor);
+        if (Array.isArray(batch) && batch.length > 0) {
+          keys.push(...batch);
+        }
+      } while (cursor !== "0");
+    } else {
+      const fallbackKeys = await this.redis.keys(pattern);
+      if (Array.isArray(fallbackKeys)) {
+        keys.push(...fallbackKeys);
+      }
+    }
+
+    if (keys.length === 0) return [];
+
+    const uniqueKeys = Array.from(new Set(keys));
     const flags: FeatureFlagDefinition<any>[] = [];
+    const MGET_CHUNK_SIZE = 100;
 
-    for (const raw of rawValues) {
-      if (raw) {
-        try {
-          flags.push(JSON.parse(raw));
-        } catch {}
+    for (let i = 0; i < uniqueKeys.length; i += MGET_CHUNK_SIZE) {
+      const chunk = uniqueKeys.slice(i, i + MGET_CHUNK_SIZE);
+      const rawValues = await this.redis.mget(chunk);
+      for (const raw of rawValues) {
+        if (raw) {
+          try {
+            flags.push(JSON.parse(raw));
+          } catch {}
+        }
       }
     }
 

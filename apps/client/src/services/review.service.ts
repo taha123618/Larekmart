@@ -12,8 +12,6 @@ import type {
 } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-
 export interface PaginatedReviewsResponse {
   reviews: Review[];
   total: number;
@@ -48,7 +46,7 @@ export async function fetchProductReviews(
 
   const qs = query.toString() ? `?${query.toString()}` : "";
   const res = await fetch(
-    `${API_BASE}/api/v1/products/${encodeURIComponent(productId)}/reviews${qs}`,
+    `${getApiGatewayUrl()}/api/v1/products/${encodeURIComponent(productId)}/reviews${qs}`,
     {
       cache: "no-store",
     },
@@ -72,7 +70,7 @@ export async function fetchProductRatingSummary(
 ): Promise<ProductRatingSummary | null> {
   try {
     const res = await fetch(
-      `${API_BASE}/api/v1/products/${encodeURIComponent(productId)}/rating-summary`,
+      `${getApiGatewayUrl()}/api/v1/products/${encodeURIComponent(productId)}/rating-summary`,
       { cache: "no-store" },
     );
 
@@ -107,7 +105,7 @@ export async function submitProductReview(
   }
 
   const res = await fetch(
-    `${API_BASE}/api/v1/products/${encodeURIComponent(productId)}/reviews`,
+    `${getApiGatewayUrl()}/api/v1/products/${encodeURIComponent(productId)}/reviews`,
     {
       method: "POST",
       headers,
@@ -143,7 +141,7 @@ export async function voteProductReview(
   }
 
   const res = await fetch(
-    `${API_BASE}/api/v1/reviews/${encodeURIComponent(reviewId)}/votes`,
+    `${getApiGatewayUrl()}/api/v1/reviews/${encodeURIComponent(reviewId)}/votes`,
     {
       method: "POST",
       headers,
@@ -180,7 +178,7 @@ export async function reportProductReview(
   }
 
   const res = await fetch(
-    `${API_BASE}/api/v1/reviews/${encodeURIComponent(reviewId)}/reports`,
+    `${getApiGatewayUrl()}/api/v1/reviews/${encodeURIComponent(reviewId)}/reports`,
     {
       method: "POST",
       headers,

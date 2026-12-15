@@ -136,6 +136,7 @@ export class SupportConsumerService implements OnModuleInit, OnModuleDestroy {
         `Failed to auto-create ticket for return.rejected ${returnId}`,
         err,
       );
+      throw err;
     }
   }
 
@@ -174,6 +175,7 @@ export class SupportConsumerService implements OnModuleInit, OnModuleDestroy {
         `Failed to auto-create ticket for dispute.created ${disputeId}`,
         err,
       );
+      throw err;
     }
   }
 
@@ -205,6 +207,7 @@ export class SupportConsumerService implements OnModuleInit, OnModuleDestroy {
         `Failed to auto-create ticket for fraud.case.escalated ${caseId}`,
         err,
       );
+      throw err;
     }
   }
 
@@ -239,6 +242,7 @@ export class SupportConsumerService implements OnModuleInit, OnModuleDestroy {
         `Failed to auto-create ticket for chat.message.reported ${messageId}`,
         err,
       );
+      throw err;
     }
   }
 }

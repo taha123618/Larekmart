@@ -329,7 +329,7 @@ When spinning up PostgreSQL for the first time, `docker/postgres/init-multiple-d
 - `catalog_db`
 - `shipping_db` (`larekmart_shipping_db`)
 - `analytics_db`
-- `larekmart_notification_db`
+- `notification_db`
 - `recommendation_db` (with `CREATE EXTENSION vector;`)
 - `user_db` (`larekmart_user_db`)
 - `media_db`
@@ -337,7 +337,7 @@ When spinning up PostgreSQL for the first time, `docker/postgres/init-multiple-d
 - `wishlist_db`
 - `promotion_db`
 - `pricing_db`
-- `vendor_db` (`larekmart_vendor_db`)
+- `vendor_db`
 - `seller_db`
 
 To run database migrations against the running containerized databases in strict topological dependency order (anti-lock, race-free):

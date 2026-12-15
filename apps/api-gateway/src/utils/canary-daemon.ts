@@ -2,11 +2,13 @@
  * Background Daemon for Automated Synthetic Canary & E2E Health Probes.
  */
 
+import os from "node:os";
 import {
   CanaryProber,
   type CanaryScenarioType,
   type CanaryProbeRun,
 } from "@repo/monitoring";
+import { DistributedLeaderElector } from "@repo/redis";
 import { redis } from "./redis.js";
 import { RedisCanaryStorage } from "./canary-storage.js";
 import { logger } from "../observability/logger.js";
@@ -22,6 +24,7 @@ export const canaryProber = new CanaryProber(storage);
 
 let readTimer: NodeJS.Timeout | null = null;
 let checkoutTimer: NodeJS.Timeout | null = null;
+let leaderElector: DistributedLeaderElector | null = null;
 let isRunning = false;
 
 function recordRunMetrics(run: CanaryProbeRun): void {
@@ -86,23 +89,47 @@ export function startCanaryDaemon(
     checkoutIntervalMs,
   });
 
-  // Fast read probe loop
+  const candidateId = `${process.env.HOSTNAME || os.hostname()}:${process.pid}`;
+  leaderElector = new DistributedLeaderElector({
+    client: redis.client,
+    lockKey: "gateway:canary-daemon:leader",
+    candidateId,
+    leaseTtlMs: 30_000,
+    onError: (err) => {
+      logger.warn(`Canary daemon leader election warning: ${err.message}`);
+    },
+  });
+  void leaderElector.start();
+
+  // Fast read probe loop (executes only on elected cluster leader)
   readTimer = setInterval(async () => {
+    if (leaderElector && !leaderElector.isLeadershipValid) {
+      return;
+    }
     try {
       await executeCanaryScenario("read", gatewayUrl);
     } catch (err: any) {
       logger.error(`Canary read probe uncaught error: ${err.message}`);
     }
   }, readIntervalMs);
+  if (typeof readTimer.unref === "function") {
+    readTimer.unref();
+  }
 
-  // Transactional checkout probe loop
+  // Transactional checkout probe loop (executes only on elected cluster leader)
   checkoutTimer = setInterval(async () => {
+    if (leaderElector && !leaderElector.isLeadershipValid) {
+      return;
+    }
     try {
       await executeCanaryScenario("checkout", gatewayUrl);
     } catch (err: any) {
       logger.error(`Canary checkout probe uncaught error: ${err.message}`);
     }
   }, checkoutIntervalMs);
+  if (typeof checkoutTimer.unref === "function") {
+    checkoutTimer.unref();
+  }
 
   return stopCanaryDaemon;
 }
@@ -115,6 +142,10 @@ export function stopCanaryDaemon(): void {
   if (checkoutTimer) {
     clearInterval(checkoutTimer);
     checkoutTimer = null;
+  }
+  if (leaderElector) {
+    void leaderElector.stop();
+    leaderElector = null;
   }
   isRunning = false;
   logger.info("Stopped Synthetic Canary Health Prober daemon");

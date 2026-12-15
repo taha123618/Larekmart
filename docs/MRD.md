@@ -82,7 +82,7 @@ CREATE TABLE analytics_daily_summary (
 ### 2.4 Commission Engine Relational Models — PostgreSQL / Drizzle (`apps/commission-service`)
 
 ```typescript
-// Core Commission Engine Schema (larekmart_commission_db)
+// Core Commission Engine Schema (commission_db)
 export const commissionPlans = pgTable("commission_plans", {
   id: uuid("id").defaultRandom().primaryKey(),
   name: varchar("name", { length: 255 }).notNull(),
@@ -141,7 +141,7 @@ export const commissionRuleVersions = pgTable("commission_rule_versions", {
 ### 2.5 Double-Entry Financial Ledger & Payout Models — PostgreSQL / Drizzle (`apps/payout-service`)
 
 ```typescript
-// Balanced Double-Entry Accounting Journal (larekmart_payout_db)
+// Balanced Double-Entry Accounting Journal (payout_db)
 export const ledgerAccounts = pgTable("ledger_accounts", {
   id: uuid("id").defaultRandom().primaryKey(),
   sellerId: varchar("seller_id", { length: 255 }),

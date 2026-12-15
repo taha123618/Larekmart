@@ -58,6 +58,7 @@ resources:
   - messaging/schema-registry.yaml
   - messaging/debezium-cdc.yaml
   - data/redis-state.yaml
+  - data/pgbouncer.yaml
 
 labels:
   - pairs:

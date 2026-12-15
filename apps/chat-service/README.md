@@ -6,7 +6,7 @@ Real-time communications microservice powering buyer-to-seller messaging and liv
 
 - **Runtime**: Node.js 20+, Fastify 5, TypeScript
 - **Real-Time Gateway**: Socket.IO 4 + `@socket.io/redis-adapter`
-- **Database**: PostgreSQL (`larekmart_chat_db`) via Drizzle ORM
+- **Database**: PostgreSQL (`chat_db`) via Drizzle ORM
 - **Cache & Presence**: Redis (ioredis)
 - **Messaging Pipeline**: Kafka (`@repo/kafka`)
 - **Validation**: Zod + `@repo/types`

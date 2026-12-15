@@ -57,7 +57,7 @@ spec:
             - name: NODE_ENV
               value: "production"
             - name: DATABASE_URL
-              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):5432/chat_db?sslmode=disable"
+              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(PGBOUNCER_HOST):$(PGBOUNCER_PORT)/chat_db?sslmode=disable&pgbouncer=true&statement_cache_size=0"
             - name: INTERNAL_SERVICE_SECRET
               valueFrom:
                 secretKeyRef:

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BoundedStateMap } from "@repo/redis";
 
 export interface MerchandisingRule {
   ruleId: string;
@@ -24,8 +25,14 @@ export const MerchandisingRuleSchema = z.object({
   typoFuzziness: z.enum(["AUTO", "0", "1", "2"]).default("AUTO"),
 });
 
-const merchandisingRules = new Map<string, MerchandisingRule>();
-const zeroResultCounts = new Map<string, ZeroResultRecord>();
+const merchandisingRules = new BoundedStateMap<string, MerchandisingRule>({
+  maxEntries: 5_000,
+  redisHashKey: "state:search:merchandising_rules",
+});
+const zeroResultCounts = new BoundedStateMap<string, ZeroResultRecord>({
+  maxEntries: 10_000,
+  redisHashKey: "state:search:zero_results",
+});
 
 export function upsertMerchandisingRule(
   input: z.infer<typeof MerchandisingRuleSchema>,

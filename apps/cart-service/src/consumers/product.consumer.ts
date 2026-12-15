@@ -81,6 +81,7 @@ export const handleProductCreated = async (
       err as Error,
       { targetId },
     );
+    throw err;
   }
 };
 
@@ -192,6 +193,7 @@ export const handleProductUpdated = async (
       err as Error,
       { targetId },
     );
+    throw err;
   }
 };
 
@@ -259,6 +261,7 @@ export const handleProductDeleted = async (
       err as Error,
       { targetId },
     );
+    throw err;
   }
 };
 
@@ -354,5 +357,6 @@ export const handlePriceUpdated = async (payload: {
       err as Error,
       { targetId },
     );
+    throw err;
   }
 };

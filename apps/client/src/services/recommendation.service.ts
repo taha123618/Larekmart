@@ -5,15 +5,13 @@ import type {
 } from "@repo/types";
 import { getApiGatewayUrl, buildSafeUrl } from "./gateway.service";
 
-const RECOMMENDATION_SERVICE_URL = getApiGatewayUrl();
-
 export async function getHomeRecommendations(
   userId?: string,
   limit: number = 8,
 ): Promise<HomeRecommendationsResponseType | null> {
   try {
     const url = buildSafeUrl(
-      `${RECOMMENDATION_SERVICE_URL}/api/v1/recommendations/home`,
+      `${getApiGatewayUrl()}/api/v1/recommendations/home`,
     );
     if (userId) {
       url.searchParams.set("userId", userId);
@@ -36,7 +34,7 @@ export async function getCategoryRecommendations(
 ): Promise<RecommendationResponseType | null> {
   try {
     const url = buildSafeUrl(
-      `${RECOMMENDATION_SERVICE_URL}/api/v1/recommendations/category/${encodeURIComponent(categorySlugOrId)}`,
+      `${getApiGatewayUrl()}/api/v1/recommendations/category/${encodeURIComponent(categorySlugOrId)}`,
     );
     url.searchParams.set("limit", limit.toString());
 
@@ -56,7 +54,7 @@ export async function getRecentlyViewedRecommendations(
 ): Promise<RecommendationResponseType | null> {
   try {
     const url = buildSafeUrl(
-      `${RECOMMENDATION_SERVICE_URL}/api/v1/recommendations/recently-viewed`,
+      `${getApiGatewayUrl()}/api/v1/recommendations/recently-viewed`,
     );
     url.searchParams.set("userId", userId);
     url.searchParams.set("limit", limit.toString());
@@ -77,7 +75,7 @@ export async function getTrendingRecommendations(
 ): Promise<RecommendationResponseType | null> {
   try {
     const url = buildSafeUrl(
-      `${RECOMMENDATION_SERVICE_URL}/api/v1/recommendations/trending`,
+      `${getApiGatewayUrl()}/api/v1/recommendations/trending`,
     );
     url.searchParams.set("limit", limit.toString());
     if (categorySlug) {
@@ -100,7 +98,7 @@ export async function getPersonalizedRecommendations(
 ): Promise<RecommendationResponseType | null> {
   try {
     const url = buildSafeUrl(
-      `${RECOMMENDATION_SERVICE_URL}/api/v1/recommendations/personalized`,
+      `${getApiGatewayUrl()}/api/v1/recommendations/personalized`,
     );
     url.searchParams.set("userId", userId);
     url.searchParams.set("limit", limit.toString());
@@ -121,7 +119,7 @@ export async function getSimilarProducts(
 ): Promise<RecommendationResponseType | null> {
   try {
     const res = await fetch(
-      `${RECOMMENDATION_SERVICE_URL}/api/v1/recommendations/similar/${productId}?limit=${limit}`,
+      `${getApiGatewayUrl()}/api/v1/recommendations/similar/${productId}?limit=${limit}`,
       { next: { revalidate: 300 } },
     );
     if (!res.ok) return null;
@@ -137,7 +135,7 @@ export async function getFrequentlyBoughtTogether(
 ): Promise<RecommendationResponseType | null> {
   try {
     const res = await fetch(
-      `${RECOMMENDATION_SERVICE_URL}/api/v1/recommendations/frequently-bought-together/${productId}?limit=${limit}`,
+      `${getApiGatewayUrl()}/api/v1/recommendations/frequently-bought-together/${productId}?limit=${limit}`,
       { next: { revalidate: 300 } },
     );
     if (!res.ok) return null;
@@ -151,7 +149,7 @@ export async function sendInteraction(
   payload: InteractionCreateType,
 ): Promise<void> {
   try {
-    await fetch(`${RECOMMENDATION_SERVICE_URL}/api/v1/interactions`, {
+    await fetch(`${getApiGatewayUrl()}/api/v1/interactions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -192,7 +190,7 @@ export async function sendAnalyticsEvent(
   recommendation_id?: string,
 ): Promise<void> {
   try {
-    await fetch(`${RECOMMENDATION_SERVICE_URL}/api/v1/analytics/events`, {
+    await fetch(`${getApiGatewayUrl()}/api/v1/analytics/events`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

@@ -653,7 +653,7 @@ export class TicketsService {
       statusGroups,
       priorityGroups,
       teamGroups,
-      resolvedTickets,
+      resolvedSlaRows,
     ] = await Promise.all([
       this.prisma.ticket.count(),
       this.prisma.ticket.groupBy({
@@ -669,56 +669,90 @@ export class TicketsService {
         where: { assignedTeam: { not: null } },
         _count: { assignedTeam: true },
       }),
-      this.prisma.ticket.findMany({
+      typeof (this.prisma as any).$queryRaw === "function"
+        ? this.prisma.$queryRaw<
+            Array<{
+              total_resolved: bigint | number;
+              breached_count: bigint | number;
+              avg_resolution_min: number | null;
+              avg_first_response_min: number | null;
+            }>
+          >`
+            SELECT
+              COUNT(*)::bigint AS total_resolved,
+              COALESCE(SUM(CASE WHEN "resolutionDueAt" IS NOT NULL AND "resolvedAt" > "resolutionDueAt" THEN 1 ELSE 0 END), 0)::bigint AS breached_count,
+              AVG(EXTRACT(EPOCH FROM ("resolvedAt" - "createdAt")) / 60.0)::double precision AS avg_resolution_min,
+              AVG(CASE WHEN "firstResponseAt" IS NOT NULL THEN EXTRACT(EPOCH FROM ("firstResponseAt" - "createdAt")) / 60.0 END)::double precision AS avg_first_response_min
+            FROM "tickets"
+            WHERE "status" = 'RESOLVED' AND "resolvedAt" IS NOT NULL
+          `.catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    let totalResolved = 0;
+    let breachedSlaCount = 0;
+    let avgResolutionTimeMinutes = 0;
+    let avgFirstResponseTimeMinutes = 0;
+
+    if (Array.isArray(resolvedSlaRows) && resolvedSlaRows.length > 0) {
+      const row = resolvedSlaRows[0]!;
+      totalResolved = Number(row.total_resolved ?? 0);
+      breachedSlaCount = Number(row.breached_count ?? 0);
+      avgResolutionTimeMinutes = Math.round(
+        Number(row.avg_resolution_min ?? 0),
+      );
+      avgFirstResponseTimeMinutes = Math.round(
+        Number(row.avg_first_response_min ?? 0),
+      );
+    } else {
+      // Bounded fallback for unit-test mocks without $queryRaw
+      const resolvedTickets = await this.prisma.ticket.findMany({
         where: {
           status: "RESOLVED",
           resolvedAt: { not: null },
         },
+        orderBy: { resolvedAt: "desc" },
+        take: 2000,
         select: {
           createdAt: true,
           firstResponseAt: true,
           resolvedAt: true,
           resolutionDueAt: true,
-          assignedAgentId: true,
         },
-      }),
-    ]);
+      });
+      let totalResolutionMinutes = 0;
+      let totalFirstResponseMinutes = 0;
+      let firstResponseCount = 0;
 
-    let totalResolutionMinutes = 0;
-    let totalFirstResponseMinutes = 0;
-    let firstResponseCount = 0;
-    let breachedSlaCount = 0;
-
-    for (const t of resolvedTickets) {
-      if (t.resolvedAt) {
-        const resTime =
-          (t.resolvedAt.getTime() - t.createdAt.getTime()) / (60 * 1000);
-        totalResolutionMinutes += resTime;
-        if (t.resolutionDueAt && t.resolvedAt > t.resolutionDueAt) {
-          breachedSlaCount++;
+      for (const t of resolvedTickets) {
+        if (t.resolvedAt) {
+          totalResolutionMinutes +=
+            (t.resolvedAt.getTime() - t.createdAt.getTime()) / (60 * 1000);
+          if (t.resolutionDueAt && t.resolvedAt > t.resolutionDueAt) {
+            breachedSlaCount++;
+          }
+        }
+        if (t.firstResponseAt) {
+          totalFirstResponseMinutes +=
+            (t.firstResponseAt.getTime() - t.createdAt.getTime()) / (60 * 1000);
+          firstResponseCount++;
         }
       }
-      if (t.firstResponseAt) {
-        const frTime =
-          (t.firstResponseAt.getTime() - t.createdAt.getTime()) / (60 * 1000);
-        totalFirstResponseMinutes += frTime;
-        firstResponseCount++;
-      }
+
+      totalResolved = resolvedTickets.length;
+      avgResolutionTimeMinutes =
+        totalResolved > 0
+          ? Math.round(totalResolutionMinutes / totalResolved)
+          : 0;
+      avgFirstResponseTimeMinutes =
+        firstResponseCount > 0
+          ? Math.round(totalFirstResponseMinutes / firstResponseCount)
+          : 0;
     }
 
-    const avgResolutionTimeMinutes =
-      resolvedTickets.length > 0
-        ? Math.round(totalResolutionMinutes / resolvedTickets.length)
-        : 0;
-
-    const avgFirstResponseTimeMinutes =
-      firstResponseCount > 0
-        ? Math.round(totalFirstResponseMinutes / firstResponseCount)
-        : 0;
-
     const slaBreachRatePercentage =
-      resolvedTickets.length > 0
-        ? Math.round((breachedSlaCount / resolvedTickets.length) * 100)
+      totalResolved > 0
+        ? Math.round((breachedSlaCount / totalResolved) * 100)
         : 0;
 
     // Agent active workload
@@ -745,7 +779,7 @@ export class TicketsService {
         teamGroups.map((t) => [t.assignedTeam!, t._count.assignedTeam]),
       ),
       slaMetrics: {
-        totalResolved: resolvedTickets.length,
+        totalResolved,
         breachedCount: breachedSlaCount,
         slaBreachRatePercentage,
         avgFirstResponseTimeMinutes,

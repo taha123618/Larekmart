@@ -45,8 +45,8 @@ Larekmart is implemented as a **pnpm 9 + Turborepo 2 monorepo** with strict boun
 | **`apps/payment-service`**        | Service | Hono (Node ESM)                   | `8002` | `@hono/clerk-auth`, `@repo/kafka`, `@repo/types`, `stripe`          | Stripe API       |
 | **`apps/auth-service`**           | Service | Express 5 (Node ESM)              | `8003` | `@clerk/express`, `@repo/kafka`, `@repo/types`                      | Clerk API        |
 | **`apps/email-service`**          | Worker  | Node.js (ESM)                     | —      | `@repo/kafka`, `@repo/types`, `nodemailer`                          | —                |
-| **`apps/analytic-service`**       | Hybrid  | Go 1.22 + Chi                     | `8004` | `chi`, `pgx/v5`, `kafka-go`, `go-redis/v9`, `prometheus`            | PostgreSQL / Mem |
-| **`apps/notification-service`**   | Service | Go 1.22 + Chi                     | `8005` | `chi`, `pgx/v5`, `kafka-go`, `gorilla/websocket`                    | PostgreSQL       |
+| **`apps/analytic-service`**       | Hybrid  | Go 1.27 + Chi                     | `8004` | `chi`, `pgx/v5`, `kafka-go`, `go-redis/v9`, `prometheus`            | PostgreSQL / Mem |
+| **`apps/notification-service`**   | Service | Go 1.27 + Chi                     | `8005` | `chi`, `pgx/v5`, `kafka-go`, `gorilla/websocket`                    | PostgreSQL       |
 | **`apps/search-service`**         | Service | Fastify 5 (Node ESM)              | `8006` | `@repo/opensearch`, `@repo/kafka`, `@repo/redis`                    | OpenSearch       |
 | **`apps/inventory-service`**      | Service | Hono 4 (Node ESM)                 | `8007` | `@repo/inventory-db`, `@repo/redis`, `@repo/kafka`                  | PostgreSQL       |
 | **`apps/recommendation-service`** | Service | Python 3.12+ (FastAPI)            | `8008` | `fastapi`, `sqlalchemy`, `asyncpg`, `pgvector`, `celery`            | PostgreSQL       |
@@ -102,8 +102,8 @@ All packages inherit from [`@repo/typescript-config/base.json`](file:///Users/ta
 
 - **Producer Envelope**: All messages must be enveloped as `{ value: payload }`.
 - **Consumer Parsing**: Handlers receive parsed JSON and extract `message.value || message`.
-- **Topic Subscriptions**: Consumers configure `fromBeginning: true` and must be idempotent.
-- **Fault Tolerance**: Handlers catch and log async errors to prevent partition stalling or consumer crashes.
+- **Topic Subscriptions**: Consumers default to `fromBeginning: false` (explicit opt-in for backfill/replay) and must be idempotent.
+- **Fault Tolerance**: Handlers propagate retryable errors to `@repo/kafka` (exponential backoff with heartbeats + fail-closed `<topic>.dlq` routing) so offsets never advance until processing succeeds or the event is durably persisted to the DLQ.
 
 ### 3.3 Authentication & Authorization
 

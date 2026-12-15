@@ -349,3 +349,10 @@ scrape_configs:
         labels:
           service: falco
           component: runtime-security
+
+  - job_name: debezium-cdc
+    metrics_path: /q/metrics
+    static_configs:
+      - targets: ["debezium-inventory:8080", "debezium-payout:8080"]
+        labels:
+          component: cdc-outbox

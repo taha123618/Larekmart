@@ -168,31 +168,53 @@ export class WebhookService {
         };
       }
 
-      // 5. Map status and record tracking event
-      const domainStatus = this.mapCarrierStatusToDomain(input.status);
-
-      await TrackingService.recordTrackingEvent({
-        shipmentId: shipment.id,
-        status: domainStatus,
-        description:
-          input.description ?? `Carrier status update: ${input.status}`,
-        location: input.location ?? null,
-        occurredAt: input.timestamp ? new Date(input.timestamp) : new Date(),
-        source: "carrier_webhook",
-        metadata: input.rawPayload,
-      });
-
-      // 6. Record successful webhook processing
-      await prisma.shippingWebhook.create({
+      // 5. Record webhook receipt durably before applying tracking state so crashes are auditable
+      const webhookRecord = await prisma.shippingWebhook.create({
         data: {
           carrier,
           externalEventId: eventId,
           signature: input.signature ?? null,
           payload: input.rawPayload as object,
-          status: "processed",
-          processedAt: new Date(),
+          status: "received",
         },
       });
+
+      const domainStatus = this.mapCarrierStatusToDomain(input.status);
+
+      try {
+        await TrackingService.recordTrackingEvent({
+          shipmentId: shipment.id,
+          status: domainStatus,
+          description:
+            input.description ?? `Carrier status update: ${input.status}`,
+          location: input.location ?? null,
+          occurredAt: input.timestamp ? new Date(input.timestamp) : new Date(),
+          source: "carrier_webhook",
+          metadata: input.rawPayload,
+        });
+
+        await prisma.shippingWebhook.update({
+          where: { id: webhookRecord.id },
+          data: {
+            status: "processed",
+            processedAt: new Date(),
+          },
+        });
+      } catch (processingErr) {
+        await prisma.shippingWebhook
+          .update({
+            where: { id: webhookRecord.id },
+            data: {
+              status: "failed",
+              errorMessage:
+                processingErr instanceof Error
+                  ? processingErr.message
+                  : String(processingErr),
+            },
+          })
+          .catch(() => {});
+        throw processingErr;
+      }
 
       await ShippingCache.markWebhookProcessed(carrier, eventId);
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BoundedStateMap } from "@repo/redis";
 
 export type DeliveryAttemptOutcome =
   | "DELIVERED"
@@ -58,8 +59,14 @@ export const ReturnPickupStatusSchema = z.object({
   ]),
 });
 
-const attemptLedger = new Map<string, DeliveryAttemptRecord[]>();
-const returnPickupStore = new Map<string, ReturnPickupRecord>();
+const attemptLedger = new BoundedStateMap<string, DeliveryAttemptRecord[]>({
+  maxEntries: 5_000,
+  redisHashKey: "state:shipping:delivery_attempts",
+});
+const returnPickupStore = new BoundedStateMap<string, ReturnPickupRecord>({
+  maxEntries: 5_000,
+  redisHashKey: "state:shipping:return_pickups",
+});
 
 const MAX_DELIVERY_ATTEMPTS = 3;
 

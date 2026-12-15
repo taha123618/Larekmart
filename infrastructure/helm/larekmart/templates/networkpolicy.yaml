@@ -40,7 +40,17 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
-    # Internal cluster data plane (Kafka, Cache/State Redis, Postgres, Mongo, MySQL, OpenSearch, Schema Registry)
+    # Strimzi Kafka cluster in dedicated kafka namespace
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kafka
+      ports:
+        - protocol: TCP
+          port: 9092
+        - protocol: TCP
+          port: 9093
+    # Internal cluster data plane (Cache/State Redis, PgBouncer, Postgres, Mongo, MySQL, MinIO, OpenSearch, Schema Registry)
     - to:
         - podSelector: {}
       ports:
@@ -59,6 +69,8 @@ spec:
         - protocol: TCP
           port: 3306
         - protocol: TCP
+          port: 9000
+        - protocol: TCP
           port: 9200
         - protocol: TCP
           port: 8081
@@ -68,4 +80,16 @@ spec:
           port: 4318
         - protocol: TCP
           port: 3100
+    # External HTTPS APIs only — explicitly blocking cloud IMDS (169.254.169.254) SSRF
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 169.254.169.254/32
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
 {{- end }}

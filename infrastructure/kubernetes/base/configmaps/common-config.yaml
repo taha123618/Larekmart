@@ -37,10 +37,12 @@ data:
   # OpenSearch
   OPENSEARCH_NODE: "http://opensearch.larekmart.svc.cluster.local:9200"
 
-  # PostgreSQL Host (Cloud SQL / RDS / In-cluster Operator)
+  # PostgreSQL Host & PgBouncer Transaction Pooler (:6432)
   POSTGRES_HOST: "postgres-cluster.larekmart.svc.cluster.local"
   POSTGRES_READ_REPLICA_HOST: "postgres-replica.larekmart.svc.cluster.local"
   POSTGRES_PORT: "5432"
+  PGBOUNCER_HOST: "pgbouncer.larekmart.svc.cluster.local"
+  PGBOUNCER_PORT: "6432"
   POSTGRES_USER: "postgres"
 
   # MongoDB Host (Atlas / MongoDB Community Operator)

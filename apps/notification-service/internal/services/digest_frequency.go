@@ -9,9 +9,12 @@ import (
 type DigestMode string
 
 const (
-	DigestImmediate DigestMode = "IMMEDIATE"
-	DigestHourly    DigestMode = "HOURLY_DIGEST"
-	DigestDaily     DigestMode = "DAILY_DIGEST"
+	DigestImmediate       DigestMode = "IMMEDIATE"
+	DigestHourly          DigestMode = "HOURLY_DIGEST"
+	DigestDaily           DigestMode = "DAILY_DIGEST"
+	maxTrackedUsers                  = 10000
+	maxDigestQueuePerUser            = 500
+	maxRetryRecords                  = 10000
 )
 
 // FrequencyPolicy defines per-user notification throttling and digest preferences.
@@ -64,6 +67,12 @@ func (m *FrequencyDigestManager) SetPolicy(policy FrequencyPolicy) {
 	if policy.DigestMode == "" {
 		policy.DigestMode = DigestImmediate
 	}
+	if _, exists := m.policies[policy.UserID]; !exists && len(m.policies) >= maxTrackedUsers {
+		for k := range m.policies {
+			delete(m.policies, k)
+			break
+		}
+	}
 	m.policies[policy.UserID] = policy
 }
 
@@ -88,7 +97,17 @@ func (m *FrequencyDigestManager) EvaluateDispatch(userID, channel, notificationI
 	}
 
 	if policy.DigestMode != DigestImmediate {
-		m.digestQueues[userID] = append(m.digestQueues[userID], notificationID)
+		if _, exists := m.digestQueues[userID]; !exists && len(m.digestQueues) >= maxTrackedUsers {
+			for k := range m.digestQueues {
+				delete(m.digestQueues, k)
+				break
+			}
+		}
+		queue := append(m.digestQueues[userID], notificationID)
+		if len(queue) > maxDigestQueuePerUser {
+			queue = queue[len(queue)-maxDigestQueuePerUser:]
+		}
+		m.digestQueues[userID] = queue
 		return "QUEUED_FOR_DIGEST"
 	}
 
@@ -112,6 +131,12 @@ func (m *FrequencyDigestManager) EvaluateDispatch(userID, channel, notificationI
 	}
 
 	recentDay = append(recentDay, now)
+	if _, exists := m.sentHistory[userID]; !exists && len(m.sentHistory) >= maxTrackedUsers {
+		for k := range m.sentHistory {
+			delete(m.sentHistory, k)
+			break
+		}
+	}
 	m.sentHistory[userID] = recentDay
 	return "DISPATCH_NOW"
 }
@@ -127,6 +152,12 @@ func (m *FrequencyDigestManager) FlushDigest(userID string) []string {
 func (m *FrequencyDigestManager) RecordRetry(rec RetryVisibilityRecord) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if _, exists := m.retries[rec.NotificationID]; !exists && len(m.retries) >= maxRetryRecords {
+		for k := range m.retries {
+			delete(m.retries, k)
+			break
+		}
+	}
 	m.retries[rec.NotificationID] = rec
 }
 

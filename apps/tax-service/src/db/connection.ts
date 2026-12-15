@@ -9,7 +9,13 @@ let dbInstance: MySql2Database<typeof schema> | null = null;
 export function getPool(): mysql.Pool {
   if (!pool) {
     if (env.MYSQL_URL) {
-      pool = mysql.createPool(env.MYSQL_URL);
+      pool = mysql.createPool({
+        uri: env.MYSQL_URL,
+        waitForConnections: true,
+        connectionLimit: Number(process.env.MYSQL_CONNECTION_LIMIT || 10),
+        queueLimit: 0,
+        connectTimeout: 10_000,
+      });
     } else {
       pool = mysql.createPool({
         host: env.MYSQL_HOST,
@@ -18,8 +24,9 @@ export function getPool(): mysql.Pool {
         password: env.MYSQL_PASSWORD,
         database: env.MYSQL_DATABASE,
         waitForConnections: true,
-        connectionLimit: 10,
+        connectionLimit: Number(process.env.MYSQL_CONNECTION_LIMIT || 10),
         queueLimit: 0,
+        connectTimeout: 10_000,
       });
     }
   }

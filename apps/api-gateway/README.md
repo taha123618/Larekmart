@@ -14,7 +14,7 @@ The **Larekmart API Gateway** is the single public HTTP entry point for storefro
                                              ▼
                               ┌─────────────────────────────┐
                               │     Larekmart API Gateway   │
-                              │       Fastify 5 (Port 8080) │
+                              │ Fastify 5 (Port 8090 / 8080)│
                               └──────────────┬──────────────┘
                                              │
                ┌─────────────────────────────┼─────────────────────────────┐
@@ -43,11 +43,11 @@ The **Larekmart API Gateway** is the single public HTTP entry point for storefro
 The gateway acts as the **security and routing boundary**:
 
 1. **Request Correlation:** Generates or validates `x-request-id` and sets standard W3C `traceparent` headers.
-2. **Client Header Sanitization:** Removes any client-supplied internal headers (`x-user-id`, `x-user-role`, `x-user-is-super-admin`, `x-user-is-seller`, `x-user-can-manage-sellers`, `x-internal-secret`) _before_ rewriting and proxying to upstreams.
-3. **Authentication Verification:** Verifies Clerk session tokens, extracts identity claims, and injects trusted identity headers alongside the validated `x-internal-secret`.
-4. **Distributed Rate Limiting:** Enforces Redis-backed sliding-window rate limits per policy tier (AUTH, PUBLIC_READ, SEARCH, PAYMENT, ADMIN) with local memory fallback.
-5. **Resilience:** Circuit breaking, configurable upstream timeouts, and idempotent retries (only safe GET/HEAD requests, never payment/order writes).
-6. **Error Normalization:** Uniform error structures without leaking internal IPs, database connection strings, or stack traces.
+2. **Client Header Sanitization:** Unconditionally strips all untrusted client-supplied identity & internal headers (`x-user-id`, `x-user-role`, `x-user-is-super-admin`, `x-user-is-seller`, `x-user-can-manage-sellers`, `x-internal-secret`, `x-session-claims`, `x-db-lsn`, `x-impersonate-*`, `x-dev-*`) in `request-id.ts` and `proxy.ts` for both HTTP and WebSocket upgrades (`wsClientOptions.rewriteRequestHeaders`).
+3. **Authentication Verification & RBAC:** Verifies Clerk RS256/HS256 Bearer tokens (failing closed in production when `CLERK_JWT_HMAC_KEY` is unset, enforcing `exp` and `nbf`), grants `super_admin` (`userRole === "super_admin" || isSuperAdmin`) access on admin/seller routes, and injects verified identity headers alongside `x-internal-secret`.
+4. **Distributed Rate Limiting & Bulkhead:** Enforces Redis-backed sliding-window rate limits per tier and per-category in-flight concurrency bulkheads with single-release guards (`releaseBulkheadOnce`).
+5. **Resilience & Multi-Replica Coordination:** Dynamic circuit breaking, per-service `undici` `headersTimeout`/`bodyTimeout` enforcement from `route.timeoutMs`, Redis Pub/Sub feature-flag invalidation (`featureFlagEngine`), and `DistributedLeaderElector` leadership for the synthetic `canary-daemon`.
+6. **Observability & Error Normalization:** Normalized Prometheus `route` labels (preventing metric cardinality blowup) and sanitized error responses without leaking internal IPs, database connection strings, or stack traces.
 
 ---
 

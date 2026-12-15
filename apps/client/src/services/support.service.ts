@@ -13,8 +13,7 @@ import type {
 } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-const SUPPORT_BASE = `${API_BASE}/api/v1/support`;
+const SUPPORT_BASE = `${getApiGatewayUrl()}/api/v1/support`;
 
 function getHeaders(authToken?: string | null): Record<string, string> {
   const headers: Record<string, string> = {
@@ -167,7 +166,7 @@ export async function askAiSupportAssistant(
   message: string,
   context?: { orderId?: string; productId?: string; category?: string },
 ): Promise<AiSupportResponse> {
-  const res = await fetch(`${API_BASE}/api/v1/support/ai/chat`, {
+  const res = await fetch(`${getApiGatewayUrl()}/api/v1/support/ai/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ message, context }),

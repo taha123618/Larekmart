@@ -210,7 +210,34 @@ export const deleteProduct = async (req: Request, res: Response) => {
 };
 
 export const getProducts = async (req: Request, res: Response) => {
-  const { sort, category, search, limit, sellerId } = req.query;
+  const { sort, category, search, limit, sellerId, ids } = req.query;
+
+  // Batch lookup by comma-separated product IDs (eliminates storefront N+1 fetches)
+  if (typeof ids === "string" && ids.trim().length > 0) {
+    const parsedIds = Array.from(
+      new Set(
+        ids
+          .split(",")
+          .map((s) => Number(s.trim()))
+          .filter((n) => Number.isInteger(n) && n > 0),
+      ),
+    ).slice(0, 100);
+
+    if (parsedIds.length === 0) {
+      return res.status(200).json([]);
+    }
+
+    const { result: batchProducts } = await measureAsync(
+      "db.product.findManyByIds",
+      async () =>
+        prisma.product.findMany({
+          where: { id: { in: parsedIds } },
+          take: 100,
+        }),
+    );
+    for (const p of batchProducts) registerKnownProductId(p.id);
+    return res.status(200).json(batchProducts);
+  }
 
   const query = {
     sort: typeof sort === "string" ? sort : undefined,

@@ -23,5 +23,6 @@ export async function handleProductDeleted(payload: any): Promise<void> {
       "[ProductConsumer] Error handling product.deleted event:",
       error,
     );
+    throw error;
   }
 }

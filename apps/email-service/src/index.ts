@@ -308,4 +308,19 @@ const start = async () => {
   }
 };
 
+const shutdown = async (signal: string) => {
+  logger.info(`Received ${signal}, shutting down email-service...`);
+  try {
+    await consumer.disconnect();
+    logger.info("Email service disconnected cleanly");
+    process.exit(0);
+  } catch (err) {
+    logger.error("Error during email-service shutdown", err);
+    process.exit(1);
+  }
+};
+
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
+
 start();

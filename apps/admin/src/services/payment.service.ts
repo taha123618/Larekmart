@@ -10,8 +10,7 @@ import type {
 } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-const ADMIN_PAYMENTS_BASE = `${API_BASE}/api/v1/admin/payments`;
+const ADMIN_PAYMENTS_BASE = `${getApiGatewayUrl()}/api/v1/admin/payments`;
 
 export type {
   ReconciliationInputRecord,

@@ -17,7 +17,7 @@ The **Promotion Service** is the centralized promotional campaign and discount e
 
 - **Runtime**: Node.js 22 LTS
 - **Framework**: Hono 4 (`@hono/node-server`, `@hono/clerk-auth`)
-- **Database**: PostgreSQL (`larekmart_promotion_db`) via Drizzle ORM
+- **Database**: PostgreSQL (`promotion_db`) via Drizzle ORM
 - **Cache**: Redis (`@repo/redis`)
 - **Events**: Apache Kafka (`@repo/kafka`)
 - **Validation**: Zod (`@repo/types`)

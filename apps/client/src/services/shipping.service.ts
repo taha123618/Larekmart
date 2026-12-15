@@ -1,9 +1,7 @@
 import type { ShippingRate, ShippingMethod, TrackingResult } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const SHIPPING_BASE = getApiGatewayUrl();
-
-const BASE = `${SHIPPING_BASE}/api/v1`;
+const BASE = `${getApiGatewayUrl()}/api/v1`;
 
 export async function fetchShippingRates(params: {
   city: string;

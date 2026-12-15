@@ -39,6 +39,7 @@ model User {
 
   @@index([status])
   @@index([isSeller])
+  @@index([phone])
   @@index([createdAt])
   @@map("users")
 }
@@ -130,5 +131,6 @@ model ProcessedEvent {
   processedAt DateTime @default(now()) @map("processed_at")
 
   @@index([eventType])
+  @@index([processedAt])
   @@map("processed_events")
 }

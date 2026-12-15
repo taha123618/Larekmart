@@ -21,8 +21,8 @@
 | **User Identity**               | `apps/auth-service`       | Clerk Identity                           | `@clerk/express` SDK               | Managed user store with JWT session claims                       |
 | **Transactional Mail**          | `apps/email-service`      | Ephemeral                                | Nodemailer / OAuth2                | In-memory message consumption                                    |
 | **Platform Analytics**          | `apps/analytic-service`   | PostgreSQL / Mem                         | `pgxpool` (`jackc/pgx/v5`)         | Partitioned binary COPY audit logs + atomic in-memory KPI store  |
-| **Marketplace Commissions**     | `apps/commission-service` | PostgreSQL (`larekmart_commission_db`)   | Drizzle ORM (`drizzle-orm` + `pg`) | Dynamic commission plans, rule version snapshots, and quotes     |
-| **Seller Settlements & Ledger** | `apps/payout-service`     | PostgreSQL (`larekmart_payout_db`)       | Drizzle ORM (`drizzle-orm` + `pg`) | Append-only balanced double-entry ledger & disbursement batches  |
+| **Marketplace Commissions**     | `apps/commission-service` | PostgreSQL (`commission_db`)             | Drizzle ORM (`drizzle-orm` + `pg`) | Dynamic commission plans, rule version snapshots, and quotes     |
+| **Seller Settlements & Ledger** | `apps/payout-service`     | PostgreSQL (`payout_db`)                 | Drizzle ORM (`drizzle-orm` + `pg`) | Append-only balanced double-entry ledger & disbursement batches  |
 
 ---
 

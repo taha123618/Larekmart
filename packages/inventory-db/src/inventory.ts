@@ -408,9 +408,14 @@ export async function batchReserveInventory(
     }
   }
 
+  // Deterministic lock-ordering across SKUs prevents concurrent multi-item deadlocks (40P01)
+  const orderedGroups = Array.from(groups.entries()).sort(([keyA], [keyB]) =>
+    keyA.localeCompare(keyB),
+  );
+
   // Process each group inside a transaction
   await prisma.$transaction(async (transaction) => {
-    for (const [, groupInputs] of groups) {
+    for (const [, groupInputs] of orderedGroups) {
       const sample = groupInputs[0]!;
       const key: InventoryItemKey = {
         productId: sample.productId,

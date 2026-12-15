@@ -135,6 +135,9 @@ model Ticket {
   @@index([assignedAgentId])
   @@index([assignedTeam])
   @@index([createdAt])
+  @@index([status, priority, createdAt])
+  @@index([resolutionDueAt])
+  @@index([firstResponseDueAt])
 }
 
 model TicketMessage {
@@ -156,6 +159,7 @@ model TicketMessage {
   @@index([senderId])
   @@index([isInternalNote])
   @@index([createdAt])
+  @@index([ticketId, createdAt])
 }
 
 model TicketAssignment {

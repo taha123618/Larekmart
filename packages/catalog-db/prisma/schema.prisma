@@ -91,6 +91,8 @@ model CatalogProduct {
   @@index([isNew, isActive])
   @@index([price])
   @@index([rating])
+  @@index([availabilityStatus, isActive])
+  @@index([createdAt])
 }
 
 model CatalogProductVariant {
@@ -106,6 +108,7 @@ model CatalogProductVariant {
   createdAt DateTime       @default(now())
 
   @@unique([productId, variantId])
+  @@index([sku])
 }
 
 model CatalogCollection {
@@ -136,6 +139,7 @@ model CatalogCollectionProduct {
 
   @@unique([collectionId, productId])
   @@index([collectionId, position])
+  @@index([productId])
 }
 
 model CatalogCategoryProduct {
@@ -149,6 +153,7 @@ model CatalogCategoryProduct {
 
   @@unique([categoryId, productId])
   @@index([categoryId, position])
+  @@index([productId])
 }
 
 model ProcessedEvent {

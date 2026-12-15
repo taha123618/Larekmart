@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BoundedStateMap } from "@repo/redis";
 
 export interface PriceFloorRule {
   productId: string;
@@ -66,9 +67,18 @@ export const BulkPriceApprovalSchema = z.object({
   reason: z.string().min(3).max(500),
 });
 
-const floorStore = new Map<string, PriceFloorRule>();
-const experimentStore = new Map<string, PriceExperiment>();
-const approvalStore = new Map<string, PriceApprovalRequest>();
+const floorStore = new BoundedStateMap<string, PriceFloorRule>({
+  maxEntries: 10_000,
+  redisHashKey: "state:pricing:floors",
+});
+const experimentStore = new BoundedStateMap<string, PriceExperiment>({
+  maxEntries: 5_000,
+  redisHashKey: "state:pricing:experiments",
+});
+const approvalStore = new BoundedStateMap<string, PriceApprovalRequest>({
+  maxEntries: 5_000,
+  redisHashKey: "state:pricing:approvals",
+});
 
 export function setPriceFloor(
   input: z.infer<typeof PriceFloorSchema>,

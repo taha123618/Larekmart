@@ -8,7 +8,7 @@ Centralized marketplace commission and fee engine managing commission plans, ver
 
 - **Port**: `8022` (via API Gateway `:8080`)
 - **Runtime**: Node.js 22 + TypeScript + Fastify 5
-- **ORM / Database**: Drizzle ORM + PostgreSQL (`larekmart_commission_db`)
+- **ORM / Database**: Drizzle ORM + PostgreSQL (`commission_db`)
 - **Caching**: Redis namespace `commission:v1:*`
 - **Event Bus**: Apache Kafka via `@repo/kafka`
 - **Precision Arithmetic**: `decimal.js` for arbitrary-precision currency and fee calculations

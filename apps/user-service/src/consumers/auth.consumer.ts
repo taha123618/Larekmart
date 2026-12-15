@@ -91,6 +91,7 @@ export async function handleAuthUserCreated(payload: any): Promise<void> {
     logger.error("Error handling user creation Kafka event in user-service", {
       error: String(error),
     });
+    throw error;
   }
 }
 
@@ -115,5 +116,6 @@ export async function handleSellerPrivilegeGranted(
     logger.error("Error updating seller privilege from event in user-service", {
       error: String(error),
     });
+    throw error;
   }
 }

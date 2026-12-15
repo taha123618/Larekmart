@@ -11,9 +11,7 @@ import type {
 } from "@repo/types";
 import { getApiGatewayUrl, buildSafeUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-
-const BASE = `${API_BASE}/api/v1/prices`;
+const BASE = `${getApiGatewayUrl()}/api/v1/prices`;
 
 function getHeaders(
   authToken?: string,

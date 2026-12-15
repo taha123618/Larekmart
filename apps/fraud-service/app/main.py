@@ -9,6 +9,7 @@ from app.core.config import get_settings
 from app.core.logging import get_logger, setup_logging
 from app.core.security import SecurityHeadersMiddleware
 from app.core.telemetry import setup_telemetry
+from app.db.session import close_db
 from app.kafka.consumer import start_kafka_consumer, stop_kafka_consumer
 from app.kafka.producer import stop_kafka_producer
 from app.redis.replay import close_state_redis
@@ -28,6 +29,7 @@ async def lifespan(app: FastAPI):
     await stop_kafka_producer()
     await close_state_redis()
     await close_redis()
+    await close_db()
 
 
 def create_app() -> FastAPI:

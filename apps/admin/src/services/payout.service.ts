@@ -5,8 +5,7 @@
 import type { PayoutRecord, PayoutExecutionStatus } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-const ADMIN_PAYOUTS_BASE = `${API_BASE}/api/v1/admin/payouts`;
+const ADMIN_PAYOUTS_BASE = `${getApiGatewayUrl()}/api/v1/admin/payouts`;
 
 function getHeaders(authToken?: string): Record<string, string> {
   const headers: Record<string, string> = {

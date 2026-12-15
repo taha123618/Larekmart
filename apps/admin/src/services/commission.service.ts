@@ -5,8 +5,7 @@
 import type { CommissionRuleType, CommissionScope } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-const ADMIN_COMMISSIONS_BASE = `${API_BASE}/api/v1/admin/commissions`;
+const ADMIN_COMMISSIONS_BASE = `${getApiGatewayUrl()}/api/v1/admin/commissions`;
 
 function getHeaders(authToken?: string): Record<string, string> {
   const headers: Record<string, string> = {

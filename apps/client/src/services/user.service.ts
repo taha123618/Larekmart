@@ -12,9 +12,7 @@ import type {
 } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const USER_BASE = getApiGatewayUrl();
-
-const BASE = `${USER_BASE}/api/v1/users`;
+const BASE = `${getApiGatewayUrl()}/api/v1/users`;
 
 const createAuthHeaders = (token?: string | null) => {
   const headers: Record<string, string> = {

@@ -10,7 +10,7 @@ Larekmart is a production-grade distributed microservices e-commerce platform bu
 
 - **3 Frontends**: Storefront (`apps/client`, Next.js 16), Admin Dashboard (`apps/admin`, Next.js 16), and Seller & Merchant Dashboard (`apps/seller`, Nuxt 3).
 - **1 Edge API Gateway**: Fastify 5 (`apps/api-gateway`).
-- **27 Polyglot HTTP Backend Microservices**: Node.js (Fastify, Express, Hono, Koa, NestJS), Go 1.22 (Chi), and Python 3.12+ (FastAPI).
+- **27 Polyglot HTTP Backend Microservices**: Node.js (Fastify, Express, Hono, Koa, NestJS), Go 1.27 (Chi), and Python 3.12+ (FastAPI).
 - **1 Headless Worker**: Email Service (`apps/email-service`).
 - **Shared Internal Packages**: Contracts (`@repo/types`), Event Messaging (`@repo/kafka`), Observability (`@repo/monitoring`), Caching (`@repo/redis`), Search (`@repo/opensearch`), and 8 Database Packages (`product-db`, `inventory-db`, `order-db`, `cart-db`, `catalog-db`, `shipping-db`, `user-db`, `vendor-db`).
 - **Container Registry**: GitHub Container Registry (`ghcr.io/taha123618/larekmart/*`).

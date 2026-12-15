@@ -24,5 +24,6 @@ export async function handleUserDeleted(rawPayload: unknown): Promise<void> {
     logger.error("Error processing user.deleted event in wishlist-service:", {
       error,
     });
+    throw error;
   }
 }

@@ -92,23 +92,34 @@ export default function RecommendationSection({
           return;
         }
 
-        // Fetch product details for the recommended IDs
+        // Batch-fetch product details for all recommended IDs in a single gateway round-trip
         const productUrl = getApiGatewayUrl();
-
-        const fetched = await Promise.all(
-          recResponse.items.map(async (item) => {
-            try {
-              const res = await fetch(
-                `${productUrl}/api/v1/products/${item.productId}`,
-              );
-              if (!res.ok) return null;
-              const prod: ProductType = await res.json();
-              return { product: prod, item };
-            } catch {
-              return null;
-            }
-          }),
+        const uniqueIds = Array.from(
+          new Set(recResponse.items.map((item) => String(item.productId))),
         );
+        const productMap = new Map<string, ProductType>();
+
+        try {
+          const batchRes = await fetch(
+            `${productUrl}/api/v1/products?ids=${encodeURIComponent(uniqueIds.join(","))}`,
+            { signal: AbortSignal.timeout(8_000) },
+          );
+          if (batchRes.ok) {
+            const batchProducts: ProductType[] = await batchRes.json();
+            if (Array.isArray(batchProducts)) {
+              for (const prod of batchProducts) {
+                productMap.set(String(prod.id), prod);
+              }
+            }
+          }
+        } catch {
+          // Graceful degradation when product-service is unreachable
+        }
+
+        const fetched = recResponse.items.map((item) => {
+          const prod = productMap.get(String(item.productId));
+          return prod ? { product: prod, item } : null;
+        });
 
         if (isMounted) {
           const valid = fetched.filter(

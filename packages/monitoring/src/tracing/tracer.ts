@@ -49,6 +49,7 @@ export class Span {
   public readonly name: string;
   public readonly kind: SpanKind;
   public readonly startTime: bigint;
+  private readonly startHrTime: bigint;
   private endTime?: bigint;
   private attributes: SpanAttributes;
   private events: SpanEvent[] = [];
@@ -72,7 +73,8 @@ export class Span {
     this.serviceName = serviceName;
     this.kind = options.kind || "INTERNAL";
     this.attributes = { ...options.attributes };
-    this.startTime = process.hrtime.bigint();
+    this.startTime = BigInt(Date.now()) * BigInt(1_000_000);
+    this.startHrTime = process.hrtime.bigint();
   }
 
   public setAttribute(
@@ -124,7 +126,9 @@ export class Span {
   public end(): void {
     if (this.ended) return;
     this.ended = true;
-    this.endTime = process.hrtime.bigint();
+    const elapsedNs = process.hrtime.bigint() - this.startHrTime;
+    this.endTime =
+      this.startTime + (elapsedNs > BigInt(0) ? elapsedNs : BigInt(0));
 
     const spanData: SpanData = {
       traceId: this.traceId,
@@ -316,7 +320,7 @@ export class Tracer {
               })),
               events: span.events.map((e) => ({
                 timeUnixNano: (
-                  new Date(e.timestamp).getTime() * 1_000_000
+                  BigInt(new Date(e.timestamp).getTime()) * BigInt(1_000_000)
                 ).toString(),
                 name: e.name,
                 attributes: Object.entries(e.attributes || {}).map(

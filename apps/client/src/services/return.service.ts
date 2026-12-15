@@ -13,10 +13,6 @@ import type {
 } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const GATEWAY_BASE = getApiGatewayUrl();
-
-const MEDIA_BASE = getApiGatewayUrl();
-
 export interface CustomerReturnItem {
   id: string;
   returnId: string;
@@ -95,7 +91,7 @@ export async function fetchMyReturns(
 ): Promise<CustomerReturnRecord[]> {
   const limit = options?.limit ?? 20;
   const offset = options?.offset ?? 0;
-  const url = `${GATEWAY_BASE}/api/v1/returns?limit=${limit}&offset=${offset}`;
+  const url = `${getApiGatewayUrl()}/api/v1/returns?limit=${limit}&offset=${offset}`;
 
   const res = await fetch(url, {
     headers: {
@@ -121,7 +117,7 @@ export async function fetchReturnById(
   token: string,
   returnId: string,
 ): Promise<CustomerReturnRecord> {
-  const url = `${GATEWAY_BASE}/api/v1/returns/${returnId}`;
+  const url = `${getApiGatewayUrl()}/api/v1/returns/${returnId}`;
 
   const res = await fetch(url, {
     headers: {
@@ -155,7 +151,7 @@ export async function requestOrderReturn(
     evidenceMediaIds?: string[];
   },
 ): Promise<CustomerReturnRecord> {
-  const url = `${GATEWAY_BASE}/api/v1/returns/orders/${orderId}`;
+  const url = `${getApiGatewayUrl()}/api/v1/returns/orders/${orderId}`;
 
   const res = await fetch(url, {
     method: "POST",
@@ -183,7 +179,7 @@ export async function cancelReturnRequest(
   returnId: string,
   reason?: string,
 ): Promise<CustomerReturnRecord> {
-  const url = `${GATEWAY_BASE}/api/v1/returns/${returnId}`;
+  const url = `${getApiGatewayUrl()}/api/v1/returns/${returnId}`;
 
   const res = await fetch(url, {
     method: "DELETE",
@@ -216,7 +212,7 @@ export async function attachReturnEvidence(
     caption?: string;
   },
 ): Promise<CustomerReturnEvidence> {
-  const url = `${GATEWAY_BASE}/api/v1/returns/${returnId}/evidence`;
+  const url = `${getApiGatewayUrl()}/api/v1/returns/${returnId}/evidence`;
 
   const res = await fetch(url, {
     method: "POST",
@@ -249,7 +245,7 @@ export async function submitReturnTracking(
     trackingNumber: string;
   },
 ): Promise<CustomerReturnRecord> {
-  const url = `${GATEWAY_BASE}/api/v1/returns/${returnId}/tracking`;
+  const url = `${getApiGatewayUrl()}/api/v1/returns/${returnId}/tracking`;
 
   const res = await fetch(url, {
     method: "POST",
@@ -280,7 +276,7 @@ export async function uploadReturnPhotoEvidence(
   token: string,
 ): Promise<{ mediaId: string; mediaUrl: string }> {
   // 1. Create upload session
-  const createRes = await fetch(`${MEDIA_BASE}/api/v1/media/uploads`, {
+  const createRes = await fetch(`${getApiGatewayUrl()}/api/v1/media/uploads`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -321,7 +317,7 @@ export async function uploadReturnPhotoEvidence(
 
   // 3. Mark session complete
   const completeRes = await fetch(
-    `${MEDIA_BASE}/api/v1/media/${session.mediaId}/complete`,
+    `${getApiGatewayUrl()}/api/v1/media/${session.mediaId}/complete`,
     {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },
@@ -335,6 +331,6 @@ export async function uploadReturnPhotoEvidence(
 
   return {
     mediaId: session.mediaId,
-    mediaUrl: `${MEDIA_BASE}/api/v1/media/${session.mediaId}`,
+    mediaUrl: `${getApiGatewayUrl()}/api/v1/media/${session.mediaId}`,
   };
 }

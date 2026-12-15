@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { BoundedStateMap } from "@repo/redis";
 
 export interface KybDocumentRenewalRecord {
   renewalId: string;
@@ -15,7 +16,13 @@ export interface KybDocumentRenewalRecord {
 
 @Injectable()
 export class KybRenewalService {
-  private readonly renewals = new Map<string, KybDocumentRenewalRecord[]>();
+  private readonly renewals = new BoundedStateMap<
+    string,
+    KybDocumentRenewalRecord[]
+  >({
+    maxEntries: 5_000,
+    redisHashKey: "state:vendor:kyb_renewals",
+  });
 
   evaluateKybExpiration(
     vendorId: string,

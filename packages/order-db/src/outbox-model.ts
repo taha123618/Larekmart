@@ -134,46 +134,48 @@ export async function claimPendingOutboxEvents(
     return [];
   }
 
-  const claimed: OutboxEventDocument[] = [];
+  const candidateIds = candidates.map((c) => c._id);
+  const effectiveWorkerId =
+    workerId || `outbox-worker-${process.pid}-${Date.now()}`;
 
-  for (const candidate of candidates) {
-    const claimQuery: Record<string, unknown> = {
-      _id: candidate._id,
-      status: { $in: ["PENDING", "PROCESSING"] },
-      $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }],
-    };
+  const claimQuery: Record<string, unknown> = {
+    _id: { $in: candidateIds },
+    status: { $in: ["PENDING", "PROCESSING"] },
+    $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }],
+  };
 
-    if (typeof fencingToken === "number") {
-      claimQuery.$and = [
-        {
-          $or: [
-            { fencingToken: { $exists: false } },
-            { fencingToken: { $lte: fencingToken } },
-          ],
-        },
-      ];
-    }
-
-    const event = await OutboxEvent.findOneAndUpdate(
-      claimQuery,
+  if (typeof fencingToken === "number") {
+    claimQuery.$and = [
       {
-        $set: {
-          status: "PROCESSING",
-          lockedUntil: leaseExpiry,
-          ...(workerId ? { lockedBy: workerId } : {}),
-          ...(typeof fencingToken === "number" ? { fencingToken } : {}),
-        },
-        $inc: { attempts: 1 },
+        $or: [
+          { fencingToken: { $exists: false } },
+          { fencingToken: { $lte: fencingToken } },
+        ],
       },
-      { new: true },
-    );
-
-    if (event) {
-      claimed.push(event);
-    }
+    ];
   }
 
-  return claimed;
+  // Batch-claim all eligible candidates in a single write round-trip instead of N+1
+  const claimRes = await OutboxEvent.updateMany(claimQuery, {
+    $set: {
+      status: "PROCESSING",
+      lockedUntil: leaseExpiry,
+      lockedBy: effectiveWorkerId,
+      ...(typeof fencingToken === "number" ? { fencingToken } : {}),
+    },
+    $inc: { attempts: 1 },
+  });
+
+  if (!claimRes.modifiedCount) {
+    return [];
+  }
+
+  return await OutboxEvent.find({
+    _id: { $in: candidateIds },
+    status: "PROCESSING",
+    lockedBy: effectiveWorkerId,
+    lockedUntil: leaseExpiry,
+  }).sort({ createdAt: 1 });
 }
 
 /**

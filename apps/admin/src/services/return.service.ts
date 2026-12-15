@@ -131,9 +131,7 @@ export interface ReturnOverviewKPIs {
   totalRefundAmount: number;
 }
 
-const RETURN_BASE = getApiGatewayUrl();
-
-const ADMIN_RETURN_BASE = `${RETURN_BASE}/api/v1/admin/returns`;
+const ADMIN_RETURN_BASE = `${getApiGatewayUrl()}/api/v1/admin/returns`;
 
 function getAuthHeaders(authToken?: string): Record<string, string> {
   const headers: Record<string, string> = {

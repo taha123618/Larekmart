@@ -17,7 +17,7 @@ Production-ready NestJS 11 + Fastify 5 microservice on **port 8025** providing o
 
 - **HTTP Port:** 8025
 - **Socket.IO Path:** `/socket.io`
-- **Database:** PostgreSQL (`larekmart_support_db`) via `@repo/support-db`
+- **Database:** PostgreSQL (`support_db`) via `@repo/support-db`
 - **Cache & Locks:** Redis (`@repo/redis`)
 - **Event Bus:** Apache Kafka (`@repo/kafka`)
 

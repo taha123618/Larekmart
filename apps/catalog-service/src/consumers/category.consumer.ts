@@ -10,6 +10,7 @@ export async function handleCategoryCreated(payload: any): Promise<void> {
     logger.error("Error handling category.created in catalog-service", {
       error: String(error),
     });
+    throw error;
   }
 }
 
@@ -22,6 +23,7 @@ export async function handleCategoryUpdated(payload: any): Promise<void> {
     logger.error("Error handling category.updated in catalog-service", {
       error: String(error),
     });
+    throw error;
   }
 }
 
@@ -36,5 +38,6 @@ export async function handleCategoryDeleted(payload: any): Promise<void> {
     logger.error("Error handling category.deleted in catalog-service", {
       error: String(error),
     });
+    throw error;
   }
 }

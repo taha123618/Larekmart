@@ -1595,6 +1595,6 @@ For high-velocity, ephemeral UI streaming (such as in-app WebSocket pushes where
 7. Verify by running the producer and consumer against local Kafka and inspecting the
    topic in Kafka UI at `:8080`.
 
-> Because `fromBeginning: true` is enabled, a changed payload can be replayed into
-> consumers as soon as a new group starts. Keep consumers defensive about missing or
-> legacy fields.
+> Consumers default to `fromBeginning: false` (explicitly opt-in via `KAFKA_FROM_BEGINNING=true`
+> or per-topic `fromBeginning: true` for backfill/read-model rebuilders). Keep consumers
+> idempotent and defensive about missing or legacy fields during replay or schema evolution.

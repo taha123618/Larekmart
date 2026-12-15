@@ -4,7 +4,7 @@ import {
   shouldBeSeller,
   shouldBeUser,
 } from "../middleware/authMiddleware";
-import { Order, mongoose } from "@repo/order-db";
+import { Order, createOutboxEvent, mongoose } from "@repo/order-db";
 import { startOfMonth, subMonths } from "date-fns";
 import {
   OrderChartType,
@@ -76,12 +76,29 @@ export const orderRoute = async (fastify: FastifyInstance) => {
     "/user-orders",
     { preHandler: shouldBeUser },
     async (request, reply) => {
+      const { limit: rawLimit, page: rawPage } = (request.query || {}) as {
+        limit?: string | number;
+        page?: string | number;
+      };
+      const parsedLimit = Number(rawLimit);
+      const limit =
+        Number.isFinite(parsedLimit) && parsedLimit > 0
+          ? Math.min(Math.floor(parsedLimit), 200)
+          : 50;
+      const parsedPage = Number(rawPage);
+      const page =
+        Number.isFinite(parsedPage) && parsedPage > 0
+          ? Math.floor(parsedPage)
+          : 1;
+      const skip = (page - 1) * limit;
+
       const { result: orders } = await measureAsync(
         "db.order.findUserOrders",
         async () => {
-          return await Order.find({ userId: request.userId }).sort({
-            createdAt: -1,
-          });
+          return await Order.find({ userId: request.userId })
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(limit);
         },
       );
       return reply.send(orders);
@@ -326,34 +343,66 @@ export const orderRoute = async (fastify: FastifyInstance) => {
             })),
           });
 
-          const saved = await newOrder.save();
-          logger.info(`COD Order created with ID: ${saved._id}`);
-
-          // Dispatch order.created via Transactional Outbox
-          await dispatchViaOutbox("order.created", {
-            orderId: saved._id.toString(),
-            userId: saved.userId,
+          const buildOutboxPayload = (savedDoc: typeof newOrder) => ({
+            orderId: savedDoc._id.toString(),
+            userId: savedDoc.userId,
             reservationId: body.reservationId || null,
             couponCode: body.couponCode || null,
             taxCalculationId: body.taxCalculationId || null,
             taxAmount: body.taxTotal ?? 0,
-            email: saved.email,
+            email: savedDoc.email,
             deviceFingerprint:
               body.deviceFingerprint ||
               (request.headers["x-device-fingerprint"] as string) ||
               null,
-            amount: saved.amount,
-            status: saved.status,
+            amount: savedDoc.amount,
+            status: savedDoc.status,
             paymentMethod: "cod",
             isCod: true,
-            codAmount: saved.amount,
+            codAmount: savedDoc.amount,
             codFee: body.codFee ?? 0,
             carrier: body.carrier || "custom",
             serviceType: body.serviceType || "standard",
             shippingRateAmount: body.shippingRateAmount ?? 0,
             shippingAddress: body.shippingAddress,
-            products: saved.products,
+            products: savedDoc.products,
           });
+
+          // Persist COD order + outbox event atomically when MongoDB replica-set sessions are available
+          let saved = newOrder;
+          let persistedInTx = false;
+          if (typeof mongoose.startSession === "function") {
+            const session = await mongoose.startSession();
+            try {
+              await session.withTransaction(async () => {
+                saved = await newOrder.save({ session });
+                await createOutboxEvent(
+                  "order.created",
+                  buildOutboxPayload(saved),
+                  { session },
+                );
+              });
+              persistedInTx = true;
+            } catch (txErr: any) {
+              const msg = String(txErr?.message ?? "");
+              const isStandaloneMongo =
+                txErr?.code === 20 ||
+                msg.includes("Transaction numbers are only allowed") ||
+                msg.includes("replica set");
+              if (!isStandaloneMongo) {
+                throw txErr;
+              }
+            } finally {
+              await session.endSession().catch(() => {});
+            }
+          }
+
+          if (!persistedInTx) {
+            saved = await newOrder.save();
+            await dispatchViaOutbox("order.created", buildOutboxPayload(saved));
+          }
+
+          logger.info(`COD Order created with ID: ${saved._id}`);
 
           return { statusCode: 201, data: saved };
         },

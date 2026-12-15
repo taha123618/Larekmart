@@ -10,9 +10,7 @@ import type {
 
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-
-const VENDORS_BASE = `${API_BASE}/api/v1/vendors`;
+const VENDORS_BASE = `${getApiGatewayUrl()}/api/v1/vendors`;
 
 export interface ClientVendor {
   id: string;

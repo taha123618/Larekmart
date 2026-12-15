@@ -43,5 +43,6 @@ export async function handleOrderDelivered(payload: any): Promise<void> {
       "[OrderConsumer] Error handling order.delivered event:",
       error,
     );
+    throw error;
   }
 }

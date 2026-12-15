@@ -5,9 +5,7 @@
 import type { Wishlist } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const WISHLIST_BASE = getApiGatewayUrl();
-
-const BASE = `${WISHLIST_BASE}/api/v1/admin/wishlists`;
+const BASE = `${getApiGatewayUrl()}/api/v1/admin/wishlists`;
 
 export interface WishlistOverviewStats {
   totalWishlists: number;

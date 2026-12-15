@@ -1,4 +1,6 @@
+import crypto from "node:crypto";
 import { z } from "zod";
+import { BoundedStateMap } from "@repo/redis";
 
 export interface ReviewQualityEvaluation {
   qualityScore: number;
@@ -32,7 +34,10 @@ export const ImageModerationInputSchema = z.object({
   sizeBytes: z.number().nonnegative().optional(),
 });
 
-const seenReviewHashes = new Set<string>();
+const seenReviewHashes = new BoundedStateMap<string, number>({
+  maxEntries: 50_000,
+  redisHashKey: "state:review:seen_hashes",
+});
 const SPAM_PATTERNS = [
   /buy\s+followers/i,
   /http[s]?:\/\/bit\.ly/i,
@@ -43,8 +48,9 @@ export function evaluateReviewQuality(
   input: z.infer<typeof ReviewQualityInputSchema>,
 ): ReviewQualityEvaluation {
   const normalized = `${input.title} ${input.body}`.trim().toLowerCase();
-  const duplicateTextFlag = seenReviewHashes.has(normalized);
-  seenReviewHashes.add(normalized);
+  const digest = crypto.createHash("sha256").update(normalized).digest("hex");
+  const duplicateTextFlag = seenReviewHashes.has(digest);
+  seenReviewHashes.set(digest, Date.now());
 
   const spamPatternFlag = SPAM_PATTERNS.some((rx) => rx.test(normalized));
   const detailedLength = input.body.trim().length >= 50;

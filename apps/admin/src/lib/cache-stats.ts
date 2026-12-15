@@ -213,10 +213,82 @@ export function parseCacheMetrics(text: string): {
   return { hits, misses, errors, types };
 }
 
+interface CachedMetricsScrape {
+  ok: boolean;
+  status?: number;
+  text?: string;
+  error?: string;
+  expiresAt: number;
+}
+
+const SCRAPE_COALESCE_TTL_MS = 3_000;
+const metricsScrapeCache = new Map<string, CachedMetricsScrape>();
+const inFlightScrapes = new Map<string, Promise<CachedMetricsScrape>>();
+
+async function fetchMetricsCoalesced(
+  url: string,
+  token: string | null,
+): Promise<CachedMetricsScrape> {
+  const now = Date.now();
+  const cached = metricsScrapeCache.get(url);
+  if (cached && cached.expiresAt > now) {
+    return cached;
+  }
+
+  const existing = inFlightScrapes.get(url);
+  if (existing) {
+    return existing;
+  }
+
+  const promise = (async (): Promise<CachedMetricsScrape> => {
+    try {
+      const response = await fetch(url, {
+        cache: "no-store",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (!response.ok) {
+        const result: CachedMetricsScrape = {
+          ok: false,
+          status: response.status,
+          error: `HTTP ${response.status}`,
+          expiresAt: Date.now() + SCRAPE_COALESCE_TTL_MS,
+        };
+        metricsScrapeCache.set(url, result);
+        return result;
+      }
+      const text = await response.text();
+      const result: CachedMetricsScrape = {
+        ok: true,
+        text,
+        expiresAt: Date.now() + SCRAPE_COALESCE_TTL_MS,
+      };
+      metricsScrapeCache.set(url, result);
+      return result;
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.cause instanceof Error
+            ? error.cause.message
+            : error.message
+          : String(error);
+      return {
+        ok: false,
+        error: message,
+        expiresAt: Date.now() + 1_000,
+      };
+    } finally {
+      inFlightScrapes.delete(url);
+    }
+  })();
+
+  inFlightScrapes.set(url, promise);
+  return promise;
+}
+
 /**
- * Scrapes one service's `/metrics` and returns its cache statistics. A service
- * that is down or does not expose the counters reports `reachable: false` rather
- * than failing the whole dashboard.
+ * Scrapes one service's `/metrics` and returns its cache statistics.
+ * Coalesces concurrent scrapes to the same gateway URL into a single HTTP request.
  */
 export async function readServiceCacheStats(
   target: CacheServiceTarget,
@@ -234,39 +306,21 @@ export async function readServiceCacheStats(
     types: [],
   });
 
-  try {
-    const response = await fetch(`${target.url}/metrics`, {
-      cache: "no-store",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-
-    if (!response.ok) {
-      return unreachable(`HTTP ${response.status}`);
-    }
-
-    const { hits, misses, errors, types } = parseCacheMetrics(
-      await response.text(),
-    );
-
-    return {
-      ...target,
-      reachable: true,
-      hits,
-      misses,
-      errors,
-      hitRate: hitRateOf(hits, misses),
-      errorRate: errorRateOf(hits, misses, errors),
-      types,
-    };
-  } catch (error) {
-    // Node wraps connection failures as "fetch failed"; the cause names the
-    // address, which is what is actually useful in the dashboard.
-    const message =
-      error instanceof Error
-        ? error.cause instanceof Error
-          ? error.cause.message
-          : error.message
-        : String(error);
-    return unreachable(message);
+  const scrape = await fetchMetricsCoalesced(`${target.url}/metrics`, token);
+  if (!scrape.ok || scrape.text === undefined) {
+    return unreachable(scrape.error ?? "Unable to read /metrics");
   }
+
+  const { hits, misses, errors, types } = parseCacheMetrics(scrape.text);
+
+  return {
+    ...target,
+    reachable: true,
+    hits,
+    misses,
+    errors,
+    hitRate: hitRateOf(hits, misses),
+    errorRate: errorRateOf(hits, misses, errors),
+    types,
+  };
 }

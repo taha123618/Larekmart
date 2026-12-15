@@ -11,10 +11,8 @@ import type {
 } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-
-const SELLERS_BASE = `${API_BASE}/api/v1/sellers`;
-const STOREFRONTS_BASE = `${API_BASE}/api/v1/storefronts`;
+const SELLERS_BASE = `${getApiGatewayUrl()}/api/v1/sellers`;
+const STOREFRONTS_BASE = `${getApiGatewayUrl()}/api/v1/storefronts`;
 
 export interface PublicStorefrontResponse {
   store: {
@@ -212,7 +210,7 @@ export interface ClientSystemSettings {
  */
 export async function fetchSystemSettings(): Promise<ClientSystemSettings> {
   try {
-    const res = await fetch(`${API_BASE}/api/v1/system-settings`, {
+    const res = await fetch(`${getApiGatewayUrl()}/api/v1/system-settings`, {
       headers: { "Content-Type": "application/json" },
       next: { revalidate: 30 },
     });

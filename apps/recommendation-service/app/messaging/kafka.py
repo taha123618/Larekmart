@@ -63,8 +63,7 @@ class KafkaConsumerManager:
                 bootstrap_servers=bootstrap_servers,
                 group_id=group_id,
                 auto_offset_reset="earliest",
-                enable_auto_commit=True,
-                auto_commit_interval_ms=5000,
+                enable_auto_commit=False,
                 session_timeout_ms=self.settings.kafka_session_timeout_ms,
                 heartbeat_interval_ms=self.settings.kafka_heartbeat_interval_ms,
                 max_poll_interval_ms=self.settings.kafka_max_poll_interval_ms,
@@ -85,7 +84,7 @@ class KafkaConsumerManager:
 
     async def _process_single_message(
         self, msg: Any, sem: asyncio.Semaphore
-    ) -> None:
+    ) -> bool:
         async with sem:
             topic = msg.topic
             raw_val = msg.value
@@ -99,7 +98,7 @@ class KafkaConsumerManager:
                     topic=topic,
                     error=raw_val.get("_error"),
                 )
-                return
+                return True
 
             # Monorepo convention: message value might be wrapped in { value: payload }
             payload: dict[str, Any]
@@ -115,6 +114,7 @@ class KafkaConsumerManager:
                 try:
                     await handler(topic, payload)
                     KAFKA_EVENTS_CONSUMED_TOTAL.labels(topic=topic, status="success").inc()
+                    return True
                 except Exception as handler_err:
                     KAFKA_EVENTS_FAILED_TOTAL.labels(
                         topic=topic, error_type=type(handler_err).__name__
@@ -124,6 +124,8 @@ class KafkaConsumerManager:
                         topic=topic,
                         error=str(handler_err),
                     )
+                    return False
+            return True
 
     async def _consume_loop(self) -> None:
         sem = asyncio.Semaphore(10)
@@ -142,8 +144,7 @@ class KafkaConsumerManager:
                         bootstrap_servers=self.settings.kafka_bootstrap_servers,
                         group_id=self.settings.kafka_consumer_group,
                         auto_offset_reset="earliest",
-                        enable_auto_commit=True,
-                        auto_commit_interval_ms=5000,
+                        enable_auto_commit=False,
                         session_timeout_ms=self.settings.kafka_session_timeout_ms,
                         heartbeat_interval_ms=self.settings.kafka_heartbeat_interval_ms,
                         max_poll_interval_ms=self.settings.kafka_max_poll_interval_ms,
@@ -167,10 +168,18 @@ class KafkaConsumerManager:
                     all_messages.extend(msgs)
 
                 if all_messages:
-                    await asyncio.gather(
+                    results = await asyncio.gather(
                         *[self._process_single_message(m, sem) for m in all_messages],
                         return_exceptions=True,
                     )
+                    if all(r is True for r in results):
+                        await self.consumer.commit()
+                    else:
+                        logger.warning(
+                            "recommendation_consumer_batch_failed_skipping_offset_commit",
+                            batch_size=len(all_messages),
+                        )
+                        await asyncio.sleep(1)
             except asyncio.CancelledError:
                 break
             except Exception as loop_err:

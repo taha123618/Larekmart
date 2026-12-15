@@ -135,15 +135,27 @@ export const createConsumer = (
   } = options;
 
   let dlqProducer: Producer | null = null;
+  let dlqProducerPromise: Promise<Producer> | null = null;
 
   const getDlqProducer = async (): Promise<Producer> => {
-    if (!dlqProducer) {
-      const nextProducer = kafka.producer();
-      await nextProducer.connect();
-      dlqProducer = nextProducer;
-      logger.info(`Kafka DLQ producer connected for group [${groupId}]`);
+    if (dlqProducer) {
+      return dlqProducer;
     }
-    return dlqProducer;
+    if (!dlqProducerPromise) {
+      dlqProducerPromise = (async () => {
+        const nextProducer = kafka.producer({
+          allowAutoTopicCreation: autoCreateTopics,
+        });
+        await nextProducer.connect();
+        dlqProducer = nextProducer;
+        logger.info(`Kafka DLQ producer connected for group [${groupId}]`);
+        return nextProducer;
+      })().catch((err) => {
+        dlqProducerPromise = null;
+        throw err;
+      });
+    }
+    return dlqProducerPromise;
   };
 
   /**
@@ -331,6 +343,7 @@ export const createConsumer = (
       fromBeginning: boolean;
     }
   >();
+  let registeredBatchTopics: KafkaBatchConsumerConfig<any>[] = [];
 
   if (
     typeof (consumer as any).on === "function" &&
@@ -354,7 +367,10 @@ export const createConsumer = (
       }
 
       // If KafkaJS does not restart (e.g. KafkaJSGroupCoordinatorNotFound or transient network partitions)
-      if (!willRestart && registeredHandlers.size > 0) {
+      if (
+        !willRestart &&
+        (registeredHandlers.size > 0 || registeredBatchTopics.length > 0)
+      ) {
         if (autoRecoveryTimer) {
           clearTimeout(autoRecoveryTimer);
         }
@@ -365,14 +381,18 @@ export const createConsumer = (
               `Attempting auto-recovery for crashed consumer group [${groupId}]...`,
             );
             await connect();
-            const topicsToResubscribe = Array.from(
-              registeredHandlers.entries(),
-            ).map(([topicName, entry]) => ({
-              topicName,
-              topicHandler: entry.topicHandler,
-              fromBeginning: entry.fromBeginning,
-            }));
-            await subscribe(topicsToResubscribe);
+            if (registeredBatchTopics.length > 0) {
+              await subscribeBatch(registeredBatchTopics);
+            } else {
+              const topicsToResubscribe = Array.from(
+                registeredHandlers.entries(),
+              ).map(([topicName, entry]) => ({
+                topicName,
+                topicHandler: entry.topicHandler,
+                fromBeginning: entry.fromBeginning,
+              }));
+              await subscribe(topicsToResubscribe);
+            }
             logger.info(
               `Consumer group [${groupId}] successfully auto-recovered after crash`,
             );
@@ -383,6 +403,9 @@ export const createConsumer = (
             );
           }
         }, 5_000);
+        if (typeof autoRecoveryTimer.unref === "function") {
+          autoRecoveryTimer.unref();
+        }
       }
     });
   }
@@ -500,7 +523,7 @@ export const createConsumer = (
 
       isConsumerRunning = true;
       await consumer.run({
-        eachMessage: async ({ topic, partition, message }) => {
+        eachMessage: async ({ topic, partition, message, heartbeat }) => {
           const entry = registeredHandlers.get(topic);
           const handler = entry?.topicHandler;
           if (!handler) return;
@@ -588,6 +611,9 @@ export const createConsumer = (
                     { error: String(handlerError) },
                   );
                   await sleep(delay);
+                  if (typeof heartbeat === "function") {
+                    await heartbeat();
+                  }
                 }
                 attempt++;
               }
@@ -624,6 +650,7 @@ export const createConsumer = (
   };
 
   const subscribeBatch = async (topics: KafkaBatchConsumerConfig[]) => {
+    registeredBatchTopics = topics;
     await ensureTopicsExist(topics.map((t) => t.topicName));
     const batchEntries = topics.map((topic) => ({
       topicName: topic.topicName,
@@ -635,6 +662,7 @@ export const createConsumer = (
         "subscribeBatch",
       );
 
+      isConsumerRunning = true;
       await consumer.run({
         eachBatchAutoResolve: false,
         eachBatch: async ({
@@ -815,6 +843,8 @@ export const createConsumer = (
       }
       isConsumerRunning = false;
       registeredHandlers.clear();
+      registeredBatchTopics = [];
+      dlqProducerPromise = null;
       if (dlqProducer) {
         await dlqProducer.disconnect();
         dlqProducer = null;

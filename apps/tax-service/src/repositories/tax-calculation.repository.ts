@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { BoundedStateMap } from "@repo/redis";
 import { getDb } from "../db/connection.js";
 import {
   taxCalculations,
@@ -13,10 +14,14 @@ import type {
 } from "@repo/types";
 
 export class TaxCalculationRepository {
-  private inMemoryCalculations: Map<
+  private inMemoryCalculations = new BoundedStateMap<
     string,
     { calc: NewTaxCalculationRecord; lines: NewTaxCalculationLineRecord[] }
-  > = new Map();
+  >({ maxEntries: 1_000 });
+
+  private isProduction(): boolean {
+    return process.env.NODE_ENV === "production";
+  }
 
   public async saveCalculation(
     calculation: NewTaxCalculationRecord,
@@ -28,8 +33,11 @@ export class TaxCalculationRepository {
       if (lines.length > 0) {
         await db.insert(taxCalculationLines).values(lines);
       }
-    } catch {
-      // In-memory fallback
+    } catch (err) {
+      if (this.isProduction()) {
+        throw err;
+      }
+      // Bounded non-production fallback for offline dev/test environments
       this.inMemoryCalculations.set(calculation.id, {
         calc: calculation,
         lines,
@@ -95,7 +103,10 @@ export class TaxCalculationRepository {
         isExempt: false,
         calculatedAt: calc.createdAt.toISOString(),
       };
-    } catch {
+    } catch (err) {
+      if (this.isProduction()) {
+        throw err;
+      }
       return this.findInMemoryById(id);
     }
   }
@@ -142,7 +153,10 @@ export class TaxCalculationRepository {
         .where(eq(taxCalculations.referenceId, referenceId))
         .limit(1);
       return rows[0];
-    } catch {
+    } catch (err) {
+      if (this.isProduction()) {
+        throw err;
+      }
       for (const entry of this.inMemoryCalculations.values()) {
         if (entry.calc.referenceId === referenceId) {
           return {
@@ -168,7 +182,10 @@ export class TaxCalculationRepository {
     try {
       const db = getDb();
       return await db.select().from(taxCalculations).limit(limit);
-    } catch {
+    } catch (err) {
+      if (this.isProduction()) {
+        throw err;
+      }
       return Array.from(this.inMemoryCalculations.values()).map((e) => ({
         id: e.calc.id,
         referenceType: e.calc.referenceType ?? "quote",
@@ -196,7 +213,10 @@ export class TaxCalculationRepository {
         .update(taxCalculations)
         .set({ referenceId, referenceType })
         .where(eq(taxCalculations.id, id));
-    } catch {
+    } catch (err) {
+      if (this.isProduction()) {
+        throw err;
+      }
       const entry = this.inMemoryCalculations.get(id);
       if (entry) {
         entry.calc.referenceId = referenceId;

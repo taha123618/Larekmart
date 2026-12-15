@@ -86,7 +86,7 @@ apps/wishlist-service ──────┬─▶ drizzle-orm + pg ─▶ Postgr
                            ├─▶ @repo/monitoring
                            └─▶ @repo/types
 
-apps/promotion-service ─────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (larekmart_promotion_db)
+apps/promotion-service ─────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (promotion_db)
                            ├─▶ @repo/kafka
                            ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
                            ├─▶ @repo/monitoring
@@ -110,26 +110,26 @@ apps/pricing-service ───────┬─▶ drizzle-orm + pg ─▶ Post
                            ├─▶ @repo/monitoring
                            └─▶ @repo/types
 
-apps/vendor-service ────────┬─▶ @repo/vendor-db ─▶ @prisma/client ─▶ PostgreSQL (larekmart_vendor_db)
+apps/vendor-service ────────┬─▶ @repo/vendor-db ─▶ @prisma/client ─▶ PostgreSQL (vendor_db)
                            ├─▶ @repo/kafka
                            ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
                            ├─▶ @repo/monitoring
                            └─▶ @repo/types
 
-apps/seller-service ────────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (larekmart_seller_db)
+apps/seller-service ────────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (seller_db)
                            ├─▶ @repo/kafka
                            ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
                            ├─▶ @repo/monitoring
                            └─▶ @repo/types
 
-apps/commission-service ────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (larekmart_commission_db)
+apps/commission-service ────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (commission_db)
                            ├─▶ @repo/kafka
                            ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
                            ├─▶ @repo/monitoring
                            ├─▶ decimal.js
                            └─▶ @repo/types
 
-apps/payout-service ────────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (larekmart_payout_db)
+apps/payout-service ────────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (payout_db)
                            ├─▶ @repo/kafka
                            ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
                            ├─▶ @repo/monitoring
@@ -142,14 +142,14 @@ apps/fraud-service (Python) ┬─▶ SQLAlchemy async + asyncpg ─▶ PostgreS
                            ├─▶ scikit-learn + numpy + pandas
                            └─▶ @repo/types (JSON contracts alignment)
 
-apps/support-service (NestJS) ┬─▶ @repo/support-db ─▶ @prisma/client ─▶ PostgreSQL (larekmart_support_db)
+apps/support-service (NestJS) ┬─▶ @repo/support-db ─▶ @prisma/client ─▶ PostgreSQL (support_db)
                              ├─▶ @repo/kafka ─▶ kafkajs ─▶ Kafka
                              ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
                              ├─▶ socket.io ─▶ WebSockets
                              ├─▶ @repo/monitoring
                              └─▶ @repo/types
 
-apps/chat-service (Fastify) ─┬─▶ Drizzle ORM + pg ─▶ PostgreSQL (larekmart_chat_db)
+apps/chat-service (Fastify) ─┬─▶ Drizzle ORM + pg ─▶ PostgreSQL (chat_db)
                              ├─▶ @repo/kafka ─▶ kafkajs ─▶ Kafka
                              ├─▶ @socket.io/redis-adapter + ioredis ─▶ Redis
                              ├─▶ socket.io ─▶ WebSockets

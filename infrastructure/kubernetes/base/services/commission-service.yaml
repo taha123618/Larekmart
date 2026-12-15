@@ -57,7 +57,7 @@ spec:
             - name: NODE_ENV
               value: "production"
             - name: DATABASE_URL
-              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):5432/commission_db?sslmode=disable"
+              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(PGBOUNCER_HOST):$(PGBOUNCER_PORT)/commission_db?sslmode=disable&pgbouncer=true&statement_cache_size=0"
             - name: KAFKA_CLIENT_ID
               value: "commission-service"
             - name: KAFKA_GROUP_ID

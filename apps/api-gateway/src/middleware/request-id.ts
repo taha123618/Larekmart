@@ -12,10 +12,16 @@ const FORBIDDEN_CLIENT_HEADERS = [
   "x-user-is-seller",
   "x-user-can-manage-sellers",
   "x-seller-id",
+  "x-vendor-id",
+  "x-admin-claim-secret",
+  "x-carrier-signature",
+  "x-impersonate-user-id",
+  "x-impersonate-role",
   "x-dev-admin-override",
   "x-dev-role",
   "x-force-primary",
   "x-read-your-writes",
+  "x-session-claims",
   "x-db-lsn",
 ] as const;
 

@@ -16,9 +16,8 @@ import type {
 } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-const SUPPORT_BASE = `${API_BASE}/api/v1/support`;
-const ADMIN_SUPPORT_BASE = `${API_BASE}/api/v1/admin/support`;
+const SUPPORT_BASE = `${getApiGatewayUrl()}/api/v1/support`;
+const ADMIN_SUPPORT_BASE = `${getApiGatewayUrl()}/api/v1/admin/support`;
 
 function getHeaders(authToken?: string | null): Record<string, string> {
   const headers: Record<string, string> = {
@@ -309,7 +308,7 @@ export interface AiSupportMetrics {
 export async function fetchAiSupportMetrics(
   authToken?: string | null,
 ): Promise<AiSupportMetrics> {
-  const res = await fetch(`${API_BASE}/api/v1/support/ai/metrics`, {
+  const res = await fetch(`${getApiGatewayUrl()}/api/v1/support/ai/metrics`, {
     method: "GET",
     headers: getHeaders(authToken),
     cache: "no-store",
@@ -340,7 +339,7 @@ export async function sendAiSupportTestQuery(
   suggestedAction?: string;
   canEscalate: boolean;
 }> {
-  const res = await fetch(`${API_BASE}/api/v1/support/ai/chat`, {
+  const res = await fetch(`${getApiGatewayUrl()}/api/v1/support/ai/chat`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify({ message }),

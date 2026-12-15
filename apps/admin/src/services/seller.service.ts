@@ -12,9 +12,7 @@ import type {
 } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-
-const ADMIN_BASE = `${API_BASE}/api/v1/admin/sellers`;
+const ADMIN_BASE = `${getApiGatewayUrl()}/api/v1/admin/sellers`;
 
 export interface AdminSellerListItem {
   id: string;
@@ -207,7 +205,7 @@ export type UpdateAdminSystemSettingsInput = {
 export async function fetchSystemSettings(
   authToken?: string,
 ): Promise<AdminSystemSettings> {
-  const url = `${API_BASE}/api/v1/system-settings`;
+  const url = `${getApiGatewayUrl()}/api/v1/system-settings`;
   const res = await fetch(url, {
     headers: getHeaders(authToken),
     cache: "no-store",
@@ -230,7 +228,7 @@ export async function updateSystemSettings(
 }> {
   const payload =
     typeof input === "boolean" ? { isSellerEnabled: input } : input;
-  const url = `${API_BASE}/api/v1/admin/system-settings`;
+  const url = `${getApiGatewayUrl()}/api/v1/admin/system-settings`;
   const res = await fetch(url, {
     method: "PATCH",
     headers: getHeaders(authToken),
@@ -258,7 +256,7 @@ export async function fetchAdminDelegations(authToken?: string): Promise<
     createdAt: string;
   }>
 > {
-  const url = `${API_BASE}/api/v1/admin/delegations`;
+  const url = `${getApiGatewayUrl()}/api/v1/admin/delegations`;
   const res = await fetch(url, {
     headers: getHeaders(authToken),
     cache: "no-store",
@@ -286,7 +284,7 @@ export async function grantAdminDelegation(
     createdAt: string;
   };
 }> {
-  const url = `${API_BASE}/api/v1/admin/delegations`;
+  const url = `${getApiGatewayUrl()}/api/v1/admin/delegations`;
   const res = await fetch(url, {
     method: "POST",
     headers: getHeaders(authToken),
@@ -308,7 +306,7 @@ export async function revokeAdminDelegation(
   adminUserId: string,
   authToken?: string,
 ): Promise<{ message: string; adminUserId: string }> {
-  const url = `${API_BASE}/api/v1/admin/delegations/${adminUserId}`;
+  const url = `${getApiGatewayUrl()}/api/v1/admin/delegations/${adminUserId}`;
   const res = await fetch(url, {
     method: "DELETE",
     headers: getHeaders(authToken),

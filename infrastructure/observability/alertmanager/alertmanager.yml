@@ -1,6 +1,6 @@
 global:
   resolve_timeout: 5m
-  slack_api_url: "https://hooks.slack.com/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX"  # Set your Slack Webhook URL here
+  slack_api_url: "${SLACK_WEBHOOK_URL}" # Injected via External Secrets / Alertmanager env substitution
 
 route:
   group_by: ["alertname", "service", "namespace"]

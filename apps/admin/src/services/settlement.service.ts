@@ -5,9 +5,7 @@
 import type { VendorSettlementOverview, PayoutBatch } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-
-const ADMIN_SETTLEMENTS_BASE = `${API_BASE}/api/v1/admin/settlements`;
+const ADMIN_SETTLEMENTS_BASE = `${getApiGatewayUrl()}/api/v1/admin/settlements`;
 
 function getHeaders(token?: string): Record<string, string> {
   const headers: Record<string, string> = {

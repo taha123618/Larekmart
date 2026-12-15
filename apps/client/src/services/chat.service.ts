@@ -14,8 +14,7 @@ import type {
 } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-const CHAT_BASE = `${API_BASE}/api/v1/chat`;
+const CHAT_BASE = `${getApiGatewayUrl()}/api/v1/chat`;
 
 function getHeaders(authToken?: string | null): Record<string, string> {
   const headers: Record<string, string> = {

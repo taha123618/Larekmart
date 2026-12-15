@@ -14,9 +14,7 @@ import type {
 import { getOrCreateGuestToken } from "./cart.service";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-
-const BASE = `${API_BASE}/api/v1/promotions`;
+const BASE = `${getApiGatewayUrl()}/api/v1/promotions`;
 
 function getHeaders(authToken?: string): Record<string, string> {
   const headers: Record<string, string> = {

@@ -2,6 +2,7 @@ import { env } from "./config/env.js";
 import { logger } from "./observability/logger.js";
 import { buildApp } from "./app.js";
 import { redis } from "./utils/redis.js";
+import { closeFeatureFlagEngine } from "./utils/feature-flags.js";
 import { startCanaryDaemon, stopCanaryDaemon } from "./utils/canary-daemon.js";
 
 export { buildApp, buildGatewayServer } from "./app.js";
@@ -39,6 +40,7 @@ export async function startServer() {
         stopCanaryDaemon();
       }
       await app.close();
+      await closeFeatureFlagEngine();
       await redis.close();
       logger.info("API Gateway server closed successfully");
       process.exit(0);

@@ -112,6 +112,7 @@ export async function indexDlqRecord(
   client: Client,
   record: DeadLetterRecord,
   logger?: Logger,
+  options?: { refresh?: boolean },
 ): Promise<void> {
   try {
     await client.index({
@@ -138,7 +139,7 @@ export async function indexDlqRecord(
         replayedBy: record.replayedBy,
         payloadModified: record.payloadModified,
       },
-      refresh: true,
+      ...(options?.refresh ? { refresh: true } : {}),
     });
   } catch (error) {
     logger?.error(

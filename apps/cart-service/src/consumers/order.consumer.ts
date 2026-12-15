@@ -59,6 +59,7 @@ export const handleOrderCreated = async (
         orderId,
       },
     );
+    throw err;
   }
 };
 
@@ -80,5 +81,6 @@ export const handleUserDeleted = async (payload: {
     logger.error("Error purging carts for deleted user", err as Error, {
       userId,
     });
+    throw err;
   }
 };

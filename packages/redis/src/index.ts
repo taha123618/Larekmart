@@ -172,6 +172,13 @@ export type {
   CuckooFilterOptions,
 } from "./probabilistic.js";
 
+// Bounded state-backed stores (FIFO/LRU cap + optional Redis-state Hash/List persistence)
+export { BoundedStateMap, BoundedStateList } from "./state-store.js";
+export type {
+  BoundedStateMapOptions,
+  BoundedStateListOptions,
+} from "./state-store.js";
+
 // Shared types
 export type {
   RedisClientConfig,

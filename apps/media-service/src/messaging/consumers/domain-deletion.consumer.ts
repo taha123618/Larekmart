@@ -146,8 +146,8 @@ export function getDomainDeletionTopicHandlers(database: MediaDb) {
           database,
         );
       } catch (error) {
-        // Logged, never thrown — one bad event must not kill the loop.
         logger.error(`Failed handling ${topicName}`, error);
+        throw error;
       }
     },
   }));

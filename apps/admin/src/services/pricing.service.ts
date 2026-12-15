@@ -15,9 +15,7 @@ import type {
 
 import { getApiGatewayUrl, buildSafeUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-
-const ADMIN_BASE = `${API_BASE}/api/v1/admin`;
+const ADMIN_BASE = `${getApiGatewayUrl()}/api/v1/admin`;
 
 function getHeaders(authToken?: string): Record<string, string> {
   const headers: Record<string, string> = {

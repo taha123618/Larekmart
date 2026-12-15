@@ -1,9 +1,7 @@
 import type { ReviewStatus } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const REVIEW_BASE = getApiGatewayUrl();
-
-const BASE = `${REVIEW_BASE}/api/v1/admin/reviews`;
+const BASE = `${getApiGatewayUrl()}/api/v1/admin/reviews`;
 
 export interface AdminReviewItem {
   id: string;

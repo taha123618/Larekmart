@@ -124,6 +124,8 @@ model Vendor {
   payoutRequests     VendorPayoutRequest[]
   disputes           VendorDispute[]
 
+  @@index([ownerUserId])
+  @@index([status, createdAt])
   @@map("vendors")
 }
 
@@ -168,6 +170,7 @@ model VendorDocument {
 
   vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
 
+  @@index([vendorId, verificationStatus])
   @@map("vendor_documents")
 }
 
@@ -184,6 +187,7 @@ model VendorVerification {
 
   vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
 
+  @@index([vendorId, status])
   @@map("vendor_verifications")
 }
 
@@ -215,6 +219,7 @@ model VendorStatusHistory {
 
   vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
 
+  @@index([vendorId, createdAt])
   @@map("vendor_status_history")
 }
 

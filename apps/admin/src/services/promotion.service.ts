@@ -13,9 +13,7 @@ import type {
 } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const PROMOTION_BASE = getApiGatewayUrl();
-
-const BASE = `${PROMOTION_BASE}/api/v1/admin/promotions`;
+const BASE = `${getApiGatewayUrl()}/api/v1/admin/promotions`;
 
 export interface AdminPromotionsQueryParams {
   page?: number;

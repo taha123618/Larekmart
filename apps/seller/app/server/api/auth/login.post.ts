@@ -32,7 +32,7 @@ export default defineEventHandler(async (event) => {
 
   const config = useRuntimeConfig();
 
-  // Dynamically resolve candidate URLs across environment variables and configs
+  // Resolve candidate API Gateway URLs (strictly routed through API Gateway perimeter)
   const candidateUrls = Array.from(
     new Set(
       [
@@ -42,8 +42,6 @@ export default defineEventHandler(async (event) => {
         config.public?.apiGatewayUrl,
         "http://localhost:8090",
         "http://localhost:8080",
-        process.env.SELLER_SERVICE_URL,
-        "http://localhost:8021",
       ].filter(Boolean) as string[],
     ),
   );
@@ -51,7 +49,7 @@ export default defineEventHandler(async (event) => {
   let gatewayResponse: GatewayLoginResponse | null = null;
   let lastError: { statusCode?: number; statusMessage?: string } | null = null;
 
-  // Authoritative merchant login via API Gateway -> seller-service fallback
+  // Authoritative merchant login strictly via API Gateway
   for (const url of candidateUrls) {
     try {
       gatewayResponse = await $fetch<GatewayLoginResponse>(
@@ -122,6 +120,6 @@ export default defineEventHandler(async (event) => {
     statusMessage:
       lastError?.statusCode && lastError.statusCode < 500
         ? lastError.statusMessage
-        : "Backend authentication service is unavailable. Please ensure API Gateway (port 8090) or seller-service (port 8021) is running.",
+        : "Backend authentication service is unavailable. Please ensure API Gateway (port 8090) is running.",
   });
 });

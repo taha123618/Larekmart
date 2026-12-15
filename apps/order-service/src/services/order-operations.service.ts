@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BoundedStateMap } from "@repo/redis";
 
 export interface OrderLineItem {
   productId: string | number;
@@ -79,10 +80,22 @@ export const OrderAmendmentSchema = z.object({
   newValue: z.unknown(),
 });
 
-// In-memory operational ledger backed by order-level state for rapid fulfillment & amendment tracking
-const fulfillmentLedger = new Map<string, PartialFulfillmentRecord[]>();
-const backorderLedger = new Map<string, BackorderItemRecord[]>();
-const amendmentLedger = new Map<string, OrderAmendmentRecord[]>();
+// Bounded operational ledgers backed by Redis State plane (:6380) in non-test environments
+const fulfillmentLedger = new BoundedStateMap<
+  string,
+  PartialFulfillmentRecord[]
+>({
+  maxEntries: 5_000,
+  redisHashKey: "state:order:fulfillments",
+});
+const backorderLedger = new BoundedStateMap<string, BackorderItemRecord[]>({
+  maxEntries: 5_000,
+  redisHashKey: "state:order:backorders",
+});
+const amendmentLedger = new BoundedStateMap<string, OrderAmendmentRecord[]>({
+  maxEntries: 5_000,
+  redisHashKey: "state:order:amendments",
+});
 
 /**
  * Splits a multi-vendor order into seller-scoped sub-orders with proportional tax and shipping.

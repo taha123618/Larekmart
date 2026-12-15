@@ -509,56 +509,44 @@ export class SettlementsService {
   }
 
   /**
-   * Aggregates platform settlement overview metrics for admin operations.
+   * Aggregates platform settlement overview metrics for admin operations via SQL aggregates.
    */
   async getPlatformSettlementOverview(): Promise<VendorSettlementOverview> {
-    const balances = await this.prisma.vendorBalance.findMany();
-    const pendingRequests = await this.prisma.vendorPayoutRequest.findMany({
-      where: { status: "PENDING_APPROVAL" },
-    });
-    const frozenEscrow = await this.prisma.vendorEscrowLedger.findMany({
-      where: { status: "DISPUTE_FROZEN" },
-    });
-    const releasedItems = await this.prisma.vendorEscrowLedger.findMany({
-      where: { status: "RELEASED" },
-      select: { commissionAmount: true },
-    });
-
-    const totalPlatformEscrow = balances.reduce(
-      (sum, b) => sum + b.escrowBalance.toNumber(),
-      0,
-    );
-    const totalAvailablePayoutLiabilities = balances.reduce(
-      (sum, b) => sum + b.availableBalance.toNumber(),
-      0,
-    );
-    const totalDisbursedLifetime = balances.reduce(
-      (sum, b) => sum + b.lifetimePaid.toNumber(),
-      0,
-    );
-    const totalCommissionCollectedLifetime = releasedItems.reduce(
-      (sum, r) => sum + r.commissionAmount.toNumber(),
-      0,
-    );
-
-    const pendingPayoutRequestsAmount = pendingRequests.reduce(
-      (sum, p) => sum + p.amount.toNumber(),
-      0,
-    );
-    const activeDisputedEscrowAmount = frozenEscrow.reduce(
-      (sum, f) => sum + f.netAmount.toNumber(),
-      0,
-    );
+    const [balanceAgg, pendingAgg, frozenAgg, releasedAgg] = await Promise.all([
+      this.prisma.vendorBalance.aggregate({
+        _sum: {
+          escrowBalance: true,
+          availableBalance: true,
+          lifetimePaid: true,
+        },
+      }),
+      this.prisma.vendorPayoutRequest.aggregate({
+        where: { status: "PENDING_APPROVAL" },
+        _count: { _all: true },
+        _sum: { amount: true },
+      }),
+      this.prisma.vendorEscrowLedger.aggregate({
+        where: { status: "DISPUTE_FROZEN" },
+        _count: { _all: true },
+        _sum: { netAmount: true },
+      }),
+      this.prisma.vendorEscrowLedger.aggregate({
+        where: { status: "RELEASED" },
+        _sum: { commissionAmount: true },
+      }),
+    ]);
 
     return {
-      totalPlatformEscrow,
-      totalAvailablePayoutLiabilities,
-      totalDisbursedLifetime,
-      totalCommissionCollectedLifetime,
-      pendingPayoutRequestsCount: pendingRequests.length,
-      pendingPayoutRequestsAmount,
-      activeDisputedEscrowCount: frozenEscrow.length,
-      activeDisputedEscrowAmount,
+      totalPlatformEscrow: balanceAgg._sum.escrowBalance?.toNumber() ?? 0,
+      totalAvailablePayoutLiabilities:
+        balanceAgg._sum.availableBalance?.toNumber() ?? 0,
+      totalDisbursedLifetime: balanceAgg._sum.lifetimePaid?.toNumber() ?? 0,
+      totalCommissionCollectedLifetime:
+        releasedAgg._sum.commissionAmount?.toNumber() ?? 0,
+      pendingPayoutRequestsCount: pendingAgg._count._all,
+      pendingPayoutRequestsAmount: pendingAgg._sum.amount?.toNumber() ?? 0,
+      activeDisputedEscrowCount: frozenAgg._count._all,
+      activeDisputedEscrowAmount: frozenAgg._sum.netAmount?.toNumber() ?? 0,
     };
   }
 

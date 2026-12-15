@@ -455,24 +455,28 @@ export class DistributedLeaderElector extends EventEmitter {
     return false;
   }
 
+  private _localFallbackFencingSeq = 0;
+
   /**
    * Atomically increments the cluster-wide fencing counter in Redis upon winning leadership.
+   * Fails closed if Redis INCR fails instead of falling back to wall-clock Date.now().
    */
   private async incrementFencingToken(): Promise<number> {
-    try {
-      if (this.client && typeof this.client.incr === "function") {
-        return await this.client.incr(this.fencingTokenKey);
-      }
-      if (this.redlockClients && this.redlockClients.length > 0) {
-        const primary = this.redlockClients[0]!;
-        if (typeof primary.incr === "function") {
-          return await primary.incr(this.fencingTokenKey);
-        }
-      }
-    } catch (err) {
-      this.handleError(err instanceof Error ? err : new Error(String(err)));
+    if (this.client && typeof this.client.incr === "function") {
+      return await this.client.incr(this.fencingTokenKey);
     }
-    return Date.now();
+    if (this.redlockClients && this.redlockClients.length > 0) {
+      const primary = this.redlockClients[0]!;
+      if (typeof primary.incr === "function") {
+        return await primary.incr(this.fencingTokenKey);
+      }
+    }
+    // Strictly monotonic fallback only when an in-memory mock client lacks .incr
+    this._localFallbackFencingSeq = Math.max(
+      this._localFallbackFencingSeq + 1,
+      this._fencingToken + 1,
+    );
+    return this._localFallbackFencingSeq;
   }
 
   /**
@@ -517,13 +521,18 @@ export class DistributedLeaderElector extends EventEmitter {
     if (this._isLeader) {
       return;
     }
+    let nextFencingToken: number;
+    try {
+      nextFencingToken = await this.incrementFencingToken();
+    } catch (err) {
+      this.handleError(err instanceof Error ? err : new Error(String(err)));
+      // Fail closed: release lease rather than promoting with a non-monotonic clock token
+      await this.releaseLease().catch(() => {});
+      return;
+    }
     this._isLeader = true;
     this._lastHeartbeatSuccess = Date.now();
-    try {
-      this._fencingToken = await this.incrementFencingToken();
-    } catch {
-      this._fencingToken = Date.now();
-    }
+    this._fencingToken = nextFencingToken;
     this.startHeartbeatLoop();
     this.emit("promoted", this.candidateId, this._fencingToken);
 

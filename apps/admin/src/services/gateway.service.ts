@@ -161,6 +161,7 @@ export async function fetchRuntimeConfig(): Promise<RuntimeConfigData | null> {
     const res = await fetch("/api/config", {
       cache: "no-store",
       headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(5_000),
     });
     if (!res.ok) return null;
     const config = (await res.json()) as RuntimeConfigData;
@@ -181,6 +182,7 @@ export async function checkGatewayHealth(): Promise<GatewayHealthResponse | null
     const fullUrl = gatewayUrl ? `${gatewayUrl}${endpoint}` : endpoint;
     const res = await fetch(fullUrl, {
       cache: "no-store",
+      signal: AbortSignal.timeout(5_000),
     });
 
     if (!res.ok) {
@@ -220,6 +222,7 @@ export async function fetchViaGateway<T>(
   const res = await fetch(url, {
     ...options,
     headers,
+    signal: options.signal ?? AbortSignal.timeout(15_000),
   });
 
   if (!res.ok) {

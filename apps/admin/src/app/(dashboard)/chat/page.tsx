@@ -159,10 +159,24 @@ function AdminChatContent() {
   useEffect(() => {
     if (selectedConv) {
       loadMessages(selectedConv.id);
+      const onVisibilityChange = () => {
+        if (!document.hidden) {
+          loadMessages(selectedConv.id);
+        }
+      };
+      document.addEventListener("visibilitychange", onVisibilityChange);
+
       if (pollingRef.current) clearInterval(pollingRef.current);
       pollingRef.current = setInterval(() => {
-        loadMessages(selectedConv.id);
-      }, 5000);
+        if (!document.hidden) {
+          loadMessages(selectedConv.id);
+        }
+      }, 6000);
+
+      return () => {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+        if (pollingRef.current) clearInterval(pollingRef.current);
+      };
     }
     return () => {
       if (pollingRef.current) clearInterval(pollingRef.current);

@@ -16,5 +16,6 @@ export async function handleUserDeleted(payload: any): Promise<void> {
     await reviewRepository.anonymizeUserReviews(String(userId));
   } catch (error) {
     console.error("[UserConsumer] Error handling user.deleted event:", error);
+    throw error;
   }
 }

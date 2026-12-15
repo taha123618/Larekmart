@@ -16,10 +16,8 @@ import type {
 } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const TAX_BASE = getApiGatewayUrl();
-
-const ADMIN_BASE = `${TAX_BASE}/api/v1/admin/tax`;
-const PUBLIC_BASE = `${TAX_BASE}/api/v1/tax`;
+const ADMIN_BASE = `${getApiGatewayUrl()}/api/v1/admin/tax`;
+const PUBLIC_BASE = `${getApiGatewayUrl()}/api/v1/tax`;
 
 function getAuthHeaders(authToken?: string): Record<string, string> {
   const headers: Record<string, string> = {

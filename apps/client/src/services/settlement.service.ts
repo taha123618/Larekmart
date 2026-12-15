@@ -12,8 +12,6 @@ import type {
 } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-
 function getHeaders(authToken?: string): Record<string, string> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -46,7 +44,7 @@ export async function fetchVendorBalance(
   authToken?: string,
 ): Promise<VendorBalance> {
   const res = await fetch(
-    `${API_BASE}/api/v1/vendors/${vendorId}/settlements/balance`,
+    `${getApiGatewayUrl()}/api/v1/vendors/${vendorId}/settlements/balance`,
     {
       headers: getHeaders(authToken),
       cache: "no-store",
@@ -77,7 +75,7 @@ export async function fetchEscrowTransactions(
   if (options?.page) query.set("page", options.page.toString());
   if (options?.limit) query.set("limit", options.limit.toString());
 
-  const url = `${API_BASE}/api/v1/vendors/${vendorId}/settlements/escrow${
+  const url = `${getApiGatewayUrl()}/api/v1/vendors/${vendorId}/settlements/escrow${
     query.toString() ? `?${query.toString()}` : ""
   }`;
 
@@ -110,7 +108,7 @@ export async function fetchPayoutRequests(
   if (options?.page) query.set("page", options.page.toString());
   if (options?.limit) query.set("limit", options.limit.toString());
 
-  const url = `${API_BASE}/api/v1/vendors/${vendorId}/settlements/payouts${
+  const url = `${getApiGatewayUrl()}/api/v1/vendors/${vendorId}/settlements/payouts${
     query.toString() ? `?${query.toString()}` : ""
   }`;
 
@@ -138,7 +136,7 @@ export async function requestVendorPayout(
   authToken?: string,
 ): Promise<VendorPayoutRequest> {
   const res = await fetch(
-    `${API_BASE}/api/v1/vendors/${vendorId}/settlements/payouts/request`,
+    `${getApiGatewayUrl()}/api/v1/vendors/${vendorId}/settlements/payouts/request`,
     {
       method: "POST",
       headers: getHeaders(authToken),

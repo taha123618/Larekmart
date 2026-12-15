@@ -4,6 +4,7 @@ import {
   getAliasTopology as osGetAliasTopology,
   verifyIndexParity,
 } from "@repo/opensearch";
+import { BoundedStateMap } from "@repo/redis";
 import { getOpenSearchClient } from "../opensearch/client.js";
 import { config } from "../config/config.js";
 import { logger, searchMetrics } from "../observability/metrics.js";
@@ -18,7 +19,10 @@ import type {
 } from "@repo/types";
 
 export class ReindexService {
-  private jobs = new Map<string, ReindexJobRecord>();
+  private jobs = new BoundedStateMap<string, ReindexJobRecord>({
+    maxEntries: 500,
+    redisHashKey: "state:search:reindex_jobs",
+  });
 
   /**
    * Retrieves a job record by ID.

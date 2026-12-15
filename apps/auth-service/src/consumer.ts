@@ -185,6 +185,8 @@ export async function handleDelegationRevokedEvent(
   }
 }
 
+let activeConsumer: ReturnType<typeof createConsumer> | null = null;
+
 /**
  * Initializes and starts Kafka consumer subscriptions for auth-service.
  */
@@ -197,6 +199,7 @@ export async function startAuthConsumer(): Promise<void> {
 
   const kafka = createKafkaClient("auth-service-consumer", kafkaBrokers);
   const consumer = createConsumer(kafka, "auth-service-metadata-group");
+  activeConsumer = consumer;
 
   try {
     await consumer.connect();
@@ -250,5 +253,12 @@ export async function startAuthConsumer(): Promise<void> {
       "Auth-service Kafka consumer could not connect (broker may be unavailable in local dev); continuing HTTP listener.",
       { error: String(error) },
     );
+  }
+}
+
+export async function stopAuthConsumer(): Promise<void> {
+  if (activeConsumer) {
+    await activeConsumer.disconnect();
+    activeConsumer = null;
   }
 }

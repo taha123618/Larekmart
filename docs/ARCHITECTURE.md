@@ -124,7 +124,7 @@ for business & product requirements see [`BRD.md`](./BRD.md), [`PRD.md`](./PRD.m
 
 - Consumes `user.created` and `order.created`; sends mail via nodemailer (Gmail OAuth2).
 
-**`analytic-service` (Go 1.22 / Chi, :8004)** — high-throughput metrics and event analytics.
+**`analytic-service` (Go 1.27 / Chi, :8004)** — high-throughput metrics and event analytics.
 
 - Routes: `/analytics/public`, `/analytics/summary`, `/analytics/merchants`, `/analytics/operations`, `/analytics/commerce`, `/analytics/daily-chart`, `/analytics/events`, `/health`, `/health/live`, `/health/ready`, `/metrics`.
 - Consumes 70+ platform Kafka event streams across all 26 microservices via `segmentio/kafka-go` with dedicated reader goroutines.
@@ -134,7 +134,7 @@ for business & product requirements see [`BRD.md`](./BRD.md), [`PRD.md`](./PRD.m
 - Isolated Database: Runs on dedicated PostgreSQL instance (`larekmart-postgres-analytics` on port 5433), eliminating telemetry lock contention on core commerce databases.
 - Caching: Redis (`analytics:v1:*` namespace) via `go-redis/v9` — TTL-bounded read-through cache for `/analytics/daily-chart` and `/analytics/events` with transparent fallback to PostgreSQL.
 
-**`notification-service` (Go 1.22 / Chi, :8005)** — unified notification orchestration.
+**`notification-service` (Go 1.27 / Chi, :8005)** — unified notification orchestration.
 
 - Routes: `/health`, `/ready`, `/metrics`, `/ws`, `/notifications`, `/notifications/unread`, `/notifications/:id/read`, `/notifications/read-all`, `/notifications/devices`, `/notifications/preferences`, `/notifications/templates`.
 - Channels: Email (delegated via Kafka/email-service), SMS (provider abstraction), Push (device registry), In-App (PostgreSQL + WebSocket hub).
@@ -227,7 +227,7 @@ for business & product requirements see [`BRD.md`](./BRD.md), [`PRD.md`](./PRD.m
 **`promotion-service` (Hono 4, :8016)** — centralized promotion engine for campaigns, coupons, discount calculations, budgets, and checkout reservations.
 
 - Routes: `GET /api/v1/promotions/active`, `POST /api/v1/promotions/quote`, `POST /api/v1/promotions/validate-coupon`, `POST /api/v1/promotions/reserve`, `POST /api/v1/promotions/commit`, `POST /api/v1/promotions/release`, `GET /api/v1/admin/promotions`, `POST /api/v1/admin/promotions`, `GET /api/v1/admin/promotions/:id`, `PATCH /api/v1/admin/promotions/:id`, `POST /api/v1/admin/promotions/:id/deactivate`, `POST /api/v1/admin/promotions/:id/coupons`, `GET /api/v1/admin/promotions/:id/redemptions`, `GET /api/v1/admin/promotions/overview`, `/health`, `/health/live`, `/health/ready`, `/metrics`.
-- Persistence: PostgreSQL via Drizzle ORM targeting `larekmart_promotion_db` (`promotions`, `promotion_rules`, `promotion_targets`, `coupon_codes`, `promotion_reservations`, `promotion_redemptions`, `promotion_budgets`, `promotion_audit_logs`).
+- Persistence: PostgreSQL via Drizzle ORM targeting `promotion_db` (`promotions`, `promotion_rules`, `promotion_targets`, `coupon_codes`, `promotion_reservations`, `promotion_redemptions`, `promotion_budgets`, `promotion_audit_logs`).
 - Caching: Redis (`promotion:v1:*` namespace) through `@repo/redis` for cached active campaigns, coupon lookups, and rate limiting.
 - Reservation Lifecycle: 15-minute transactional hold on promotional budgets and customer usage counts during checkout (`PENDING`), committed (`COMMITTED`) on order confirmation, and released (`RELEASED` / `EXPIRED`) on checkout failure or background worker sweep.
 - Events: Publishes `promotion.created`, `promotion.activated`, `promotion.deactivated`, `promotion.budget_exhausted`, `promotion.reserved`, `promotion.redeemed`, `promotion.released`. Consumes `order.created`, `order.confirmed`, `order.completed`, `order.cancelled`.
@@ -260,7 +260,7 @@ for business & product requirements see [`BRD.md`](./BRD.md), [`PRD.md`](./PRD.m
 **`vendor-service` (NestJS 10 / Fastify, :8020)** — legal business entities, merchant onboarding, KYB verification, documents, and lifecycle state management.
 
 - Routes: `POST /api/v1/vendors`, `GET /api/v1/vendors`, `GET /api/v1/vendors/:id`, `PATCH /api/v1/vendors/:id`, `GET /api/v1/vendors/:id/business-profile`, `PUT /api/v1/vendors/:id/business-profile`, `POST /api/v1/vendors/:id/documents`, `GET /api/v1/vendors/:id/documents`, `POST /api/v1/vendors/:id/verifications`, `GET /api/v1/vendors/:id/verifications`, `POST /api/v1/vendors/:id/members`, `GET /api/v1/vendors/:id/members`, `POST /api/v1/admin/vendors/:id/approve`, `POST /api/v1/admin/vendors/:id/reject`, `POST /api/v1/admin/vendors/:id/suspend`, `POST /api/v1/admin/vendors/:id/reactivate`, `/health`, `/health/live`, `/health/ready`, `/metrics`.
-- Persistence: PostgreSQL via `@repo/vendor-db` (Prisma) targeting `larekmart_vendor_db` (`vendors`, `vendor_business_profiles`, `vendor_documents`, `vendor_verifications`, `vendor_members`, `vendor_status_history`).
+- Persistence: PostgreSQL via `@repo/vendor-db` (Prisma) targeting `vendor_db` (`vendors`, `vendor_business_profiles`, `vendor_documents`, `vendor_verifications`, `vendor_members`, `vendor_status_history`).
 - Caching: Redis (`vendor:v1:*` namespace) through `@repo/redis` for vendor entity lookups, verification status cache, and rate limiting.
 - KYB & Media: Coordinates business verification documents using media-service presigned uploads and Clerk identity context.
 - Events: Publishes `vendor.created`, `vendor.updated`, `vendor.verified`, `vendor.rejected`, `vendor.suspended`, `vendor.reactivated`, `vendor.document_uploaded`, `vendor.verification_submitted`. Consumes `media.uploaded`, `user.deleted`.
@@ -268,7 +268,7 @@ for business & product requirements see [`BRD.md`](./BRD.md), [`PRD.md`](./PRD.m
 **`seller-service` (Fastify 5, :8021)** — marketplace storefront configuration, staff & permissions, operational settings, performance snapshots, and seller lifecycle.
 
 - Routes: `POST /api/v1/sellers`, `GET /api/v1/sellers`, `GET /api/v1/sellers/me`, `GET /api/v1/sellers/:id`, `PATCH /api/v1/sellers/:id`, `GET /api/v1/storefronts/:slug`, `GET /api/v1/sellers/:id/storefront`, `PATCH /api/v1/sellers/:id/storefront`, `GET /api/v1/sellers/:id/settings`, `PATCH /api/v1/sellers/:id/settings`, `POST /api/v1/sellers/:id/staff`, `GET /api/v1/sellers/:id/staff`, `PUT /api/v1/sellers/:id/policies`, `GET /api/v1/sellers/:id/performance`, `GET /api/v1/admin/sellers`, `POST /api/v1/admin/sellers/:id/status`, `POST /api/v1/admin/sellers/:id/activate`, `POST /api/v1/admin/sellers/:id/suspend`, `GET /api/v1/admin/delegations`, `POST /api/v1/admin/delegations`, `DELETE /api/v1/admin/delegations/:adminUserId/:scope`, `GET /api/v1/system-settings` (public discovery), `GET /api/v1/admin/system-settings` (admin read), `PATCH /api/v1/admin/system-settings` (Super Admin toggle), `/health`, `/ready`, `/metrics`.
-- Persistence: PostgreSQL via Drizzle ORM targeting `larekmart_seller_db` (`sellers`, `seller_stores`, `seller_staff`, `seller_settings`, `seller_policies`, `seller_status_history`, `seller_performance_snapshots`, `system_settings`, `admin_delegations`).
+- Persistence: PostgreSQL via Drizzle ORM targeting `seller_db` (`sellers`, `seller_stores`, `seller_staff`, `seller_settings`, `seller_policies`, `seller_status_history`, `seller_performance_snapshots`, `system_settings`, `admin_delegations`).
 - Caching: Redis (`seller:v1:*` namespace) through `@repo/redis` for storefront public profiles, staff permission lookups, and rate limiting.
 - Marketplace Multi-Tenancy: Bridges verified legal vendors with one or more customer-facing storefronts, enforcing role-based permissions (owner, manager, staff) and Super Admin delegation of `manage_sellers` authority.
 - Events: Publishes `seller.created`, `seller.updated`, `seller.suspended`, `seller.reactivated`, `seller.staff_added`, `seller.staff_removed`, `seller.metrics_updated`. Consumes `vendor.verified`, `vendor.suspended`, `order.created`, `order.delivered`, `review.created`.
@@ -276,7 +276,7 @@ for business & product requirements see [`BRD.md`](./BRD.md), [`PRD.md`](./PRD.m
 **`commission-service` (Fastify 5, :8022)** — marketplace commission plans, rule versioning, percentage/fixed fee calculation, min/max limits, and order settlement quotes.
 
 - Routes: `POST /api/v1/internal/commissions/quote`, `GET /api/v1/internal/commissions/orders/:orderId`, `GET /api/v1/admin/commissions/plans`, `POST /api/v1/admin/commissions/plans`, `PATCH /api/v1/admin/commissions/rules/:ruleId`, `GET /api/v1/admin/commissions/reports`, `/health`, `/ready`, `/metrics`.
-- Persistence: PostgreSQL via Drizzle ORM targeting `larekmart_commission_db` (`commission_plans`, `commission_rules`, `commission_rule_versions`, `commission_calculations`, `commission_line_items`, `commission_adjustments`).
+- Persistence: PostgreSQL via Drizzle ORM targeting `commission_db` (`commission_plans`, `commission_rules`, `commission_rule_versions`, `commission_calculations`, `commission_line_items`, `commission_adjustments`).
 - Caching: Redis (`commission:v1:*` namespace) through `@repo/redis` for active plans, rule lookups, and rate limiting.
 - Calculations: Precision arithmetic using Decimal.js to eliminate floating-point drift on multi-line order quotes and percentage tier valuations.
 - Events: Publishes `commission.calculated`, `commission.accrued`, `commission.adjusted`, `commission.reversed`. Consumes `order.created`, `order.cancelled`, `payment.successful`, `return.inspected`, `seller.created`.
@@ -284,7 +284,7 @@ for business & product requirements see [`BRD.md`](./BRD.md), [`PRD.md`](./PRD.m
 **`payout-service` (NestJS 11 on Fastify, :8023)** — seller payouts, balanced double-entry ledger, settlement batches, reserve holds, bank integrations, and reconciliation.
 
 - Routes: `GET /api/v1/sellers/me/payouts`, `GET /api/v1/sellers/me/balance`, `GET /api/v1/sellers/me/statements`, `POST /api/v1/internal/payouts/schedule`, `POST /api/v1/internal/payouts/reconcile`, `GET /api/v1/admin/payouts`, `POST /api/v1/admin/payouts/:payoutId/retry`, `/health`, `/ready`, `/metrics`.
-- Persistence: PostgreSQL via Drizzle ORM targeting `larekmart_payout_db` (`payout_accounts`, `payouts`, `payout_batches`, `settlements`, `ledger_accounts`, `ledger_entries`, `payout_adjustments`, `payout_provider_events`).
+- Persistence: PostgreSQL via Drizzle ORM targeting `payout_db` (`payout_accounts`, `payouts`, `payout_batches`, `settlements`, `ledger_accounts`, `ledger_entries`, `payout_adjustments`, `payout_provider_events`).
 - Caching: Redis (`payout:v1:*` namespace) through `@repo/redis` for seller balances, statement cache, and distributed idempotency locks.
 - Accounting Invariant: Balanced append-only double-entry ledger (`SUM(debit) == SUM(credit)` per transaction) guaranteeing immutable financial audit trails and zero phantom balance drift.
 - Events: Publishes `payout.scheduled`, `payout.processing`, `payout.completed`, `payout.failed`, `payout.reconciled`. Consumes `commission.accrued`, `order.delivered`, `payment.successful`, `return.refunded`, `seller.suspended`, `seller.activated`.
@@ -301,7 +301,7 @@ for business & product requirements see [`BRD.md`](./BRD.md), [`PRD.md`](./PRD.m
 **`support-service` (NestJS 11 / Fastify, :8025)** — omnichannel customer, seller, and administrator support ticket management, SLA policies, escalations, agent queues, workload analytics, and real-time Socket.IO broadcasts.
 
 - Routes: `POST /api/v1/support/tickets`, `GET /api/v1/support/tickets`, `GET /api/v1/support/tickets/:id`, `POST /api/v1/support/tickets/:id/messages`, `PATCH /api/v1/support/tickets/:id`, `GET /api/v1/support/categories`, `POST /api/v1/admin/support/tickets/:id/assign`, `POST /api/v1/admin/support/tickets/:id/escalate`, `GET /api/v1/admin/support/analytics`, `GET /api/v1/admin/support/sla-policies`, `/health`, `/ready`, `/metrics`.
-- Persistence: PostgreSQL via `@repo/support-db` (Prisma) targeting `larekmart_support_db` (`tickets`, `ticket_messages`, `ticket_assignments`, `ticket_categories`, `ticket_sla_policies`, `ticket_history`).
+- Persistence: PostgreSQL via `@repo/support-db` (Prisma) targeting `support_db` (`tickets`, `ticket_messages`, `ticket_assignments`, `ticket_categories`, `ticket_sla_policies`, `ticket_history`).
 - Caching: Redis (`support:v1:*` namespace) through `@repo/redis` for active ticket caches and category lookups.
 - Real-Time Broadcasts: Socket.IO gateway emitting live queue changes, assignment notifications, and customer/agent messages.
 - Events: Publishes `support.ticket.created`, `support.ticket.assigned`, `support.ticket.updated`, `support.ticket.resolved`.
@@ -309,7 +309,7 @@ for business & product requirements see [`BRD.md`](./BRD.md), [`PRD.md`](./PRD.m
 **`chat-service` (Fastify 5 / TypeScript, :8026)** — real-time buyer-to-seller messaging, live customer-to-support communications, Socket.IO multi-pod cluster with Redis adapter, message read receipts, unread counts, and communications safety moderation.
 
 - Routes: `POST /api/v1/chat/conversations`, `GET /api/v1/chat/conversations`, `GET /api/v1/chat/conversations/:id`, `GET /api/v1/chat/conversations/:id/messages`, `POST /api/v1/chat/conversations/:id/messages`, `POST /api/v1/chat/conversations/:id/messages/read`, `POST /api/v1/chat/messages/:messageId/report`, `POST /api/v1/chat/users/:userId/block`, `/health`, `/metrics`.
-- Persistence: PostgreSQL via Drizzle ORM targeting `larekmart_chat_db` (`conversations`, `conversation_participants`, `messages`, `message_receipts`, `message_attachments`, `conversation_blocks`).
+- Persistence: PostgreSQL via Drizzle ORM targeting `chat_db` (`conversations`, `conversation_participants`, `messages`, `message_receipts`, `message_attachments`, `conversation_blocks`).
 - Caching & Ephemeral State: Redis (`chat:v1:*` namespace) through `ioredis` for Socket.IO Redis adapter, user presence, and distributed `Idempotency-Key` leases.
 - Real-Time Gateway: Socket.IO with `@socket.io/redis-adapter` for horizontal scale across instances.
 - Events: Publishes `chat.conversation.created`, `chat.message.created`, `chat.message.reported`. Consumes `support.ticket.created`, `support.ticket.resolved` for automated session binding.
@@ -486,7 +486,7 @@ warehouse (Inspect Items) ── POST /api/v1/admin/returns/:id/inspect ──�
 ### Merchant Onboarding, KYB Verification & Seller Storefront Flow
 
 ```
-client (Become a Seller) ── POST /api/v1/vendors ──▶ vendor-service ── Prisma ──▶ PostgreSQL (larekmart_vendor_db)
+client (Become a Seller) ── POST /api/v1/vendors ──▶ vendor-service ── Prisma ──▶ PostgreSQL (vendor_db)
        │                                                    │
        ├── Presigned doc upload ──▶ media-service           └── vendor.created ──▶ notification-service & email-service
        │                                  │
@@ -494,7 +494,7 @@ client (Become a Seller) ── POST /api/v1/vendors ──▶ vendor-service �
 admin (Review & Approve KYB) ── POST /api/v1/admin/vendors/:id/approve ──▶ vendor-service
                                                                                 │
                                                                                 └── vendor.verified ──▶ seller-service (unlock seller creation)
-seller (Create Storefront) ── POST /api/v1/sellers ──▶ seller-service ── Drizzle ──▶ PostgreSQL (larekmart_seller_db)
+seller (Create Storefront) ── POST /api/v1/sellers ──▶ seller-service ── Drizzle ──▶ PostgreSQL (seller_db)
        │                                                   │
        │                                                   └── seller.created ──▶ analytic-service & notification-service
 buyer (Browse Seller Store) ── GET /api/v1/sellers/slug/:slug ──▶ seller-service ── Redis (seller:v1:*) / DB

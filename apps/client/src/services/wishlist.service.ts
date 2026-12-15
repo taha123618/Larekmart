@@ -18,8 +18,6 @@ import type {
 import { getOrCreateGuestToken } from "./cart.service";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-
 function getHeaders(authToken?: string): Record<string, string> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -44,7 +42,7 @@ export interface WishlistWithItemsResponse {
 export async function fetchMyWishlists(
   authToken?: string,
 ): Promise<{ wishlists: Wishlist[]; total: number }> {
-  const res = await fetch(`${API_BASE}/api/v1/me/wishlists`, {
+  const res = await fetch(`${getApiGatewayUrl()}/api/v1/me/wishlists`, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -66,10 +64,13 @@ export async function fetchWishlistById(
   wishlistId: string,
   authToken?: string,
 ): Promise<WishlistWithItemsResponse> {
-  const res = await fetch(`${API_BASE}/api/v1/me/wishlists/${wishlistId}`, {
-    headers: getHeaders(authToken),
-    cache: "no-store",
-  });
+  const res = await fetch(
+    `${getApiGatewayUrl()}/api/v1/me/wishlists/${wishlistId}`,
+    {
+      headers: getHeaders(authToken),
+      cache: "no-store",
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -88,7 +89,7 @@ export async function createWishlist(
   data: CreateWishlistInput,
   authToken?: string,
 ): Promise<Wishlist> {
-  const res = await fetch(`${API_BASE}/api/v1/me/wishlists`, {
+  const res = await fetch(`${getApiGatewayUrl()}/api/v1/me/wishlists`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(data),
@@ -112,11 +113,14 @@ export async function updateWishlist(
   data: UpdateWishlistInput,
   authToken?: string,
 ): Promise<Wishlist> {
-  const res = await fetch(`${API_BASE}/api/v1/me/wishlists/${wishlistId}`, {
-    method: "PATCH",
-    headers: getHeaders(authToken),
-    body: JSON.stringify(data),
-  });
+  const res = await fetch(
+    `${getApiGatewayUrl()}/api/v1/me/wishlists/${wishlistId}`,
+    {
+      method: "PATCH",
+      headers: getHeaders(authToken),
+      body: JSON.stringify(data),
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -135,10 +139,13 @@ export async function deleteWishlist(
   wishlistId: string,
   authToken?: string,
 ): Promise<{ success: boolean; message: string }> {
-  const res = await fetch(`${API_BASE}/api/v1/me/wishlists/${wishlistId}`, {
-    method: "DELETE",
-    headers: getHeaders(authToken),
-  });
+  const res = await fetch(
+    `${getApiGatewayUrl()}/api/v1/me/wishlists/${wishlistId}`,
+    {
+      method: "DELETE",
+      headers: getHeaders(authToken),
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -159,7 +166,7 @@ export async function addItemToWishlist(
   authToken?: string,
 ): Promise<WishlistItem> {
   const res = await fetch(
-    `${API_BASE}/api/v1/me/wishlists/${wishlistId}/items`,
+    `${getApiGatewayUrl()}/api/v1/me/wishlists/${wishlistId}/items`,
     {
       method: "POST",
       headers: getHeaders(authToken),
@@ -187,7 +194,7 @@ export async function removeItemFromWishlist(
   authToken?: string,
 ): Promise<{ success: boolean; message: string }> {
   const res = await fetch(
-    `${API_BASE}/api/v1/me/wishlists/${wishlistId}/items/${itemId}`,
+    `${getApiGatewayUrl()}/api/v1/me/wishlists/${wishlistId}/items/${itemId}`,
     {
       method: "DELETE",
       headers: getHeaders(authToken),
@@ -214,7 +221,7 @@ export async function bulkRemoveWishlistItems(
   authToken?: string,
 ): Promise<{ success: boolean; removedCount: number }> {
   const res = await fetch(
-    `${API_BASE}/api/v1/me/wishlists/${wishlistId}/items`,
+    `${getApiGatewayUrl()}/api/v1/me/wishlists/${wishlistId}/items`,
     {
       method: "DELETE",
       headers: getHeaders(authToken),
@@ -241,7 +248,7 @@ export async function moveWishlistItem(
   authToken?: string,
 ): Promise<WishlistItem> {
   const res = await fetch(
-    `${API_BASE}/api/v1/me/wishlists/${wishlistId}/items/move`,
+    `${getApiGatewayUrl()}/api/v1/me/wishlists/${wishlistId}/items/move`,
     {
       method: "POST",
       headers: getHeaders(authToken),
@@ -266,7 +273,7 @@ export async function mergeGuestWishlist(
   data: MergeWishlistInput,
   authToken: string,
 ): Promise<{ mergedCount: number; targetWishlistId: string }> {
-  const res = await fetch(`${API_BASE}/api/v1/me/wishlists/merge`, {
+  const res = await fetch(`${getApiGatewayUrl()}/api/v1/me/wishlists/merge`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(data),
@@ -292,7 +299,7 @@ export async function createWishlistShareToken(
   authToken: string,
 ): Promise<WishlistShare> {
   const res = await fetch(
-    `${API_BASE}/api/v1/me/wishlists/${wishlistId}/share`,
+    `${getApiGatewayUrl()}/api/v1/me/wishlists/${wishlistId}/share`,
     {
       method: "POST",
       headers: getHeaders(authToken),
@@ -317,7 +324,7 @@ export async function fetchSharedWishlist(
   shareToken: string,
 ): Promise<SharedWishlistResponse> {
   const res = await fetch(
-    `${API_BASE}/api/v1/shared-wishlists/${encodeURIComponent(shareToken)}`,
+    `${getApiGatewayUrl()}/api/v1/shared-wishlists/${encodeURIComponent(shareToken)}`,
     {
       cache: "no-store",
     },

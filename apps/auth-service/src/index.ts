@@ -4,7 +4,7 @@ import { clerkMiddleware } from "@clerk/express";
 import { shouldBeAdmin } from "./middleware/authMiddleware.js";
 import userRoute from "./routes/user.route.js";
 import { producer } from "./utils/kafka.js";
-import { startAuthConsumer } from "./consumer.js";
+import { startAuthConsumer, stopAuthConsumer } from "./consumer.js";
 import {
   validateClerkSecretKey,
   validateInternalServiceSecret,
@@ -102,9 +102,27 @@ const start = async () => {
     );
     await producer.connect();
     await startAuthConsumer();
-    app.listen(8003, () => {
+    const server = app.listen(8003, () => {
       logger.info("Auth service is running on port 8003");
     });
+
+    const shutdown = async (signal: string) => {
+      logger.info(`Received ${signal}, shutting down auth-service...`);
+      server.close(async () => {
+        try {
+          await stopAuthConsumer().catch(() => {});
+          await producer.disconnect().catch(() => {});
+          logger.info("Auth service shut down gracefully");
+          process.exit(0);
+        } catch (err) {
+          logger.error("Error during auth-service shutdown", err);
+          process.exit(1);
+        }
+      });
+    };
+
+    process.on("SIGTERM", () => void shutdown("SIGTERM"));
+    process.on("SIGINT", () => void shutdown("SIGINT"));
   } catch (error) {
     logger.fatal("Failed to initialize auth-service", error);
     process.exit(1);

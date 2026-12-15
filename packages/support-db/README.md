@@ -5,7 +5,7 @@ Database package providing the Prisma Client and PostgreSQL schema for the **Lar
 ## Database Target
 
 - **Database Engine:** PostgreSQL 16
-- **Database Name:** `larekmart_support_db`
+- **Database Name:** `support_db`
 - **Schema Location:** `prisma/schema.prisma`
 
 ## Schema Models

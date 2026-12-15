@@ -1,8 +1,9 @@
 import time
 import uuid
+from collections import OrderedDict
 from datetime import datetime, timezone
 from typing import Any
-from sqlalchemy import select, desc
+from sqlalchemy import case, desc, func, select
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.models import (
@@ -50,9 +51,27 @@ from app.schemas.fraud import (
 
 logger = get_logger("fraud-service.service")
 
-# In-memory storage fallback for standalone unit tests or during database degradation
-_in_memory_assessments: dict[str, dict[str, Any]] = {}
-_in_memory_cases: dict[str, dict[str, Any]] = {}
+MAX_IN_MEMORY_RECORDS = 5_000
+
+
+class _BoundedDict(OrderedDict):
+    """FIFO-evicting OrderedDict preventing unbounded in-memory fallback growth."""
+
+    def __init__(self, max_size: int = MAX_IN_MEMORY_RECORDS, *args: Any, **kwargs: Any) -> None:
+        self._max_size = max(1, max_size)
+        super().__init__(*args, **kwargs)
+
+    def __setitem__(self, key: Any, value: Any) -> None:
+        if key in self:
+            self.move_to_end(key)
+        elif len(self) >= self._max_size:
+            self.popitem(last=False)
+        super().__setitem__(key, value)
+
+
+# Bounded in-memory storage fallback for standalone unit tests or during database degradation
+_in_memory_assessments: dict[str, dict[str, Any]] = _BoundedDict(MAX_IN_MEMORY_RECORDS)
+_in_memory_cases: dict[str, dict[str, Any]] = _BoundedDict(MAX_IN_MEMORY_RECORDS)
 _in_memory_decisions: list[dict[str, Any]] = []
 _in_memory_models: list[dict[str, Any]] = [
     {
@@ -704,6 +723,8 @@ class FraudService:
             contamination=request.contamination,
         )
         _in_memory_models.insert(0, model_info)
+        if len(_in_memory_models) > 100:
+            del _in_memory_models[100:]
 
         try:
             session_maker = get_session_maker()
@@ -724,54 +745,71 @@ class FraudService:
         return RiskModelVersionDTO(**model_info)
 
     async def get_performance_metrics(self) -> FraudPerformanceMetricsDTO:
-        cases_list: list[dict[str, Any]] = []
-        assessments_list: list[dict[str, Any]] = []
+        total_assessments = 0
+        total_cases = 0
+        resolved_blocked = 0
+        resolved_dismissed = 0
+        avg_latency = 12.0
+        db_used = False
 
         try:
             session_maker = get_session_maker()
             async with session_maker() as session:
-                cases_res = await session.execute(select(FraudCase))
-                db_cases = cases_res.scalars().all()
-                if db_cases:
-                    cases_list = [
-                        {"status": c.status, "priority": c.priority} for c in db_cases
-                    ]
-                assess_res = await session.execute(select(RiskAssessment))
-                db_assessments = assess_res.scalars().all()
-                if db_assessments:
-                    assessments_list = [
-                        {
-                            "riskScore": a.risk_score,
-                            "decision": a.decision,
-                            "latencyMs": a.latency_ms,
-                        }
-                        for a in db_assessments
-                    ]
+                case_agg_res = await session.execute(
+                    select(
+                        func.count(FraudCase.id),
+                        func.sum(
+                            case((FraudCase.status == "RESOLVED_BLOCKED", 1), else_=0)
+                        ),
+                        func.sum(
+                            case((FraudCase.status == "RESOLVED_DISMISSED", 1), else_=0)
+                        ),
+                    )
+                )
+                case_row = case_agg_res.one()
+                assess_agg_res = await session.execute(
+                    select(
+                        func.count(RiskAssessment.id),
+                        func.avg(RiskAssessment.latency_ms),
+                    )
+                )
+                assess_row = assess_agg_res.one()
+
+                db_total_cases = int(case_row[0] or 0)
+                db_total_assessments = int(assess_row[0] or 0)
+                if db_total_cases > 0 or db_total_assessments > 0:
+                    total_cases = db_total_cases
+                    resolved_blocked = int(case_row[1] or 0)
+                    resolved_dismissed = int(case_row[2] or 0)
+                    total_assessments = db_total_assessments
+                    avg_latency = float(assess_row[1] or 12.0)
+                    db_used = True
         except Exception:
             pass
 
-        if not cases_list:
+        if not db_used:
             cases_list = list(_in_memory_cases.values())
-        if not assessments_list:
             assessments_list = list(_in_memory_assessments.values())
+            total_assessments = len(assessments_list)
+            total_cases = len(cases_list)
+            resolved_blocked = sum(
+                1 for c in cases_list if c.get("status") == "RESOLVED_BLOCKED"
+            )
+            resolved_dismissed = sum(
+                1 for c in cases_list if c.get("status") == "RESOLVED_DISMISSED"
+            )
+            avg_latency = (
+                sum(a.get("latencyMs", 0) for a in assessments_list) / total_assessments
+                if total_assessments > 0
+                else 12.0
+            )
 
-        total_assessments = len(assessments_list)
-        total_cases = len(cases_list)
-        resolved_blocked = sum(1 for c in cases_list if c.get("status") == "RESOLVED_BLOCKED")
-        resolved_dismissed = sum(1 for c in cases_list if c.get("status") == "RESOLVED_DISMISSED")
         total_resolved = resolved_blocked + resolved_dismissed
-
         false_positives = resolved_dismissed
         confirmed_fraud = resolved_blocked
 
         fp_rate = round((false_positives / total_resolved * 100), 2) if total_resolved > 0 else 0.0
         true_block_rate = round((confirmed_fraud / total_resolved * 100), 2) if total_resolved > 0 else 0.0
-
-        avg_latency = (
-            sum(a.get("latencyMs", 0) for a in assessments_list) / total_assessments
-            if total_assessments > 0
-            else 12.0
-        )
 
         rule_stats: list[RulePerformanceStat] = []
         all_rules = await self.list_rules()

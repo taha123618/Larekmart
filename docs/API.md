@@ -10,7 +10,7 @@ Comprehensive catalog of all HTTP endpoints exposed by Larekmart backend service
 | `order-service`          | `8001` | Fastify 5              | `shouldBeUser` / `shouldBeAdmin`   | Order Management & Analytics                                              |
 | `payment-service`        | `8002` | Hono 4                 | `shouldBeUser` / Webhook Signature | Stripe Checkout & Webhooks                                                |
 | `auth-service`           | `8003` | Express 5              | `shouldBeAdmin`                    | Admin User Management Proxy                                               |
-| `analytic-service`       | `8004` | Go 1.22 / Chi          | `shouldBeAdmin` / Internal Secret  | Analytics & KPI Aggregations                                              |
+| `analytic-service`       | `8004` | Go 1.27 / Chi          | `shouldBeAdmin` / Internal Secret  | Analytics & KPI Aggregations                                              |
 | `notification-service`   | `8005` | Go / Chi               | User token / public probes         | Notifications, WebSockets & delivery                                      |
 | `search-service`         | `8006` | Fastify 5              | Public search / `shouldBeAdmin`    | Product search, indexing & autocomplete                                   |
 | `inventory-service`      | `8007` | Hono 4                 | `shouldBeUser` / `shouldBeAdmin`   | Stock, reservations & warehouse inventory                                 |
@@ -932,7 +932,7 @@ only a best-effort availability cache.
 ### `GET /health`, `GET /health/live`, `GET /health/ready`, `GET /metrics`
 
 - **Auth**: Public / Scraper
-- **Response**: Liveness probe, readiness probe (verifying PostgreSQL `larekmart_promotion_db` and Redis connectivity), and Prometheus metrics exposition.
+- **Response**: Liveness probe, readiness probe (verifying PostgreSQL `promotion_db` and Redis connectivity), and Prometheus metrics exposition.
 
 ---
 

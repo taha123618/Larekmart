@@ -18,23 +18,32 @@ export function normalizePrismaUrl(url?: string): string | undefined {
     const sep = normalized.includes("?") ? "&" : "?";
     normalized = `${normalized}${sep}statement_cache_size=0`;
   }
+  if (!normalized.includes("connection_limit=")) {
+    const sep = normalized.includes("?") ? "&" : "?";
+    normalized = `${normalized}${sep}connection_limit=${process.env.PRISMA_CONNECTION_LIMIT || "10"}`;
+  }
+  if (!normalized.includes("pool_timeout=")) {
+    const sep = normalized.includes("?") ? "&" : "?";
+    normalized = `${normalized}${sep}pool_timeout=${process.env.PRISMA_POOL_TIMEOUT || "15"}`;
+  }
   return normalized;
 }
 
-const rawUrl =
-  process.env.DATABASE_URL ||
-  "postgresql://postgres:admin123@localhost:5432/larekmart_product_db";
-const dbUrl = normalizePrismaUrl(rawUrl);
+const dbUrl = normalizePrismaUrl(process.env.DATABASE_URL);
 
 export const prisma =
   globalForPrisma.productPrisma ||
-  new PrismaClient({
-    datasources: {
-      db: {
-        url: dbUrl,
-      },
-    },
-  });
+  new PrismaClient(
+    dbUrl
+      ? {
+          datasources: {
+            db: {
+              url: dbUrl,
+            },
+          },
+        }
+      : undefined,
+  );
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.productPrisma = prisma;

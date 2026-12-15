@@ -52,6 +52,7 @@ model Shipment {
   deliveryAttempts    DeliveryAttempt[]
 
   @@index([orderId])
+  @@index([orderId, status])
   @@index([userId])
   @@index([carrier, status])
   @@index([status])
@@ -161,6 +162,7 @@ model ShippingWebhook {
 
   @@index([carrier, externalEventId])
   @@index([status])
+  @@index([createdAt])
 }
 
 model ProcessedEvent {

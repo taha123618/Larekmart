@@ -86,6 +86,7 @@ export async function handleProductCreatedEvent(message: {
       "[PricingConsumer] Error handling product.created event:",
       err,
     );
+    throw err;
   }
 }
 
@@ -110,6 +111,7 @@ export async function handleProductDeletedEvent(message: {
       `[PricingConsumer] Error handling product.deleted event:`,
       err,
     );
+    throw err;
   }
 }
 
@@ -151,6 +153,7 @@ export async function handleOrderCreatedEvent(message: {
       `[PricingConsumer] Error handling order.created snapshot event:`,
       err,
     );
+    throw err;
   }
 }
 

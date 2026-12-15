@@ -5,9 +5,7 @@
 import type { VendorBusinessProfile, VendorStatus } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-
-const ADMIN_BASE = `${API_BASE}/api/v1/admin/vendors`;
+const ADMIN_BASE = `${getApiGatewayUrl()}/api/v1/admin/vendors`;
 
 export interface AdminVendorListItem {
   id: string;

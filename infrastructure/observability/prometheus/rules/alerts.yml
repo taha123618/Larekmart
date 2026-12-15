@@ -413,7 +413,7 @@ groups:
             Remediation: Check Falco alerts in Loki (`{app="falco"}`) immediately and isolate affected pod.
 
       - alert: PaymentWebhookSignatureFailureSpike
-        expr: sum(rate(http_requests_total{service="payment-service",url=~".*webhook.*",status="400"}[5m])) > 5
+        expr: sum(rate(http_requests_total{service="payment-service",url=~".*webhook.*",status="400"}[5m])) * 60 > 5
         for: 2m
         labels:
           severity: critical

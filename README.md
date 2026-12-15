@@ -173,8 +173,8 @@ Every request enters through one **API Gateway** (`:8090` locally / Docker, `:80
 | Service                      | Stack / DB                     | Port   | Responsibility                                                     |
 | ---------------------------- | ------------------------------ | ------ | ------------------------------------------------------------------ |
 | **`email-service`**          | Node.js, Nodemailer            | —      | Headless Kafka worker sending welcome & receipt emails             |
-| **`analytic-service`**       | Go 1.22, ClickHouse, Postgres  | `8004` | Event ingestion, OLAP time-series, KPI summaries, HLL unique views |
-| **`notification-service`**   | Go 1.22, Postgres, WebSocket   | `8005` | Multi-channel notifications & real-time WebSocket hub              |
+| **`analytic-service`**       | Go 1.27, ClickHouse, Postgres  | `8004` | Event ingestion, OLAP time-series, KPI summaries, HLL unique views |
+| **`notification-service`**   | Go 1.27, Postgres, WebSocket   | `8005` | Multi-channel notifications & real-time WebSocket hub              |
 | **`recommendation-service`** | Python FastAPI, pgvector       | `8008` | Personalized & Top-K Count-Min Sketch trending recommendations     |
 | **`vendor-service`**         | NestJS 11, Postgres            | `8020` | Vendor legal entities & KYB document verification                  |
 | **`seller-service`**         | Fastify 5, Postgres            | `8021` | Storefront branding, policies, seller staff permissions            |
@@ -297,7 +297,7 @@ bash hooks/self-check.sh # Verify safety hook rules
 
 - **Monorepo**: pnpm 9 workspaces, Turborepo 2, TypeScript 5.9 (strict)
 - **Frontends**: Next.js 16 (React 19), Nuxt 3 (Vue 3.5), Tailwind CSS v4, Zustand, Pinia, TanStack Query & Table
-- **Backends**: Fastify 5, NestJS 11, Express 5, Hono 4, Koa 2, Go 1.22 (Chi), Python 3.12+ (FastAPI, scikit-learn), Socket.IO
+- **Backends**: Fastify 5, NestJS 11, Express 5, Hono 4, Koa 2, Go 1.27 (Chi), Python 3.12+ (FastAPI, scikit-learn), Socket.IO
 - **Data & Messaging**: PostgreSQL (Prisma, Drizzle, pgvector, PgBouncer), MongoDB (Mongoose), MySQL 8.0, ClickHouse, Redis, OpenSearch, Apache Kafka (KRaft) + Karapace + Debezium CDC
 - **Auth & Payments**: Clerk, Stripe, plus JazzCash, EasyPaisa, and COD adapter flows
 - **Infra & Observability**: Docker, Kubernetes (Kustomize), Helm, Terraform, Ansible, Argo CD, Prometheus, Grafana, Alertmanager, Loki, Tempo, OpenTelemetry, Trivy
@@ -311,7 +311,8 @@ bash hooks/self-check.sh # Verify safety hook rules
 - Three frontend applications (`client`, `admin`, `seller`) and unified Fastify `api-gateway` (`:8090` local/Docker, `:8080` K8s) with zero-trust header sanitization and Clerk JWT verification.
 - All 28 backend services (`:8000`–`:8026` + `email-service`), shared `@repo/*` packages, Kafka event pipelines, and outbox/DLQ tooling.
 - `payment-service` multi-provider adapters (`STRIPE`, `JAZZCASH`, `EASYPAISA`, `COD`) and durable PostgreSQL COD/reconciliation ledger (`payment_db`) with idempotent transaction keys and row-level remittance locking wired across `api-gateway`, `client`, `seller`, and `admin`.
-- Kubernetes Kustomize overlays, Helm chart, Terraform modules, MLOps (`fraud-service`, `recommendation-service`) pipelines, and CI/CD workflows passing offline type checks, unit/contract suites, `pnpm audit:devsecops`, and `pnpm audit:mlops`.
+- Kubernetes Kustomize overlays (32 PDBs, 29 HPAs with 300s scale-down stabilization, PgBouncer `:6432`, isolated `redis-state` `:6380`, Strimzi KRaft Kafka in `namespace: kafka`, zero-trust Ingress), hardened Helm chart, Terraform modules, MLOps (`fraud-service`, `recommendation-service`) pipelines, and CI/CD workflows passing type checks, unit/contract suites, DAST, `kubectl kustomize`, `trivy config` (0 HIGH/CRITICAL), and `helm lint`.
+- Full-stack P0/P1/P2 architectural hardening verified and tracked in [docs/ARCHITECTURE-AUDIT-LEDGER.md](docs/ARCHITECTURE-AUDIT-LEDGER.md).
 
 ### Environment-Dependent / Sandbox Implementations
 
@@ -326,7 +327,7 @@ If you are an AI coding assistant or a developer exploring a specific area, star
 
 - **Detailed Overview & Visual Showcase**: [docs/PROJECT-OVERVIEW-AND-SHOWCASE.md](docs/PROJECT-OVERVIEW-AND-SHOWCASE.md) (Storefront tour, 15 high-concurrency resilience patterns, full monorepo tree, K8s & Chaos Mesh guide)
 - **Agent Rules & Skills**: [AGENTS.md](AGENTS.md) (source of truth), [CLAUDE.md](CLAUDE.md), [.github/copilot-instructions.md](.github/copilot-instructions.md), [.cursor/rules/](.cursor/rules), [.agents/skills/](.agents/skills)
-- **Architecture & APIs**: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/API.md](docs/API.md), [docs/EVENT-DRIVEN-ARCHITECTURE.md](docs/EVENT-DRIVEN-ARCHITECTURE.md), [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md)
+- **Architecture & Audit Ledger**: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ARCHITECTURE-AUDIT-LEDGER.md](docs/ARCHITECTURE-AUDIT-LEDGER.md), [docs/API.md](docs/API.md), [docs/EVENT-DRIVEN-ARCHITECTURE.md](docs/EVENT-DRIVEN-ARCHITECTURE.md), [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md)
 - **Development & Testing**: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/CONVENTIONS.md](docs/CONVENTIONS.md), [docs/TESTING.md](docs/TESTING.md), [docs/CI-CD.md](docs/CI-CD.md)
 - **Containers, Cloud & Operations**: [docs/DOCKER.md](docs/DOCKER.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [infrastructure/kubernetes/README.md](infrastructure/kubernetes/README.md)
 - **Security & ML**: [docs/SECURITY.md](docs/SECURITY.md), [docs/DEVSECOPS-ARCHITECTURE-AND-COMPLIANCE.md](docs/DEVSECOPS-ARCHITECTURE-AND-COMPLIANCE.md), [docs/MLOPS-ARCHITECTURE-AND-RUNBOOKS.md](docs/MLOPS-ARCHITECTURE-AND-RUNBOOKS.md)

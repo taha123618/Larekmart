@@ -106,8 +106,8 @@ Postgres container provisions via `POSTGRES_MULTIPLE_DATABASES`):
 
 - PostgreSQL: one database per owning service on `localhost:5432` — `product_db`,
   `inventory_db` (`larekmart_inventory_db`), `catalog_db`, `shipping_db` (`larekmart_shipping_db`),
-  `analytics_db`, `larekmart_notification_db`, `recommendation_db`, `user_db`, `media_db`,
-  `pricing_db`, `vendor_db`, `seller_db`, `larekmart_commission_db`, and `larekmart_payout_db`.
+  `analytics_db`, `notification_db`, `recommendation_db`, `user_db`, `media_db`,
+  `pricing_db`, `vendor_db`, `seller_db`, `commission_db`, and `payout_db`.
   Each service's `DATABASE_URL` lives in its own `apps/<service>/.env`.
 - MongoDB: `mongodb://root:example@localhost:27017/order_db?authSource=admin` (order-service) and
   `mongodb://root:example@localhost:27017/ecommerce?authSource=admin` (cart-service)
@@ -182,11 +182,11 @@ workspaces you touched. The tool differs per store:
 | `larekmart_inventory_db`      | inventory-service      | Prisma (`@repo/inventory-db`)   | `pnpm --filter @repo/inventory-db db:deploy`                                |
 | `larekmart_catalog_db`        | catalog-service        | Prisma (`@repo/catalog-db`)     | `pnpm --filter @repo/catalog-db db:deploy`                                  |
 | `larekmart_recommendation_db` | recommendation-service | Alembic + SQLAlchemy (pgvector) | `cd apps/recommendation-service && uv run alembic upgrade head`             |
-| `larekmart_notification_db`   | notification-service   | Embedded SQL in `migrations/`   | automatic on startup (`internal/db`); verify with the opt-in test below     |
+| `notification_db`             | notification-service   | Embedded SQL in `migrations/`   | automatic on startup (`internal/db`); verify with the opt-in test below     |
 | `larekmart_analytics_db`      | analytic-service       | Embedded SQL in `migrations/`   | automatic on startup (`internal/db`)                                        |
-| `larekmart_seller_db`         | seller-service         | Drizzle ORM                     | `pnpm --filter seller-service db:migrate`                                   |
-| `larekmart_commission_db`     | commission-service     | Drizzle ORM                     | `pnpm --filter commission-service db:migrate`                               |
-| `larekmart_payout_db`         | payout-service         | Drizzle ORM                     | `pnpm --filter payout-service db:migrate`                                   |
+| `seller_db`                   | seller-service         | Drizzle ORM                     | `pnpm --filter seller-service db:migrate`                                   |
+| `commission_db`               | commission-service     | Drizzle ORM                     | `pnpm --filter commission-service db:migrate`                               |
+| `payout_db`                   | payout-service         | Drizzle ORM                     | `pnpm --filter payout-service db:migrate`                                   |
 | `larekmart_order_db`          | order-service          | Mongoose (no migrations)        | collections/indexes sync on connect                                         |
 | `larekmart_cart_db`           | cart-service           | Mongoose (no migrations)        | collections/indexes sync on connect                                         |
 
@@ -313,11 +313,11 @@ migration (adjust the role/port to your setup), then apply each store's migratio
 
 ```bash
 for db in larekmart_product_db larekmart_inventory_db larekmart_catalog_db \
-          larekmart_shipping_db larekmart_user_db larekmart_vendor_db \
+          larekmart_shipping_db larekmart_user_db vendor_db \
           larekmart_media_db larekmart_review_db larekmart_wishlist_db \
-          larekmart_promotion_db larekmart_pricing_db larekmart_seller_db \
-          larekmart_commission_db larekmart_payout_db \
-          larekmart_analytics_db larekmart_notification_db larekmart_recommendation_db; do
+          promotion_db larekmart_pricing_db seller_db \
+          commission_db payout_db \
+          larekmart_analytics_db notification_db larekmart_recommendation_db; do
   createdb "$db"
 done
 ```

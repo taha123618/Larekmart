@@ -321,6 +321,8 @@ services:
     deploy: *obs-light-deploy
     restart: unless-stopped
     privileged: true
+    command:
+      - "--port=8087"
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro
@@ -331,7 +333,30 @@ services:
     networks:
       - larekmart-network
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8087/health"]
+      test: ["CMD", "wget", "-qO-", "http://localhost:8087/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # Kafka Exporter — Consumer group lag & partition metrics → Prometheus
+  # ────────────────────────────────────────────────────────────────────────────
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.8.0
+    container_name: larekmart-kafka-exporter
+    deploy: *obs-light-deploy
+    restart: unless-stopped
+    command:
+      - "--kafka.server=kafka:9092"
+      - "--kafka.server=kafka-broker-2:9092"
+      - "--kafka.server=kafka-broker-3:9092"
+      - "--web.listen-address=:9308"
+    ports:
+      - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:9308:9308"
+    networks:
+      - larekmart-network
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9308/metrics"]
       interval: 15s
       timeout: 5s
       retries: 3

@@ -57,7 +57,7 @@ spec:
             - name: APP_ENV
               value: "production"
             - name: DATABASE_URL
-              value: "postgresql+asyncpg://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):5432/fraud_db"
+              value: "postgresql+asyncpg://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(PGBOUNCER_HOST):$(PGBOUNCER_PORT)/fraud_db"
             - name: REDIS_URL
               value: "redis://redis-master.larekmart.svc.cluster.local:6379/4"
             - name: REDIS_STATE_URL

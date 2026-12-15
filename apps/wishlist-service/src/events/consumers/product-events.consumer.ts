@@ -88,6 +88,7 @@ export async function handlePriceUpdated(rawPayload: unknown): Promise<void> {
     logger.error("Error processing price.updated event in wishlist-service:", {
       error,
     });
+    throw error;
   }
 }
 
@@ -106,5 +107,6 @@ export async function handleProductDeleted(rawPayload: unknown): Promise<void> {
       "Error processing product.deleted event in wishlist-service:",
       { error },
     );
+    throw error;
   }
 }
