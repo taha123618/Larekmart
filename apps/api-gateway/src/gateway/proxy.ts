@@ -273,7 +273,10 @@ export async function registerProxyRoutes(
       },
       preHandler: preHandler as any,
       replyOptions: {
-        onError: (reply, { error }) => {
+        onError: (
+          reply: FastifyReply<any, any, any, any>,
+          { error }: { error: Error },
+        ) => {
           const startMs: number =
             (reply.request as FastifyRequest & { _proxyStartMs?: number })
               ._proxyStartMs ?? Date.now();
@@ -307,7 +310,15 @@ export async function registerProxyRoutes(
             }
           }
         },
-        onResponse: (request, reply, res) => {
+        onResponse: (
+          request: FastifyRequest<any, any, any>,
+          reply: FastifyReply<any, any, any, any>,
+          res: {
+            statusCode?: number;
+            headers?: Record<string, string | string[] | undefined>;
+            stream?: unknown;
+          },
+        ) => {
           const startMs: number =
             (request as FastifyRequest & { _proxyStartMs?: number })
               ._proxyStartMs ?? Date.now();
@@ -399,11 +410,10 @@ export async function registerProxyRoutes(
           // reply.send(res.stream), so we must explicitly forward the stream here.
           reply.send((res as any).stream);
         },
-        rewriteRequestHeaders: (originalReq, headers) =>
-          rewriteUpstreamHeaders(
-            originalReq,
-            headers as Record<string, string | string[] | undefined>,
-          ),
+        rewriteRequestHeaders: (
+          originalReq: FastifyRequest<any, any, any>,
+          headers: Record<string, string | string[] | undefined>,
+        ) => rewriteUpstreamHeaders(originalReq, headers),
       },
     };
 
