@@ -23,7 +23,7 @@ A headless Kafka consumer worker with no HTTP surface. It consumes `user.created
 
 - Use `@repo/kafka` for consumer setup; do not instantiate `kafkajs` directly here.
 - One consumer group for this service.
-- Subscriptions use `fromBeginning: true`; handlers must be tolerant of re-processing.
+- Subscriptions default to `fromBeginning: false` via `@repo/kafka`; handlers must still be tolerant of at-least-once re-processing.
 - Use the `{ value: payload }` envelope and read `message.value` in handlers.
 - Current topics consumed: `user.created`, `order.created`, `promotion.redeemed`, `seller.suspended`.
 - If you change a payload, update the producer, every consumer, `@repo/types`, and
@@ -39,9 +39,7 @@ A headless Kafka consumer worker with no HTTP surface. It consumes `user.created
 
 ## Error handling
 
-- Kafka handlers must catch and log so a bad message does not kill the consumer loop.
-- There is no dead-letter topic or retry policy yet; treat handler failures as observable.
-- Do not throw uncaught errors out of a handler.
+- Propagate retryable email/SMTP errors out of Kafka handlers so `@repo/kafka` retries with exponential backoff and durably routes terminal failures to `<topic>.dlq` without silently committing offsets.
 
 ## What not to do
 

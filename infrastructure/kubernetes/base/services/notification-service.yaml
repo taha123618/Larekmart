@@ -62,7 +62,7 @@ spec:
                   name: larekmart-secrets
                   key: POSTGRES_PASSWORD
             - name: DB_NAME
-              value: "larekmart_notification_db"
+              value: "notification_db"
             - name: DB_HOST
               value: "$(POSTGRES_HOST)"
             - name: DB_PORT

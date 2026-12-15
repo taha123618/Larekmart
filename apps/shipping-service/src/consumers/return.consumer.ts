@@ -42,6 +42,7 @@ export const returnTopicHandlers = [
           "[ReturnConsumer] Failed to process return.shipment.requested:",
           err,
         );
+        throw err;
       }
     },
   },

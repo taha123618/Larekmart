@@ -69,9 +69,13 @@ export function extractAuthClaims(
     const parts = rawToken.split(".");
     if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
       try {
+        const configuredHmacKey = process.env.CLERK_JWT_HMAC_KEY?.trim();
+        // Fail closed in production: NEVER fall back to a hardcoded HMAC secret
+        if (!configuredHmacKey && process.env.NODE_ENV === "production") {
+          return null;
+        }
         const hmacKey =
-          process.env.CLERK_JWT_HMAC_KEY ||
-          "larekmart_seller_hmac_secret_dev_key";
+          configuredHmacKey || "larekmart_seller_hmac_secret_dev_key";
         const signedData = `${parts[0]}.${parts[1]}`;
         const signature = Buffer.from(parts[2], "base64url");
         const expectedSig = crypto
@@ -94,11 +98,17 @@ export function extractAuthClaims(
             sellerId?: string;
             vendorId?: string;
             exp?: number;
+            nbf?: number;
             metadata?: { role?: string; isSeller?: boolean };
           };
 
           const now = Math.floor(Date.now() / 1000);
-          if (payload.sub && (!payload.exp || payload.exp > now)) {
+          const notBeforeValid = !payload.nbf || payload.nbf <= now + 30;
+          if (
+            payload.sub &&
+            notBeforeValid &&
+            (!payload.exp || payload.exp > now)
+          ) {
             const rawRole = payload.role ?? payload.metadata?.role;
             const isSuperAdmin = rawRole === "super_admin";
             const isAdmin = rawRole === "admin";

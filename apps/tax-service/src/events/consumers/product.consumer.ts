@@ -26,6 +26,7 @@ export async function handleProductTaxCategoryUpdatedEvent(
       "[TaxService] Error handling product.tax-category.updated event:",
       err,
     );
+    throw err;
   }
 }
 
@@ -41,5 +42,6 @@ export async function handleTaxRulesUpdatedEvent(
     );
   } catch (err) {
     console.error("[TaxService] Error handling tax.rules.updated event:", err);
+    throw err;
   }
 }

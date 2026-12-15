@@ -1,5 +1,9 @@
 export { Order, type OrderSchemaType, OrderStatus } from "./order-model";
 export {
+  OrderIdempotency,
+  type OrderIdempotencySchemaType,
+} from "./order-idempotency-model";
+export {
   SagaEarlyAck,
   SagaAckTypes,
   type SagaAckType,

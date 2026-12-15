@@ -64,7 +64,7 @@ export async function handleSellerActivatedEvent(
       logger,
       context: "handleSellerActivatedEvent",
     });
-    return false;
+    throw error;
   }
 }
 
@@ -103,7 +103,7 @@ export async function handleSellerSuspendedEvent(
       logger,
       context: "handleSellerSuspendedEvent",
     });
-    return false;
+    throw error;
   }
 }
 
@@ -142,7 +142,7 @@ export async function handleDelegationGrantedEvent(
       logger,
       context: "handleDelegationGrantedEvent",
     });
-    return false;
+    throw error;
   }
 }
 
@@ -181,7 +181,7 @@ export async function handleDelegationRevokedEvent(
       logger,
       context: "handleDelegationRevokedEvent",
     });
-    return false;
+    throw error;
   }
 }
 
@@ -204,25 +204,41 @@ export async function startAuthConsumer(): Promise<void> {
       {
         topicName: SELLER_TOPICS.ACTIVATED,
         topicHandler: async (message) => {
-          await handleSellerActivatedEvent(message);
+          const payload =
+            message && typeof message === "object" && "value" in message
+              ? message.value
+              : message;
+          await handleSellerActivatedEvent(payload);
         },
       },
       {
         topicName: SELLER_TOPICS.SUSPENDED,
         topicHandler: async (message) => {
-          await handleSellerSuspendedEvent(message);
+          const payload =
+            message && typeof message === "object" && "value" in message
+              ? message.value
+              : message;
+          await handleSellerSuspendedEvent(payload);
         },
       },
       {
         topicName: SELLER_TOPICS.DELEGATION_GRANTED,
         topicHandler: async (message) => {
-          await handleDelegationGrantedEvent(message);
+          const payload =
+            message && typeof message === "object" && "value" in message
+              ? message.value
+              : message;
+          await handleDelegationGrantedEvent(payload);
         },
       },
       {
         topicName: SELLER_TOPICS.DELEGATION_REVOKED,
         topicHandler: async (message) => {
-          await handleDelegationRevokedEvent(message);
+          const payload =
+            message && typeof message === "object" && "value" in message
+              ? message.value
+              : message;
+          await handleDelegationRevokedEvent(payload);
         },
       },
     ]);

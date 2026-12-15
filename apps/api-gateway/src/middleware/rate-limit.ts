@@ -7,6 +7,7 @@ import {
   gatewayRateLimitHitsTotal,
   gatewayBulkheadShedHitsTotal,
 } from "../observability/metrics.js";
+import { normalizeGatewayRoute } from "../observability/route-label.js";
 import { circuitBreaker } from "../resilience/circuit-breaker.js";
 import {
   InFlightBulkhead,
@@ -35,9 +36,20 @@ export async function registerRateLimitMiddleware(
   fastify: FastifyInstance,
 ): Promise<void> {
   // 1. In-flight Concurrency Bulkhead Guardrail
+  type BulkheadTrackedReq = {
+    _bulkheadCategory?: ReturnType<typeof InFlightBulkhead.getCategoryForRoute>;
+  };
+
+  const releaseBulkheadOnce = (req: BulkheadTrackedReq) => {
+    const acquiredCategory = req._bulkheadCategory;
+    if (acquiredCategory) {
+      req._bulkheadCategory = undefined;
+      inFlightBulkhead.release(acquiredCategory);
+    }
+  };
+
   fastify.addHook("onRequest", async (req, reply) => {
-    const visitorId =
-      (req.headers["x-user-id"] as string | undefined) || req.ip;
+    const visitorId = (req as { authUserId?: string }).authUserId || req.ip;
     recordEdgeTraffic(req.ip, visitorId);
 
     const category = InFlightBulkhead.getCategoryForRoute(req.url);
@@ -61,20 +73,16 @@ export async function registerRateLimitMiddleware(
         retryAfter: 15,
       });
     }
+
+    (req as unknown as BulkheadTrackedReq)._bulkheadCategory = category;
   });
 
   fastify.addHook("onResponse", async (req) => {
-    const category = InFlightBulkhead.getCategoryForRoute(req.url);
-    if (category) {
-      inFlightBulkhead.release(category);
-    }
+    releaseBulkheadOnce(req as unknown as BulkheadTrackedReq);
   });
 
   fastify.addHook("onError", async (req) => {
-    const category = InFlightBulkhead.getCategoryForRoute(req.url);
-    if (category) {
-      inFlightBulkhead.release(category);
-    }
+    releaseBulkheadOnce(req as unknown as BulkheadTrackedReq);
   });
 
   // 2. Distributed Adaptive Rate Limiter
@@ -111,7 +119,7 @@ export async function registerRateLimitMiddleware(
     },
     errorResponseBuilder: (req, context) => {
       gatewayRateLimitHitsTotal.inc({
-        route: req.url,
+        route: normalizeGatewayRoute(req.url, req.routeOptions?.url),
       });
 
       return {

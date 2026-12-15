@@ -187,45 +187,47 @@ jobs:
           cd infrastructure/kubernetes/overlays/staging
 
           if [ -n "${KUBECONFIG_DATA}" ]; then
-            echo "Configuring staging images with immutable tag: staging-${SHA_SHORT}..."
+            echo "Configuring staging images with immutable tag: ${SHA_SHORT}..."
             kustomize edit set image \
-              larekmart/client=ghcr.io/${{ github.repository_owner }}/larekmart/client:staging-${SHA_SHORT} \
-              larekmart/admin=ghcr.io/${{ github.repository_owner }}/larekmart/admin:staging-${SHA_SHORT} \
-              larekmart/seller=ghcr.io/${{ github.repository_owner }}/larekmart/seller:staging-${SHA_SHORT} \
-              larekmart/product-service=ghcr.io/${{ github.repository_owner }}/larekmart/product-service:staging-${SHA_SHORT} \
-              larekmart/order-service=ghcr.io/${{ github.repository_owner }}/larekmart/order-service:staging-${SHA_SHORT} \
-              larekmart/payment-service=ghcr.io/${{ github.repository_owner }}/larekmart/payment-service:staging-${SHA_SHORT} \
-              larekmart/auth-service=ghcr.io/${{ github.repository_owner }}/larekmart/auth-service:staging-${SHA_SHORT} \
-              larekmart/analytic-service=ghcr.io/${{ github.repository_owner }}/larekmart/analytic-service:staging-${SHA_SHORT} \
-              larekmart/notification-service=ghcr.io/${{ github.repository_owner }}/larekmart/notification-service:staging-${SHA_SHORT} \
-              larekmart/search-service=ghcr.io/${{ github.repository_owner }}/larekmart/search-service:staging-${SHA_SHORT} \
-              larekmart/inventory-service=ghcr.io/${{ github.repository_owner }}/larekmart/inventory-service:staging-${SHA_SHORT} \
-              larekmart/recommendation-service=ghcr.io/${{ github.repository_owner }}/larekmart/recommendation-service:staging-${SHA_SHORT} \
-              larekmart/cart-service=ghcr.io/${{ github.repository_owner }}/larekmart/cart-service:staging-${SHA_SHORT} \
-              larekmart/catalog-service=ghcr.io/${{ github.repository_owner }}/larekmart/catalog-service:staging-${SHA_SHORT} \
-              larekmart/shipping-service=ghcr.io/${{ github.repository_owner }}/larekmart/shipping-service:staging-${SHA_SHORT} \
-              larekmart/user-service=ghcr.io/${{ github.repository_owner }}/larekmart/user-service:staging-${SHA_SHORT} \
-              larekmart/media-service=ghcr.io/${{ github.repository_owner }}/larekmart/media-service:staging-${SHA_SHORT} \
-              larekmart/review-service=ghcr.io/${{ github.repository_owner }}/larekmart/review-service:staging-${SHA_SHORT} \
-              larekmart/wishlist-service=ghcr.io/${{ github.repository_owner }}/larekmart/wishlist-service:staging-${SHA_SHORT} \
-              larekmart/promotion-service=ghcr.io/${{ github.repository_owner }}/larekmart/promotion-service:staging-${SHA_SHORT} \
-              larekmart/tax-service=ghcr.io/${{ github.repository_owner }}/larekmart/tax-service:staging-${SHA_SHORT} \
-              larekmart/return-service=ghcr.io/${{ github.repository_owner }}/larekmart/return-service:staging-${SHA_SHORT} \
-              larekmart/pricing-service=ghcr.io/${{ github.repository_owner }}/larekmart/pricing-service:staging-${SHA_SHORT} \
-              larekmart/vendor-service=ghcr.io/${{ github.repository_owner }}/larekmart/vendor-service:staging-${SHA_SHORT} \
-              larekmart/seller-service=ghcr.io/${{ github.repository_owner }}/larekmart/seller-service:staging-${SHA_SHORT} \
-              larekmart/commission-service=ghcr.io/${{ github.repository_owner }}/larekmart/commission-service:staging-${SHA_SHORT} \
-              larekmart/payout-service=ghcr.io/${{ github.repository_owner }}/larekmart/payout-service:staging-${SHA_SHORT} \
-              larekmart/fraud-service=ghcr.io/${{ github.repository_owner }}/larekmart/fraud-service:staging-${SHA_SHORT} \
-              larekmart/support-service=ghcr.io/${{ github.repository_owner }}/larekmart/support-service:staging-${SHA_SHORT} \
-              larekmart/chat-service=ghcr.io/${{ github.repository_owner }}/larekmart/chat-service:staging-${SHA_SHORT} \
-              larekmart/email-service=ghcr.io/${{ github.repository_owner }}/larekmart/email-service:staging-${SHA_SHORT}
+              larekmart/api-gateway=ghcr.io/${{ github.repository_owner }}/larekmart/api-gateway:${SHA_SHORT} \
+              larekmart/client=ghcr.io/${{ github.repository_owner }}/larekmart/client:${SHA_SHORT} \
+              larekmart/admin=ghcr.io/${{ github.repository_owner }}/larekmart/admin:${SHA_SHORT} \
+              larekmart/seller=ghcr.io/${{ github.repository_owner }}/larekmart/seller:${SHA_SHORT} \
+              larekmart/product-service=ghcr.io/${{ github.repository_owner }}/larekmart/product-service:${SHA_SHORT} \
+              larekmart/order-service=ghcr.io/${{ github.repository_owner }}/larekmart/order-service:${SHA_SHORT} \
+              larekmart/payment-service=ghcr.io/${{ github.repository_owner }}/larekmart/payment-service:${SHA_SHORT} \
+              larekmart/auth-service=ghcr.io/${{ github.repository_owner }}/larekmart/auth-service:${SHA_SHORT} \
+              larekmart/analytic-service=ghcr.io/${{ github.repository_owner }}/larekmart/analytic-service:${SHA_SHORT} \
+              larekmart/notification-service=ghcr.io/${{ github.repository_owner }}/larekmart/notification-service:${SHA_SHORT} \
+              larekmart/search-service=ghcr.io/${{ github.repository_owner }}/larekmart/search-service:${SHA_SHORT} \
+              larekmart/inventory-service=ghcr.io/${{ github.repository_owner }}/larekmart/inventory-service:${SHA_SHORT} \
+              larekmart/recommendation-service=ghcr.io/${{ github.repository_owner }}/larekmart/recommendation-service:${SHA_SHORT} \
+              larekmart/cart-service=ghcr.io/${{ github.repository_owner }}/larekmart/cart-service:${SHA_SHORT} \
+              larekmart/catalog-service=ghcr.io/${{ github.repository_owner }}/larekmart/catalog-service:${SHA_SHORT} \
+              larekmart/shipping-service=ghcr.io/${{ github.repository_owner }}/larekmart/shipping-service:${SHA_SHORT} \
+              larekmart/user-service=ghcr.io/${{ github.repository_owner }}/larekmart/user-service:${SHA_SHORT} \
+              larekmart/media-service=ghcr.io/${{ github.repository_owner }}/larekmart/media-service:${SHA_SHORT} \
+              larekmart/review-service=ghcr.io/${{ github.repository_owner }}/larekmart/review-service:${SHA_SHORT} \
+              larekmart/wishlist-service=ghcr.io/${{ github.repository_owner }}/larekmart/wishlist-service:${SHA_SHORT} \
+              larekmart/promotion-service=ghcr.io/${{ github.repository_owner }}/larekmart/promotion-service:${SHA_SHORT} \
+              larekmart/tax-service=ghcr.io/${{ github.repository_owner }}/larekmart/tax-service:${SHA_SHORT} \
+              larekmart/return-service=ghcr.io/${{ github.repository_owner }}/larekmart/return-service:${SHA_SHORT} \
+              larekmart/pricing-service=ghcr.io/${{ github.repository_owner }}/larekmart/pricing-service:${SHA_SHORT} \
+              larekmart/vendor-service=ghcr.io/${{ github.repository_owner }}/larekmart/vendor-service:${SHA_SHORT} \
+              larekmart/seller-service=ghcr.io/${{ github.repository_owner }}/larekmart/seller-service:${SHA_SHORT} \
+              larekmart/commission-service=ghcr.io/${{ github.repository_owner }}/larekmart/commission-service:${SHA_SHORT} \
+              larekmart/payout-service=ghcr.io/${{ github.repository_owner }}/larekmart/payout-service:${SHA_SHORT} \
+              larekmart/fraud-service=ghcr.io/${{ github.repository_owner }}/larekmart/fraud-service:${SHA_SHORT} \
+              larekmart/support-service=ghcr.io/${{ github.repository_owner }}/larekmart/support-service:${SHA_SHORT} \
+              larekmart/chat-service=ghcr.io/${{ github.repository_owner }}/larekmart/chat-service:${SHA_SHORT} \
+              larekmart/email-service=ghcr.io/${{ github.repository_owner }}/larekmart/email-service:${SHA_SHORT}
 
             echo "Applying Staging manifests to namespace larekmart-staging..."
             kubectl apply -k .
 
-            echo "Tracking rollout status across all 28 microservice workloads..."
+            echo "Tracking rollout status across all microservice workloads..."
             DEPLOYMENTS=(
+              staging-larekmart-api-gateway
               staging-client
               staging-admin
               staging-seller

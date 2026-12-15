@@ -41,19 +41,31 @@ webhookRoute.post("/stripe", async (c) => {
   let leaseAcquired = false;
 
   try {
-    // Acquire atomic idempotency lease in State Redis (24-hour TTL)
+    // Phase 1: Acquire a short 60s in-flight PROCESSING lease in State Redis.
+    // If the pod crashes mid-webhook, the lease expires in 60s instead of 24h so
+    // Stripe retries safely recover paid orders rather than dropping them.
     const setRes = await redis.client.set(
       idempotencyKey,
       "PROCESSING",
       "EX",
-      86400,
+      60,
       "NX",
     );
     if (!setRes) {
-      logger.info(
-        `Duplicate Stripe webhook event detected and skipped: ${event.id} (type: ${event.type})`,
+      const currentState = await redis.client.get(idempotencyKey);
+      if (currentState === "COMPLETED") {
+        logger.info(
+          `Duplicate Stripe webhook event detected and skipped: ${event.id} (type: ${event.type})`,
+        );
+        return c.json({ received: true, duplicate: true });
+      }
+      logger.warn(
+        `Stripe webhook event ${event.id} is already in-flight (state=${currentState}); returning 503 so Stripe retries safely`,
       );
-      return c.json({ received: true, duplicate: true });
+      return c.json(
+        { error: "Webhook event currently processing; please retry" },
+        503,
+      );
     }
     leaseAcquired = true;
   } catch (redisErr) {

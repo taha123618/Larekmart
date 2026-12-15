@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
-import httpProxy from "@fastify/http-proxy";
+import httpProxy, { type FastifyHttpProxyOptions } from "@fastify/http-proxy";
 import { allGatewayRoutes } from "./route-registry.js";
 import { env } from "../config/env.js";
 import { logger } from "../observability/logger.js";
@@ -121,12 +121,156 @@ export async function registerProxyRoutes(
         );
     };
 
-    await fastify.register(httpProxy, {
+    const rewriteUpstreamHeaders = (
+      originalReq: FastifyRequest<any, any, any>,
+      headers: Record<string, string | string[] | undefined>,
+    ): Record<string, string | string[] | undefined> => {
+      // Stamp the wall-clock start time so onError/onResponse can compute latency
+      (
+        originalReq as FastifyRequest & { _proxyStartMs?: number }
+      )._proxyStartMs = Date.now();
+
+      gatewayProxyRequestsTotal.inc({
+        service: String(route.serviceName),
+        method: originalReq.method,
+      });
+
+      const rewritten: Record<string, string | string[] | undefined> = {
+        ...headers,
+        [GATEWAY_HEADERS.REQUEST_ID]:
+          (originalReq.headers[GATEWAY_HEADERS.REQUEST_ID] as string) ||
+          String(originalReq.id),
+      };
+
+      // Explicitly strip untrusted client-supplied identity & internal headers
+      delete rewritten[GATEWAY_HEADERS.USER_ID];
+      delete rewritten[GATEWAY_HEADERS.USER_ROLE];
+      delete rewritten[GATEWAY_HEADERS.IS_SUPER_ADMIN];
+      delete rewritten[GATEWAY_HEADERS.IS_SELLER];
+      delete rewritten[GATEWAY_HEADERS.CAN_MANAGE_SELLERS];
+      delete rewritten[GATEWAY_HEADERS.FORCE_PRIMARY];
+      delete rewritten[GATEWAY_HEADERS.READ_YOUR_WRITES];
+      delete rewritten["x-user-id"];
+      delete rewritten["x-user-role"];
+      delete rewritten["x-user-email"];
+      delete rewritten["x-customer-email"];
+      delete rewritten["x-user-is-super-admin"];
+      delete rewritten["x-user-is-seller"];
+      delete rewritten["x-user-can-manage-sellers"];
+      delete rewritten["x-internal-secret"];
+      delete rewritten["x-user-permissions"];
+      delete rewritten["x-seller-id"];
+      delete rewritten["x-vendor-id"];
+      delete rewritten["x-admin-claim-secret"];
+      delete rewritten["x-carrier-signature"];
+      delete rewritten["x-impersonate-user-id"];
+      delete rewritten["x-impersonate-role"];
+      delete rewritten["x-dev-admin-override"];
+      delete rewritten["x-dev-role"];
+      delete rewritten["x-force-primary"];
+      delete rewritten["x-read-your-writes"];
+      delete rewritten["x-session-claims"];
+      // x-db-lsn is an untrusted client header — only upstream service
+      // responses (captured in onResponse) may establish an LSN baseline.
+      delete rewritten[GATEWAY_HEADERS.DB_LSN];
+      delete rewritten["x-synthetic-probe"];
+
+      // Forward x-synthetic-probe only if originating from an authenticated admin or canary daemon
+      const isCanaryAuthorized =
+        originalReq.userRole === "admin" ||
+        originalReq.userRole === "super_admin" ||
+        originalReq.isSuperAdmin === true ||
+        originalReq.authUserId === "usr_synthetic_canary_daemon";
+      if (
+        isCanaryAuthorized &&
+        originalReq.headers["x-synthetic-probe"] === "true"
+      ) {
+        rewritten["x-synthetic-probe"] = "true";
+      }
+
+      // If client has an active Read-Your-Writes lease, force downstream queries to primary master
+      if (
+        (
+          originalReq as FastifyRequest & {
+            _readYourWritesActive?: boolean;
+          }
+        )._readYourWritesActive
+      ) {
+        rewritten[GATEWAY_HEADERS.FORCE_PRIMARY] = "true";
+        rewritten[GATEWAY_HEADERS.READ_YOUR_WRITES] = "true";
+      }
+
+      // Inject verified internal gateway secret for downstream services
+      rewritten[GATEWAY_HEADERS.INTERNAL_SECRET] = env.INTERNAL_SERVICE_SECRET;
+
+      // Forward or inject W3C traceparent
+      const traceparent =
+        (originalReq as FastifyRequest).traceContext?.traceparent ||
+        (originalReq.headers["traceparent"] as string | undefined);
+      if (traceparent) {
+        rewritten["traceparent"] = traceparent;
+      }
+
+      // Inject user identity ONLY if authenticated by verified Clerk claims
+      if (originalReq.authUserId) {
+        rewritten[GATEWAY_HEADERS.USER_ID] = originalReq.authUserId;
+        rewritten[GATEWAY_HEADERS.USER_ROLE] = originalReq.userRole || "user";
+        if (originalReq.isSuperAdmin) {
+          rewritten[GATEWAY_HEADERS.IS_SUPER_ADMIN] = "true";
+        }
+        if (originalReq.isSeller) {
+          rewritten[GATEWAY_HEADERS.IS_SELLER] = "true";
+        }
+        if (originalReq.canManageSellers) {
+          rewritten[GATEWAY_HEADERS.CAN_MANAGE_SELLERS] = "true";
+        }
+      }
+
+      return rewritten;
+    };
+
+    const proxyTimeoutMs = Math.max(1_000, route.timeoutMs || 10_000);
+
+    // @fastify/http-proxy supports `wsClientOptions.rewriteRequestHeaders` at runtime
+    // (invoked with `(this.wsClientOptions.headers, request)` during WebSocket upgrades)
+    // even though its TypeScript declaration omits the callback property.
+    const wsClientOptions = {
+      rewriteRequestHeaders: (
+        baseHeaders: Record<string, string | string[] | undefined> | undefined,
+        originalReq: FastifyRequest<any, any, any>,
+      ) => {
+        const clientHeaders: Record<string, string | string[] | undefined> = {
+          ...(baseHeaders ?? {}),
+        };
+        if (originalReq.headers.cookie) {
+          clientHeaders.cookie = originalReq.headers.cookie;
+        }
+        if (originalReq.headers.authorization) {
+          clientHeaders.authorization = originalReq.headers.authorization;
+        }
+        if (originalReq.headers.origin) {
+          clientHeaders.origin = originalReq.headers.origin;
+        }
+        if (originalReq.headers["user-agent"]) {
+          clientHeaders["user-agent"] = originalReq.headers["user-agent"];
+        }
+        if (originalReq.headers["x-forwarded-for"]) {
+          clientHeaders["x-forwarded-for"] =
+            originalReq.headers["x-forwarded-for"];
+        }
+        return rewriteUpstreamHeaders(originalReq, clientHeaders);
+      },
+    } as unknown as FastifyHttpProxyOptions["wsClientOptions"];
+
+    const baseProxyOptions: FastifyHttpProxyOptions = {
       upstream: route.target,
       prefix: route.prefix,
       rewritePrefix: route.rewritePrefix,
-      http2: false,
-      websocket: route.websocket ?? false,
+      http2: false as const,
+      undici: {
+        headersTimeout: proxyTimeoutMs,
+        bodyTimeout: proxyTimeoutMs,
+      },
       preHandler: preHandler as any,
       replyOptions: {
         onError: (reply, { error }) => {
@@ -255,110 +399,25 @@ export async function registerProxyRoutes(
           // reply.send(res.stream), so we must explicitly forward the stream here.
           reply.send((res as any).stream);
         },
-        rewriteRequestHeaders: (originalReq, headers) => {
-          // Stamp the wall-clock start time so onError/onResponse can compute latency
-          (
-            originalReq as FastifyRequest & { _proxyStartMs?: number }
-          )._proxyStartMs = Date.now();
-
-          gatewayProxyRequestsTotal.inc({
-            service: String(route.serviceName),
-            method: originalReq.method,
-          });
-
-          const rewritten: Record<string, string | string[] | undefined> = {
-            ...headers,
-            [GATEWAY_HEADERS.REQUEST_ID]:
-              (originalReq.headers[GATEWAY_HEADERS.REQUEST_ID] as string) ||
-              String(originalReq.id),
-          };
-
-          // Explicitly strip untrusted client-supplied identity & internal headers
-          delete rewritten[GATEWAY_HEADERS.USER_ID];
-          delete rewritten[GATEWAY_HEADERS.USER_ROLE];
-          delete rewritten[GATEWAY_HEADERS.IS_SUPER_ADMIN];
-          delete rewritten[GATEWAY_HEADERS.IS_SELLER];
-          delete rewritten[GATEWAY_HEADERS.CAN_MANAGE_SELLERS];
-          delete rewritten[GATEWAY_HEADERS.FORCE_PRIMARY];
-          delete rewritten[GATEWAY_HEADERS.READ_YOUR_WRITES];
-          delete rewritten["x-user-id"];
-          delete rewritten["x-user-role"];
-          delete rewritten["x-user-email"];
-          delete rewritten["x-customer-email"];
-          delete rewritten["x-user-is-super-admin"];
-          delete rewritten["x-user-is-seller"];
-          delete rewritten["x-user-can-manage-sellers"];
-          delete rewritten["x-internal-secret"];
-          delete rewritten["x-user-permissions"];
-          delete rewritten["x-seller-id"];
-          delete rewritten["x-vendor-id"];
-          delete rewritten["x-admin-claim-secret"];
-          delete rewritten["x-carrier-signature"];
-          delete rewritten["x-impersonate-user-id"];
-          delete rewritten["x-impersonate-role"];
-          delete rewritten["x-dev-admin-override"];
-          delete rewritten["x-dev-role"];
-          delete rewritten["x-force-primary"];
-          delete rewritten["x-read-your-writes"];
-          // x-db-lsn is an untrusted client header — only upstream service
-          // responses (captured in onResponse) may establish an LSN baseline.
-          delete rewritten[GATEWAY_HEADERS.DB_LSN];
-          delete rewritten["x-synthetic-probe"];
-
-          // Forward x-synthetic-probe only if originating from an authenticated admin or canary daemon
-          const isCanaryAuthorized =
-            (originalReq as any).authRole === "admin" ||
-            (originalReq as any).authUserId === "usr_synthetic_canary_daemon";
-          if (
-            isCanaryAuthorized &&
-            originalReq.headers["x-synthetic-probe"] === "true"
-          ) {
-            rewritten["x-synthetic-probe"] = "true";
-          }
-
-          // If client has an active Read-Your-Writes lease, force downstream queries to primary master
-          if (
-            (
-              originalReq as FastifyRequest & {
-                _readYourWritesActive?: boolean;
-              }
-            )._readYourWritesActive
-          ) {
-            rewritten[GATEWAY_HEADERS.FORCE_PRIMARY] = "true";
-            rewritten[GATEWAY_HEADERS.READ_YOUR_WRITES] = "true";
-          }
-
-          // Inject verified internal gateway secret for downstream services
-          rewritten[GATEWAY_HEADERS.INTERNAL_SECRET] =
-            env.INTERNAL_SERVICE_SECRET;
-
-          // Forward or inject W3C traceparent
-          const traceparent =
-            (originalReq as FastifyRequest).traceContext?.traceparent ||
-            (originalReq.headers["traceparent"] as string | undefined);
-          if (traceparent) {
-            rewritten["traceparent"] = traceparent;
-          }
-
-          // Inject user identity ONLY if authenticated by verified Clerk claims
-          if (originalReq.authUserId) {
-            rewritten[GATEWAY_HEADERS.USER_ID] = originalReq.authUserId;
-            rewritten[GATEWAY_HEADERS.USER_ROLE] =
-              originalReq.userRole || "user";
-            if (originalReq.isSuperAdmin) {
-              rewritten[GATEWAY_HEADERS.IS_SUPER_ADMIN] = "true";
-            }
-            if (originalReq.isSeller) {
-              rewritten[GATEWAY_HEADERS.IS_SELLER] = "true";
-            }
-            if (originalReq.canManageSellers) {
-              rewritten[GATEWAY_HEADERS.CAN_MANAGE_SELLERS] = "true";
-            }
-          }
-
-          return rewritten;
-        },
+        rewriteRequestHeaders: (originalReq, headers) =>
+          rewriteUpstreamHeaders(
+            originalReq,
+            headers as Record<string, string | string[] | undefined>,
+          ),
       },
-    });
+    };
+
+    if (route.websocket) {
+      await fastify.register(httpProxy, {
+        ...baseProxyOptions,
+        websocket: true,
+        wsClientOptions,
+      });
+    } else {
+      await fastify.register(httpProxy, {
+        ...baseProxyOptions,
+        websocket: false,
+      });
+    }
   }
 }

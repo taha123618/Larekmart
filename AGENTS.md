@@ -520,19 +520,29 @@ Every feature, service, infrastructure change, CI/CD pipeline, Dockerfile, and K
   drill (`flash-sale-mixed-traffic.yaml`) runs order-plane latency and read-plane replica lag in
   parallel during a flash-sale checkout and asserts both checkout fast-shed and catalog primary
   failover; keep the chaos scenarios, `infrastructure/chaos/README.md`, and the chaos plan in sync.
-- **Poison-Pill & DLQ Isolation.** Consumer loops must rely on `@repo/kafka` DLQ routing
-  so malformed payloads (`SyntaxError`, `ZodError`) fast-fail to `<topic>.dlq` without stalling
-  partition consumption.
+- **Poison-Pill & DLQ Offset Safety.** Consumer loops must rely on `@repo/kafka` DLQ routing
+  so malformed payloads (`SyntaxError`, `ZodError`, `ValidationError`) fast-fail to `<topic>.dlq`
+  on attempt 1 in both single-message and batch paths. Offsets NEVER advance unless either the
+  handler succeeds or `<topic>.dlq` persistence succeeds; handlers MUST propagate retryable
+  database/external errors rather than swallowing them. Subscriptions default to `fromBeginning: false`.
 - **Asynchronous Cryptographic Event Attestation.** Critical cross-service financial events
   (`payment.successful`) must carry an HMAC-SHA256 attestation token (`createEventAttestation`
   signed with `INTERNAL_SERVICE_SECRET`). Consuming services (`inventory-service`, `order-service`)
   verify attestation locally in `<0.01ms` via `verifyEventAttestation`, completely eliminating
   external API synchronous calls (e.g. Stripe rate limits) from consumer event loops.
-- **Saga ACK Resilience & Optimistic Buffering.** Distributed multi-database saga consumers
-  (`inventory.stock.sold`, `tax.calculation.completed`) must enforce exponential backoff retries
-  and distributed Redis buffering (`early_ack:inv:${ref}`, `early_ack:tax:${ref}`) to reconcile
-  out-of-order event arrivals when downstream services ACK before MongoDB order creation completes,
-  preventing false-positive cancellation and refund loops.
+- **Saga ACK Durability & Reconciliation.** Distributed multi-database saga consumers
+  (`inventory.stock.sold`, `tax.calculation.completed`) persist early confirmations durably in
+  MongoDB (`SagaEarlyAck` inbox, with State Redis as best-effort fast cache only) and reconcile
+  timed-out orders via `reconcilePendingOrder()` before triggering refunds. Order idempotency
+  uses an unsharded `OrderIdempotency` collection (`_id = paymentSessionId`) compatible with
+  `{ userId: "hashed" }` horizontal sharding.
+- **Dual-Redis Plane Isolation & Durable Payment Ledger.** Stateful locks, idempotency leases,
+  leader election, replay guards, and payment outbox buffers run on dedicated State Redis
+  (`REDIS_STATE_URL`, port `6380`, `noeviction` + AOF), isolated from volatile Cache Redis
+  (`REDIS_URL`, port `6379`). `payment-service` persists COD collections, remittances, and
+  reconciliation batches durably in PostgreSQL (`payment_db`) with idempotent transaction keys
+  and `SELECT ... FOR UPDATE` row locking. Consult `docs/ARCHITECTURE-AUDIT-LEDGER.md` for the
+  latest full-repo verified architecture invariants and prioritized backlog before re-auditing.
 - **Universal PgBouncer Connection Multiplexing & Statement Cache Suppression.** All PostgreSQL microservices connect through
   PgBouncer on port 6432 (`DATABASE_URL=...:6432/db?schema=public&pgbouncer=true&statement_cache_size=0`), automatically
   normalizing connections via `normalizePrismaUrl` to disable prepared statement caching (`statement_cache_size=0`) in

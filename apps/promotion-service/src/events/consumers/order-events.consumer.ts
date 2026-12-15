@@ -93,6 +93,7 @@ export async function handleOrderConfirmed(rawPayload: unknown): Promise<void> {
       "Error processing order confirmed event in promotion-service:",
       { error },
     );
+    throw error;
   }
 }
 
@@ -134,5 +135,6 @@ export async function handleOrderCancelled(rawPayload: unknown): Promise<void> {
       "Error processing order cancelled event in promotion-service:",
       { error },
     );
+    throw error;
   }
 }

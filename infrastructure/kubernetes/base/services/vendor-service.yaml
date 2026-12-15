@@ -57,7 +57,7 @@ spec:
             - name: NODE_ENV
               value: "production"
             - name: DATABASE_URL
-              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):5432/larekmart_vendor_db?sslmode=disable"
+              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):5432/vendor_db?sslmode=disable"
             - name: KAFKA_CLIENT_ID
               value: "vendor-service"
             - name: KAFKA_GROUP_ID

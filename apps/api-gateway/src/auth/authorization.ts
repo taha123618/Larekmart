@@ -1,5 +1,6 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { gatewayAuthFailuresTotal } from "../observability/metrics.js";
+import { normalizeGatewayRoute } from "../observability/route-label.js";
 import { logger } from "../observability/logger.js";
 
 export const requireAuth = async (
@@ -9,7 +10,7 @@ export const requireAuth = async (
   if (!request.authUserId) {
     gatewayAuthFailuresTotal.inc({
       reason: "missing_or_invalid_token",
-      route: request.url,
+      route: normalizeGatewayRoute(request.url, request.routeOptions?.url),
     });
     logger.warn("Authentication failed: Missing or invalid token", {
       url: request.url,
@@ -33,7 +34,7 @@ export const requireAdmin = async (
   if (!request.authUserId) {
     gatewayAuthFailuresTotal.inc({
       reason: "unauthenticated_admin_access",
-      route: request.url,
+      route: normalizeGatewayRoute(request.url, request.routeOptions?.url),
     });
     return reply.status(401).send({
       statusCode: 401,
@@ -43,10 +44,14 @@ export const requireAdmin = async (
     });
   }
 
-  if (request.userRole !== "admin") {
+  if (
+    request.userRole !== "admin" &&
+    request.userRole !== "super_admin" &&
+    !request.isSuperAdmin
+  ) {
     gatewayAuthFailuresTotal.inc({
       reason: "forbidden_non_admin",
-      route: request.url,
+      route: normalizeGatewayRoute(request.url, request.routeOptions?.url),
     });
     logger.warn(
       "Authorization failed: Non-admin attempted to access admin route",
@@ -74,7 +79,7 @@ export const requireSeller = async (
   if (!request.authUserId) {
     gatewayAuthFailuresTotal.inc({
       reason: "unauthenticated_seller_access",
-      route: request.url,
+      route: normalizeGatewayRoute(request.url, request.routeOptions?.url),
     });
     return reply.status(401).send({
       statusCode: 401,
@@ -88,11 +93,12 @@ export const requireSeller = async (
     !request.isSeller &&
     request.userRole !== "seller" &&
     request.userRole !== "admin" &&
+    request.userRole !== "super_admin" &&
     !request.isSuperAdmin
   ) {
     gatewayAuthFailuresTotal.inc({
       reason: "forbidden_non_seller",
-      route: request.url,
+      route: normalizeGatewayRoute(request.url, request.routeOptions?.url),
     });
     logger.warn(
       "Authorization failed: Non-seller attempted to access seller route",

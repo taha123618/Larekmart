@@ -231,6 +231,7 @@ export class SettlementsConsumer implements OnModuleInit, OnModuleDestroy {
         );
       } catch (err) {
         this.logger.error("Failed to freeze escrow on fraud alert", err);
+        throw err;
       }
     }
   }

@@ -27,6 +27,8 @@ patches:
       name: larekmart-ingress
 
 images:
+  - name: larekmart/api-gateway
+    newTag: staging
   - name: larekmart/client
     newTag: staging
   - name: larekmart/admin
@@ -85,5 +87,9 @@ images:
     newTag: staging
   - name: larekmart/support-service
     newTag: staging
+  - name: larekmart/chat-service
+    newTag: staging
   - name: larekmart/email-service
     newTag: staging
+  - name: ghcr.io/aiven/karapace
+    newTag: "4.0.0"

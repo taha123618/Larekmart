@@ -15,7 +15,8 @@ pnpm 9 + Turborepo monorepo for **Larekmart**, a production-grade microservices 
 `vendor-service` :8020, `seller-service` :8021, `commission-service` :8022, `payout-service` :8023,
 `fraud-service` :8024, `support-service` :8025, `chat-service` :8026, `email-service` worker), `api-gateway` (:8080), and shared packages (`@repo/kafka`, `@repo/types`,
 `@repo/monitoring`, `@repo/redis`, `@repo/opensearch`, `@repo/product-db`, `@repo/inventory-db`,
-`@repo/order-db`, `@repo/cart-db`, `@repo/catalog-db`, `@repo/shipping-db`, `@repo/user-db`, `@repo/vendor-db`, `@repo/eslint-config`, `@repo/typescript-config`).
+`@repo/order-db`, `@repo/cart-db`, `@repo/catalog-db`, `@repo/shipping-db`, `@repo/user-db`, `@repo/vendor-db`, `@repo/support-db`, `@repo/e2e`, `@repo/eslint-config`, `@repo/typescript-config`).
+Consult `docs/ARCHITECTURE-AUDIT-LEDGER.md` for verified full-repo invariants and open P1/P2 backlog before re-auditing.
 
 ## AI Agent Lifecycle
 
@@ -41,7 +42,7 @@ pnpm 9 + Turborepo monorepo for **Larekmart**, a production-grade microservices 
   client-supplied headers. `TRUST_PROXY` must match the real proxy hop count.
 - Read config from environment variables; document new keys in the workspace `.env.example`.
 - Preserve TypeScript strictness (`noUncheckedIndexedAccess`, `isolatedModules`).
-- Return structured `{ message }` errors in HTTP services; catch errors in Kafka handlers.
+- Return structured `{ message }` errors in HTTP services; propagate retryable DB/external errors in Kafka handlers so `@repo/kafka` retries and routes durably to `<topic>.dlq` without silently committing offsets.
 
 ### 3. Mandatory Feature Service Delivery Standard (The 6 Pillars)
 

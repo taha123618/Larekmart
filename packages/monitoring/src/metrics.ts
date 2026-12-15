@@ -11,8 +11,31 @@ function labelsToKey(labels: MetricLabels): string {
   return keys.map((k) => `${k}=${labels[k]}`).join(",");
 }
 
+const MAX_SERIES_PER_METRIC = 500;
+
+function escapePrometheusLabelValue(value: string | number | boolean): string {
+  return String(value)
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, "\\n");
+}
+
+function formatPrometheusLabels(labels: MetricLabels): string {
+  const entries = Object.entries(labels).filter(
+    (entry): entry is [string, string | number | boolean] =>
+      entry[1] !== undefined,
+  );
+  if (entries.length === 0) return "";
+  return entries
+    .map(([k, v]) => `${k}="${escapePrometheusLabelValue(v)}"`)
+    .join(",");
+}
+
 class Histogram {
   private values: number[] = [];
+  private writeIndex = 0;
+  private totalCount = 0;
+  private totalSum = 0;
   private maxSamples: number;
 
   constructor(maxSamples: number = 1000) {
@@ -20,10 +43,14 @@ class Histogram {
   }
 
   public record(val: number): void {
-    if (this.values.length >= this.maxSamples) {
-      this.values.shift();
+    this.totalCount++;
+    this.totalSum += val;
+    if (this.values.length < this.maxSamples) {
+      this.values.push(val);
+    } else {
+      this.values[this.writeIndex] = val;
+      this.writeIndex = (this.writeIndex + 1) % this.maxSamples;
     }
-    this.values.push(val);
   }
 
   public getSnapshot(name: string, labels: MetricLabels): HistogramSnapshot {
@@ -44,21 +71,23 @@ class Histogram {
     }
 
     const sorted = [...this.values].sort((a, b) => a - b);
-    const count = sorted.length;
-    const sum = sorted.reduce((acc, curr) => acc + curr, 0);
+    const sampleCount = sorted.length;
     const min = sorted[0] ?? 0;
-    const max = sorted[count - 1] ?? 0;
-    const avg = sum / count;
+    const max = sorted[sampleCount - 1] ?? 0;
+    const avg = this.totalCount > 0 ? this.totalSum / this.totalCount : 0;
 
     const percentile = (p: number): number => {
-      const idx = Math.min(Math.floor((p / 100) * count), count - 1);
+      const idx = Math.min(
+        Math.floor((p / 100) * sampleCount),
+        sampleCount - 1,
+      );
       return sorted[idx] ?? 0;
     };
 
     return {
       name,
-      count,
-      sum,
+      count: this.totalCount,
+      sum: this.totalSum,
       min,
       max,
       avg: Math.round(avg * 100) / 100,
@@ -72,11 +101,16 @@ class Histogram {
 
   public reset(): void {
     this.values = [];
+    this.writeIndex = 0;
+    this.totalCount = 0;
+    this.totalSum = 0;
   }
 }
 
 export class MetricsRegistry {
   public readonly serviceName: string;
+  private readonly maxSeriesPerMetric: number;
+  private readonly seriesCountByName: Map<string, number> = new Map();
   private counters: Map<
     string,
     { value: number; labels: MetricLabels; help?: string }
@@ -90,8 +124,33 @@ export class MetricsRegistry {
     { histogram: Histogram; labels: MetricLabels; help?: string }
   > = new Map();
 
-  constructor(serviceName: string) {
+  constructor(
+    serviceName: string,
+    maxSeriesPerMetric: number = MAX_SERIES_PER_METRIC,
+  ) {
     this.serviceName = serviceName;
+    this.maxSeriesPerMetric = maxSeriesPerMetric;
+  }
+
+  private resolveBoundedKey(
+    store: Map<string, unknown>,
+    name: string,
+    labels: MetricLabels,
+  ): { key: string; labels: MetricLabels } {
+    const key = `${name}#${labelsToKey(labels)}`;
+    if (store.has(key)) {
+      return { key, labels };
+    }
+    const existingCount = this.seriesCountByName.get(name) ?? 0;
+    if (existingCount >= this.maxSeriesPerMetric) {
+      const overflowLabels: MetricLabels = { _overflow: "true" };
+      return {
+        key: `${name}#${labelsToKey(overflowLabels)}`,
+        labels: overflowLabels,
+      };
+    }
+    this.seriesCountByName.set(name, existingCount + 1);
+    return { key, labels };
   }
 
   /**
@@ -103,12 +162,12 @@ export class MetricsRegistry {
     labels: MetricLabels = {},
     help?: string,
   ): void {
-    const key = `${name}#${labelsToKey(labels)}`;
-    const current = this.counters.get(key);
+    const bounded = this.resolveBoundedKey(this.counters, name, labels);
+    const current = this.counters.get(bounded.key);
     if (current) {
       current.value += value;
     } else {
-      this.counters.set(key, { value, labels, help });
+      this.counters.set(bounded.key, { value, labels: bounded.labels, help });
     }
   }
 
@@ -121,8 +180,8 @@ export class MetricsRegistry {
     labels: MetricLabels = {},
     help?: string,
   ): void {
-    const key = `${name}#${labelsToKey(labels)}`;
-    this.gauges.set(key, { value, labels, help });
+    const bounded = this.resolveBoundedKey(this.gauges, name, labels);
+    this.gauges.set(bounded.key, { value, labels: bounded.labels, help });
   }
 
   /**
@@ -134,11 +193,11 @@ export class MetricsRegistry {
     labels: MetricLabels = {},
     help?: string,
   ): void {
-    const key = `${name}#${labelsToKey(labels)}`;
-    let current = this.histograms.get(key);
+    const bounded = this.resolveBoundedKey(this.histograms, name, labels);
+    let current = this.histograms.get(bounded.key);
     if (!current) {
-      current = { histogram: new Histogram(), labels, help };
-      this.histograms.set(key, current);
+      current = { histogram: new Histogram(), labels: bounded.labels, help };
+      this.histograms.set(bounded.key, current);
     }
     current.histogram.record(value);
   }
@@ -294,46 +353,66 @@ export class MetricsRegistry {
   }
 
   /**
-   * Serializes recorded metrics to the standard Prometheus text exposition format.
+   * Serializes recorded metrics to the standard Prometheus text exposition format,
+   * emitting `# HELP` and `# TYPE` headers strictly ONCE per metric family.
    */
   public toPrometheus(): string {
     const lines: string[] = [];
     const snapshot = this.getSnapshot();
 
+    // Group counters by metric name so HELP/TYPE appear exactly once per family
+    const countersByName = new Map<string, MetricRecord[]>();
     for (const counter of snapshot.counters) {
-      if (counter.help) {
-        lines.push(`# HELP ${counter.name} ${counter.help}`);
-        lines.push(`# TYPE ${counter.name} counter`);
+      const list = countersByName.get(counter.name) ?? [];
+      list.push(counter);
+      countersByName.set(counter.name, list);
+    }
+    for (const [name, records] of countersByName) {
+      const help = records.find((r) => r.help)?.help;
+      if (help) lines.push(`# HELP ${name} ${help}`);
+      lines.push(`# TYPE ${name} counter`);
+      for (const counter of records) {
+        const labelStr = formatPrometheusLabels(counter.labels);
+        const formattedLabels = labelStr ? `{${labelStr}}` : "";
+        lines.push(`${name}${formattedLabels} ${counter.value}`);
       }
-      const labelStr = Object.entries(counter.labels)
-        .map(([k, v]) => `${k}="${v}"`)
-        .join(",");
-      const formattedLabels = labelStr ? `{${labelStr}}` : "";
-      lines.push(`${counter.name}${formattedLabels} ${counter.value}`);
     }
 
+    const gaugesByName = new Map<string, MetricRecord[]>();
     for (const gauge of snapshot.gauges) {
-      if (gauge.help) {
-        lines.push(`# HELP ${gauge.name} ${gauge.help}`);
-        lines.push(`# TYPE ${gauge.name} gauge`);
+      const list = gaugesByName.get(gauge.name) ?? [];
+      list.push(gauge);
+      gaugesByName.set(gauge.name, list);
+    }
+    for (const [name, records] of gaugesByName) {
+      const help = records.find((r) => r.help)?.help;
+      if (help) lines.push(`# HELP ${name} ${help}`);
+      lines.push(`# TYPE ${name} gauge`);
+      for (const gauge of records) {
+        const labelStr = formatPrometheusLabels(gauge.labels);
+        const formattedLabels = labelStr ? `{${labelStr}}` : "";
+        lines.push(`${name}${formattedLabels} ${gauge.value}`);
       }
-      const labelStr = Object.entries(gauge.labels)
-        .map(([k, v]) => `${k}="${v}"`)
-        .join(",");
-      const formattedLabels = labelStr ? `{${labelStr}}` : "";
-      lines.push(`${gauge.name}${formattedLabels} ${gauge.value}`);
     }
 
+    const histsByName = new Map<string, HistogramSnapshot[]>();
     for (const hist of snapshot.histograms) {
-      const labelStr = Object.entries(hist.labels)
-        .map(([k, v]) => `${k}="${v}"`)
-        .join(",");
-      const baseLabels = labelStr ? `${labelStr},` : "";
-      lines.push(`${hist.name}_count{${labelStr}} ${hist.count}`);
-      lines.push(`${hist.name}_sum{${labelStr}} ${hist.sum}`);
-      lines.push(`${hist.name}{${baseLabels}quantile="0.5"} ${hist.p50}`);
-      lines.push(`${hist.name}{${baseLabels}quantile="0.9"} ${hist.p90}`);
-      lines.push(`${hist.name}{${baseLabels}quantile="0.99"} ${hist.p99}`);
+      const list = histsByName.get(hist.name) ?? [];
+      list.push(hist);
+      histsByName.set(hist.name, list);
+    }
+    for (const [name, records] of histsByName) {
+      lines.push(`# TYPE ${name} summary`);
+      for (const hist of records) {
+        const labelStr = formatPrometheusLabels(hist.labels);
+        const formattedLabels = labelStr ? `{${labelStr}}` : "";
+        const baseLabels = labelStr ? `${labelStr},` : "";
+        lines.push(`${name}_count${formattedLabels} ${hist.count}`);
+        lines.push(`${name}_sum${formattedLabels} ${hist.sum}`);
+        lines.push(`${name}{${baseLabels}quantile="0.5"} ${hist.p50}`);
+        lines.push(`${name}{${baseLabels}quantile="0.9"} ${hist.p90}`);
+        lines.push(`${name}{${baseLabels}quantile="0.99"} ${hist.p99}`);
+      }
     }
 
     return lines.join("\n") + "\n";
@@ -346,6 +425,7 @@ export class MetricsRegistry {
     this.counters.clear();
     this.gauges.clear();
     this.histograms.clear();
+    this.seriesCountByName.clear();
   }
 }
 

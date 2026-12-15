@@ -194,6 +194,7 @@ jobs:
           if [ -n "${KUBECONFIG_DATA}" ]; then
             echo "Injecting immutable release tags (${SHA_SHORT}) into Production Kustomization..."
             kustomize edit set image \
+              larekmart/api-gateway=ghcr.io/${{ github.repository_owner }}/larekmart/api-gateway:${SHA_SHORT} \
               larekmart/client=ghcr.io/${{ github.repository_owner }}/larekmart/client:${SHA_SHORT} \
               larekmart/admin=ghcr.io/${{ github.repository_owner }}/larekmart/admin:${SHA_SHORT} \
               larekmart/seller=ghcr.io/${{ github.repository_owner }}/larekmart/seller:${SHA_SHORT} \
@@ -231,6 +232,7 @@ jobs:
 
             echo "Tracking zero-downtime rolling updates across all 28 workloads..."
             DEPLOYMENTS=(
+              larekmart-api-gateway
               client
               admin
               seller
@@ -300,6 +302,7 @@ jobs:
           echo "EMERGENCY: Production deployment or post-deploy health check failed!"
           echo "Initiating zero-downtime rollback to previous known-good revision across all workloads..."
           DEPLOYMENTS=(
+            larekmart-api-gateway
             client
             admin
             seller
@@ -322,6 +325,14 @@ jobs:
             promotion-service
             tax-service
             return-service
+            pricing-service
+            vendor-service
+            seller-service
+            commission-service
+            payout-service
+            fraud-service
+            support-service
+            chat-service
             email-service
           )
           for dep in "${DEPLOYMENTS[@]}"; do

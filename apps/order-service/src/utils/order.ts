@@ -1,4 +1,9 @@
-import { Order, SagaEarlyAck, type SagaAckType } from "@repo/order-db";
+import {
+  Order,
+  OrderIdempotency,
+  SagaEarlyAck,
+  type SagaAckType,
+} from "@repo/order-db";
 import {
   OrderConfirmedPayload,
   PaymentRefundRequestedPayload,
@@ -335,6 +340,30 @@ export const createOrder = async (orderPayload: any) => {
 
     const newOrder = new Order(orderDoc);
 
+    // Atomic sharded-safe idempotency claim via unsharded OrderIdempotency._id = paymentSessionId
+    let claimedIdempotency = false;
+    if (sessionId) {
+      try {
+        await OrderIdempotency.create({
+          _id: sessionId,
+          orderId: newOrder._id.toString(),
+          userId: String(orderPayload.userId || ""),
+        });
+        claimedIdempotency = true;
+      } catch (claimErr) {
+        if (isDuplicateKeyError(claimErr)) {
+          const existing = await Order.findOne({ paymentSessionId: sessionId });
+          if (existing) {
+            logger.info(
+              `Deduplicated concurrent order creation via OrderIdempotency for paymentSessionId: ${sessionId} (Order ID: ${existing._id})`,
+            );
+            return existing;
+          }
+        }
+        throw claimErr;
+      }
+    }
+
     let savedOrder: any;
     try {
       const { result } = await measureAsync("db.order.save", async () => {
@@ -342,12 +371,14 @@ export const createOrder = async (orderPayload: any) => {
       });
       savedOrder = result;
     } catch (saveErr) {
-      // Atomic race-safe deduplication backed by MongoDB's partial unique index on paymentSessionId
+      if (claimedIdempotency && sessionId) {
+        await OrderIdempotency.deleteOne({ _id: sessionId }).catch(() => {});
+      }
       if (sessionId && isDuplicateKeyError(saveErr)) {
         const existing = await Order.findOne({ paymentSessionId: sessionId });
         if (existing) {
           logger.info(
-            `Deduplicated concurrent order creation via unique index for paymentSessionId: ${sessionId} (Order ID: ${existing._id})`,
+            `Deduplicated concurrent order creation for paymentSessionId: ${sessionId} (Order ID: ${existing._id})`,
           );
           return existing;
         }

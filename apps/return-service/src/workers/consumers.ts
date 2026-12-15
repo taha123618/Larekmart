@@ -200,6 +200,13 @@ async function handleFraudRiskDetected(message: {
   }
 }
 
+function unwrapKafkaEnvelope<T>(msg: unknown): T {
+  if (msg && typeof msg === "object" && "value" in msg) {
+    return (msg as { value: T }).value;
+  }
+  return msg as T;
+}
+
 // ─── Consumer registration ────────────────────────────────────────────────────
 export async function startConsumers(): Promise<() => Promise<void>> {
   const kafka = createKafkaClient(env.KAFKA_CLIENT_ID, env.KAFKA_BROKERS);
@@ -212,7 +219,7 @@ export async function startConsumers(): Promise<() => Promise<void>> {
       topicName: "order.delivered",
       topicHandler: async (msg: unknown) => {
         await handleOrderDelivered(
-          msg as Parameters<typeof handleOrderDelivered>[0],
+          unwrapKafkaEnvelope<Parameters<typeof handleOrderDelivered>[0]>(msg),
         );
       },
     },
@@ -220,7 +227,7 @@ export async function startConsumers(): Promise<() => Promise<void>> {
       topicName: "payment.refund.succeeded",
       topicHandler: async (msg: unknown) => {
         await handleRefundSucceeded(
-          msg as Parameters<typeof handleRefundSucceeded>[0],
+          unwrapKafkaEnvelope<Parameters<typeof handleRefundSucceeded>[0]>(msg),
         );
       },
     },
@@ -228,7 +235,7 @@ export async function startConsumers(): Promise<() => Promise<void>> {
       topicName: "payment.refund.failed",
       topicHandler: async (msg: unknown) => {
         await handleRefundFailed(
-          msg as Parameters<typeof handleRefundFailed>[0],
+          unwrapKafkaEnvelope<Parameters<typeof handleRefundFailed>[0]>(msg),
         );
       },
     },
@@ -236,7 +243,9 @@ export async function startConsumers(): Promise<() => Promise<void>> {
       topicName: "shipping.label.created",
       topicHandler: async (msg: unknown) => {
         await handleShippingLabelCreated(
-          msg as Parameters<typeof handleShippingLabelCreated>[0],
+          unwrapKafkaEnvelope<Parameters<typeof handleShippingLabelCreated>[0]>(
+            msg,
+          ),
         );
       },
     },
@@ -244,7 +253,9 @@ export async function startConsumers(): Promise<() => Promise<void>> {
       topicName: "fraud.risk.detected",
       topicHandler: async (msg: unknown) => {
         await handleFraudRiskDetected(
-          msg as Parameters<typeof handleFraudRiskDetected>[0],
+          unwrapKafkaEnvelope<Parameters<typeof handleFraudRiskDetected>[0]>(
+            msg,
+          ),
         );
       },
     },

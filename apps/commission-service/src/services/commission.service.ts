@@ -156,45 +156,46 @@ export class CommissionService {
     for (const calc of calculations) {
       const calculationId = uuidv4();
 
-      // Persist order calculation
-      await db
-        .insert(commissionCalculations)
-        .values({
-          id: calculationId,
-          orderId: calc.orderId,
-          sellerId: calc.sellerId,
-          subtotal: String(calc.subtotal),
-          totalCommission: String(calc.totalCommission),
-          netSellerPayout: String(calc.netSellerPayout),
-          currency: calc.currency,
-          status: "ACCRUED",
-          calculationSnapshot: calc.calculationSnapshot || {},
-        })
-        .onConflictDoNothing();
-
-      // Persist line items
-      for (const line of calc.lineItems) {
-        await db
-          .insert(commissionLineItems)
+      // Persist order calculation and all line items atomically in one transaction
+      await db.transaction(async (tx) => {
+        await tx
+          .insert(commissionCalculations)
           .values({
-            id: uuidv4(),
-            calculationId,
+            id: calculationId,
             orderId: calc.orderId,
-            orderItemId: line.orderItemId,
-            productId: line.productId,
-            categoryId: line.categoryId,
-            sellerId: line.sellerId,
-            itemPrice: String(line.itemPrice),
-            quantity: line.quantity,
-            commissionableAmount: String(line.commissionableAmount),
-            ruleId: line.ruleId,
-            ruleVersion: line.ruleVersion,
-            rateApplied: String(line.rateApplied),
-            feeCalculated: String(line.feeCalculated),
-            minMaxApplied: line.minMaxApplied,
+            sellerId: calc.sellerId,
+            subtotal: String(calc.subtotal),
+            totalCommission: String(calc.totalCommission),
+            netSellerPayout: String(calc.netSellerPayout),
+            currency: calc.currency,
+            status: "ACCRUED",
+            calculationSnapshot: calc.calculationSnapshot || {},
           })
           .onConflictDoNothing();
-      }
+
+        for (const line of calc.lineItems) {
+          await tx
+            .insert(commissionLineItems)
+            .values({
+              id: uuidv4(),
+              calculationId,
+              orderId: calc.orderId,
+              orderItemId: line.orderItemId,
+              productId: line.productId,
+              categoryId: line.categoryId,
+              sellerId: line.sellerId,
+              itemPrice: String(line.itemPrice),
+              quantity: line.quantity,
+              commissionableAmount: String(line.commissionableAmount),
+              ruleId: line.ruleId,
+              ruleVersion: line.ruleVersion,
+              rateApplied: String(line.rateApplied),
+              feeCalculated: String(line.feeCalculated),
+              minMaxApplied: line.minMaxApplied,
+            })
+            .onConflictDoNothing();
+        }
+      });
 
       calc.id = calculationId;
       calc.status = "ACCRUED";
@@ -225,54 +226,61 @@ export class CommissionService {
     amountToAdjust: number;
     reason: string;
   }): Promise<{ adjustmentId: string; remainingCommission: number }> {
-    const existing = await db
-      .select()
-      .from(commissionCalculations)
-      .where(
-        and(
-          eq(commissionCalculations.orderId, params.orderId),
-          eq(commissionCalculations.sellerId, params.sellerId),
-        ),
-      )
-      .limit(1);
-
-    if (!existing[0]) {
-      throw new Error(
-        `No commission calculation found for order ${params.orderId} and seller ${params.sellerId}`,
-      );
-    }
-
-    const calc = existing[0];
-    const currentComm = new Decimal(calc.totalCommission);
     const adjustDecimal = new Decimal(params.amountToAdjust);
-    const remaining = currentComm.minus(adjustDecimal);
-    const finalRemaining = remaining.isNegative() ? new Decimal(0) : remaining;
-
     const adjustmentId = uuidv4();
 
-    await db.insert(commissionAdjustments).values({
-      id: adjustmentId,
-      calculationId: calc.id,
-      orderId: params.orderId,
-      returnId: params.returnId,
-      adjustmentType: "RETURN_REFUND",
-      amountAdjusted: adjustDecimal.toFixed(2),
-      reason: params.reason,
-      metadata: { previousCommission: calc.totalCommission },
-    });
+    // Lock commission calculation row (FOR UPDATE) inside a transaction to prevent
+    // lost updates under concurrent partial returns.
+    const { calcId, finalRemaining } = await db.transaction(async (tx) => {
+      const existing = await tx
+        .select()
+        .from(commissionCalculations)
+        .where(
+          and(
+            eq(commissionCalculations.orderId, params.orderId),
+            eq(commissionCalculations.sellerId, params.sellerId),
+          ),
+        )
+        .for("update")
+        .limit(1);
 
-    await db
-      .update(commissionCalculations)
-      .set({
-        totalCommission: finalRemaining.toFixed(2),
-        status: "ADJUSTED",
-        updatedAt: new Date(),
-      })
-      .where(eq(commissionCalculations.id, calc.id));
+      if (!existing[0]) {
+        throw new Error(
+          `No commission calculation found for order ${params.orderId} and seller ${params.sellerId}`,
+        );
+      }
+
+      const calc = existing[0];
+      const currentComm = new Decimal(calc.totalCommission);
+      const remaining = currentComm.minus(adjustDecimal);
+      const nextRemaining = remaining.isNegative() ? new Decimal(0) : remaining;
+
+      await tx.insert(commissionAdjustments).values({
+        id: adjustmentId,
+        calculationId: calc.id,
+        orderId: params.orderId,
+        returnId: params.returnId,
+        adjustmentType: "RETURN_REFUND",
+        amountAdjusted: adjustDecimal.toFixed(2),
+        reason: params.reason,
+        metadata: { previousCommission: calc.totalCommission },
+      });
+
+      await tx
+        .update(commissionCalculations)
+        .set({
+          totalCommission: nextRemaining.toFixed(2),
+          status: "ADJUSTED",
+          updatedAt: new Date(),
+        })
+        .where(eq(commissionCalculations.id, calc.id));
+
+      return { calcId: calc.id, finalRemaining: nextRemaining };
+    });
 
     await commissionEventProducer.publishCommissionAdjusted({
       adjustmentId,
-      calculationId: calc.id,
+      calculationId: calcId,
       orderId: params.orderId,
       sellerId: params.sellerId,
       adjustmentType: "RETURN_REFUND",

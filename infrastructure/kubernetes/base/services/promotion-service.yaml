@@ -55,7 +55,7 @@ spec:
             - name: PORT
               value: "8016"
             - name: DATABASE_URL
-              value: "postgresql://postgres:$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/larekmart_promotion_db?sslmode=disable"
+              value: "postgresql://postgres:$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/promotion_db?sslmode=disable"
           resources:
             requests:
               cpu: 100m

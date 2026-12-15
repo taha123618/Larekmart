@@ -40,7 +40,15 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/component
         operator: In
-        values: ["frontend", "api-gateway", "client", "admin", "seller"]
+        values:
+          - "frontend"
+          - "api-gateway"
+          - "client"
+          - "admin"
+          - "seller"
+          - "storefront"
+          - "admin-dashboard"
+          - "seller-dashboard"
   policyTypes:
     - Ingress
   ingress:
@@ -250,6 +258,11 @@ spec:
           port: 3100   # Loki
         - protocol: TCP
           port: 8080   # API Gateway
+        - protocol: TCP
+          port: 9000   # MinIO S3 Object Storage
+        - protocol: TCP
+          port: 8000
+          endPort: 8026 # Internal backend microservices (gateway -> backend)
     # Allow cross-namespace egress to Strimzi Kafka brokers in the `kafka` namespace
     - to:
         - namespaceSelector:

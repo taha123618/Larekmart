@@ -1,10 +1,11 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-namespace: larekmart
+# Resources declare explicit metadata.namespace (`larekmart` or `kafka` for Strimzi)
 
 resources:
   - ../../base
+  - kafka-namespace.yaml
 
 images:
   - name: larekmart/api-gateway
@@ -67,8 +68,12 @@ images:
     newTag: v1.0.0
   - name: larekmart/support-service
     newTag: v1.0.0
+  - name: larekmart/chat-service
+    newTag: v1.0.0
   - name: larekmart/email-service
     newTag: v1.0.0
+  - name: ghcr.io/aiven/karapace
+    newTag: "4.0.0"
 
 patches:
   - path: hpa-gateway.yaml

@@ -265,6 +265,7 @@ export class PayoutConsumerService implements OnModuleInit, OnModuleDestroy {
       this.logger.error(
         `Failed to post ledger accrual for order ${payload.orderId}: ${err}`,
       );
+      throw err;
     }
   }
 
@@ -308,6 +309,7 @@ export class PayoutConsumerService implements OnModuleInit, OnModuleDestroy {
       this.logger.error(
         `Failed to update payout accounts hold for seller ${sellerId}: ${err}`,
       );
+      throw err;
     }
   }
 
@@ -322,6 +324,7 @@ export class PayoutConsumerService implements OnModuleInit, OnModuleDestroy {
       this.logger.error(
         `Failed to release payout accounts hold for seller ${sellerId}: ${err}`,
       );
+      throw err;
     }
   }
 

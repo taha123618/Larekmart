@@ -54,7 +54,9 @@ spec:
           env:
             - name: PORT
               value: "8007"
-            - name: INVENTORY_DATABASE_URL
+            - name: DATABASE_URL
+              value: "postgresql://postgres:$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/inventory_db?schema=public"
+            - name: DIRECT_URL
               value: "postgresql://postgres:$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/inventory_db?schema=public"
           resources:
             requests:

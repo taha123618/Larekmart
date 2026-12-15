@@ -258,7 +258,24 @@ export class ReturnRepository {
         updateData.cancelledAt = new Date();
       }
 
-      await tx.update(returns).set(updateData).where(eq(returns.id, returnId));
+      // Compare-and-swap (CAS) on previousState prevents concurrent double-transitions
+      const [updateResult] = await tx
+        .update(returns)
+        .set(updateData)
+        .where(
+          and(eq(returns.id, returnId), eq(returns.status, previousState)),
+        );
+
+      if (
+        updateResult &&
+        typeof (updateResult as { affectedRows?: number }).affectedRows ===
+          "number" &&
+        (updateResult as { affectedRows: number }).affectedRows === 0
+      ) {
+        throw new Error(
+          `Return ${returnId} state changed concurrently (expected ${previousState})`,
+        );
+      }
 
       await tx.insert(returnStateTransitions).values({
         id: uuidv4(),

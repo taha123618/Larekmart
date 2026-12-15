@@ -16,7 +16,12 @@
  */
 
 import assert from "node:assert";
-import { Order, OutboxEvent, SagaEarlyAck } from "@repo/order-db";
+import {
+  Order,
+  OrderIdempotency,
+  OutboxEvent,
+  SagaEarlyAck,
+} from "@repo/order-db";
 import { producer } from "../src/utils/kafka.js";
 import { redis } from "../src/utils/redis.js";
 import {
@@ -43,6 +48,8 @@ async function runSagaDurabilityTests(): Promise<void> {
   const origOrderFind = Order.find;
   const origOrderFindOneAndUpdate = Order.findOneAndUpdate;
   const origOrderSave = Order.prototype.save;
+  const origOrderIdempCreate = OrderIdempotency.create;
+  const origOrderIdempDeleteOne = OrderIdempotency.deleteOne;
   const origSagaAckFindOneAndUpdate = SagaEarlyAck.findOneAndUpdate;
   const origOutboxCreate = OutboxEvent.create;
   const origOutboxSave = OutboxEvent.prototype.save;
@@ -55,10 +62,10 @@ async function runSagaDurabilityTests(): Promise<void> {
 
   try {
     // -------------------------------------------------------------------------
-    // TEST 1: Schema Index Invariants (Partial Unique paymentSessionId + Durable Inbox)
+    // TEST 1: Schema Index Invariants (Sharded-Safe Lookup + Unsharded OrderIdempotency + Durable Inbox)
     // -------------------------------------------------------------------------
     console.log(
-      "\n1. Verifying MongoDB partial unique index on Order.paymentSessionId & SagaEarlyAck indexes...",
+      "\n1. Verifying sharded-safe Order indexes, OrderIdempotency._id TTL, & SagaEarlyAck indexes...",
     );
     const orderIndexes = Order.schema.indexes();
     const paymentSessionIdx = orderIndexes.find(
@@ -66,17 +73,29 @@ async function runSagaDurabilityTests(): Promise<void> {
     );
     assert.ok(
       paymentSessionIdx,
-      "OrderSchema MUST declare an index on { paymentSessionId: 1 }",
+      "OrderSchema MUST declare a lookup index on { paymentSessionId: 1 }",
     );
-    assert.strictEqual(
+    assert.notStrictEqual(
       paymentSessionIdx[1]?.unique,
       true,
-      "OrderSchema paymentSessionId index MUST be unique: true",
+      "OrderSchema paymentSessionId index MUST be non-unique so { userId: 'hashed' } horizontal sharding is valid in MongoDB",
     );
     assert.deepStrictEqual(
       paymentSessionIdx[1]?.partialFilterExpression,
       { paymentSessionId: { $type: "string" } },
-      "paymentSessionId unique index MUST use partialFilterExpression { $type: 'string' } so COD orders with null remain valid",
+      "paymentSessionId lookup index MUST use partialFilterExpression { $type: 'string' }",
+    );
+
+    const idempIndexes = OrderIdempotency.schema.indexes();
+    const idempTtlIdx = idempIndexes.find(
+      ([fields, opts]) =>
+        (fields as Record<string, unknown>).createdAt === 1 &&
+        typeof opts?.expireAfterSeconds === "number" &&
+        opts.expireAfterSeconds > 0,
+    );
+    assert.ok(
+      idempTtlIdx,
+      "OrderIdempotency MUST declare a TTL index on createdAt while enforcing atomic uniqueness via _id = paymentSessionId",
     );
 
     const ackIndexes = SagaEarlyAck.schema.indexes();
@@ -318,12 +337,18 @@ async function runSagaDurabilityTests(): Promise<void> {
       }
       return null;
     };
-    Order.prototype.save = async function () {
+    (OrderIdempotency as any).create = async () => {
       const dupErr: any = new Error(
-        "E11000 duplicate key error collection: orders index: paymentSessionId_1",
+        "E11000 duplicate key error collection: orderidempotencies index: _id_",
       );
       dupErr.code = 11000;
       throw dupErr;
+    };
+    (OrderIdempotency as any).deleteOne = async () => ({ deletedCount: 1 });
+    Order.prototype.save = async function () {
+      throw new Error(
+        "Order.save should not run after OrderIdempotency E11000",
+      );
     };
 
     const dedupedOrder = await createOrder({
@@ -461,6 +486,8 @@ async function runSagaDurabilityTests(): Promise<void> {
     (Order as any).find = origOrderFind;
     (Order as any).findOneAndUpdate = origOrderFindOneAndUpdate;
     Order.prototype.save = origOrderSave;
+    (OrderIdempotency as any).create = origOrderIdempCreate;
+    (OrderIdempotency as any).deleteOne = origOrderIdempDeleteOne;
     (SagaEarlyAck as any).findOneAndUpdate = origSagaAckFindOneAndUpdate;
     (OutboxEvent as any).create = origOutboxCreate;
     OutboxEvent.prototype.save = origOutboxSave;

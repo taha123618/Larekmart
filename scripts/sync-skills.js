@@ -35,6 +35,12 @@ function copyDirRecursive(src, dest) {
     const srcPath = path.join(src, entry.name);
     const destPath = path.join(dest, entry.name);
 
+    // Skip existing symlinks in target mirrors (e.g. .claude/skills -> ../../.agents/skills)
+    // to prevent self-copy errors or overwriting symlink targets.
+    if (fs.existsSync(destPath) && fs.lstatSync(destPath).isSymbolicLink()) {
+      continue;
+    }
+
     if (entry.isDirectory()) {
       copyDirRecursive(srcPath, destPath);
     } else {

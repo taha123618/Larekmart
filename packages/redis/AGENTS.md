@@ -42,7 +42,7 @@ Scope rules for AI coding agents working in this package.
 - **Two layers, one implementation.** `createRedisService` is the service-facing facade; `createRedisClient`/`createKeyBuilder`/the helpers are the primitives it composes. Add behaviour to the primitives and surface it through the facade — never re-implement the singleton wiring inside a service.
 - **Prefix ownership is explicit.** `createRedisClient` is prefix-agnostic; `createRedisService`/`createKeyBuilder` is the only place a namespace prefix is applied. Do not add a `keyPrefix` client option — it previously existed and silently did nothing, which produced keys nobody expected.
 - **No global config singletons.** Callers pass their own URL, service name, and logger.
-- **Retry/backoff is a package default** (5 attempts, 2 s cap). A service should not re-declare it — override `maxRetries`/`maxRetryDelayMs` only for a measured reason.
+- **Persistent reconnect backoff is a package default** (capped exponential backoff up to 5 s — never permanently disconnecting on brief Redis restarts/failovers unless a caller explicitly passes a finite `maxRetries`).
 - **Best-effort reads and writes.** The helpers in `cache.ts` never throw, so an outage degrades to a miss; `checkRateLimit` deliberately throws so callers can choose to fail open or closed. Keep that split.
 - **Reads report their outcome, and `error` is not `miss`.** `cacheRead` exists so a caller can tell "nothing cached" from "Redis unreachable"; both used to surface as `null`, which made an outage look like a 0% hit rate. Any metric that counts cache reads must keep those three outcomes distinct (see `@repo/monitoring`'s `createCacheMetrics`). Prefer `cacheRead` over a raw `GET` anywhere the result is measured.
 - **Never leave a key without a TTL** in new helpers — a key with no expiry is an outage waiting to happen.
@@ -57,12 +57,8 @@ Scope rules for AI coding agents working in this package.
 
 ## 6. Local infrastructure
 
-- `packages/redis/docker-compose.yml` runs a single Redis 7 instance on
-  `localhost:6379` (the address every service's `REDIS_URL` defaults to).
-- Start it with `docker compose -f packages/redis/docker-compose.yml up -d`.
-- Redis is a **cache**, not a source of truth here: data does not need to survive a
-  restart, and every service is written to serve from PostgreSQL/OpenSearch when it is
-  unavailable. Do not add persistence requirements to this compose file.
+- **Dual-Redis architecture**: Larekmart isolates volatile Cache Redis (`REDIS_URL` / `REDIS_CACHE_URL`, port `6379`, `allkeys-lru`) from durable State Redis (`REDIS_STATE_URL`, port `6380`, `noeviction` + AOF) used for distributed locks, idempotency leases, leader election, replay guards, and outbox buffers.
+- `packages/redis/docker-compose.yml` provides a local standalone Cache Redis 7 instance on `localhost:6379`; full Dual-Redis (`redis` + `redis-state`) is provisioned in root `docker-compose.yml` and Kubernetes `infrastructure/kubernetes/base/data/redis-state.yaml`.
 
 ## 7. Verification
 

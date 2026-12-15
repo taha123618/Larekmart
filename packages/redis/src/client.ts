@@ -28,8 +28,10 @@ export function createRedisClient(
   if (existing) return existing;
 
   const log = logger ?? console;
-  const maxRetries = config.maxRetries ?? 5;
-  const maxDelay = config.maxRetryDelayMs ?? 2000;
+  // Default to persistent reconnection (Infinity) so brief Redis restarts or failovers
+  // never permanently disconnect a pod; callers may still pass a finite maxRetries.
+  const maxRetries = config.maxRetries ?? Number.POSITIVE_INFINITY;
+  const maxDelay = config.maxRetryDelayMs ?? 5000;
   const prefix = config.serviceName ? `[${config.serviceName}] ` : "";
 
   const client = new Redis(config.url, {
@@ -37,18 +39,22 @@ export function createRedisClient(
     maxRetriesPerRequest: 2,
     enableReadyCheck: true,
     retryStrategy(times: number) {
-      if (times > maxRetries) {
+      if (Number.isFinite(maxRetries) && times > maxRetries) {
         log.warn(
-          `${prefix}Redis retry limit (${maxRetries}) reached; backing off permanently`,
+          `${prefix}Redis retry limit (${maxRetries}) reached; stopping reconnect`,
           {
             url: config.url,
             attempts: times,
           },
         );
-        return null; // stop retrying
+        return null;
       }
-      const delay = Math.min(times * 100, maxDelay);
-      log.warn(`${prefix}Redis reconnecting in ${delay}ms`, { attempt: times });
+      const delay = Math.min(times * 200, maxDelay);
+      if (times <= 5 || times % 10 === 0) {
+        log.warn(`${prefix}Redis reconnecting in ${delay}ms`, {
+          attempt: times,
+        });
+      }
       return delay;
     },
   });

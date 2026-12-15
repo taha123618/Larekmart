@@ -63,6 +63,7 @@ export class ReservationRepository {
     promotionId: string,
     userId?: string,
     guestId?: string,
+    client: Pick<typeof db, "select"> = db,
   ): Promise<number> {
     if (!userId && !guestId) return 0;
 
@@ -70,7 +71,7 @@ export class ReservationRepository {
     let activeReservationsCount = 0;
 
     if (userId) {
-      const [rCount] = await db
+      const [rCount] = await client
         .select({ count: sql<number>`count(*)::int` })
         .from(promotionRedemptions)
         .where(
@@ -81,7 +82,7 @@ export class ReservationRepository {
         );
       redemptionsCount = rCount?.count ?? 0;
 
-      const [resCount] = await db
+      const [resCount] = await client
         .select({ count: sql<number>`count(*)::int` })
         .from(promotionReservations)
         .where(
@@ -94,7 +95,7 @@ export class ReservationRepository {
         );
       activeReservationsCount = resCount?.count ?? 0;
     } else if (guestId) {
-      const [resCount] = await db
+      const [resCount] = await client
         .select({ count: sql<number>`count(*)::int` })
         .from(promotionReservations)
         .where(
@@ -171,26 +172,18 @@ export class ReservationRepository {
         }
       }
 
-      // 4. Check per-customer limit
+      // 4. Check per-customer limit INSIDE the active transaction to prevent pool self-deadlock
       const maxPerCustomer = effectiveRules?.maxPerCustomer ?? 1;
       const currentCustomerUses = await this.getCustomerUsageCount(
         promo.id,
         input.userId,
         input.guestId,
+        tx as any,
       );
       if (currentCustomerUses >= maxPerCustomer) {
         throw new Error(
           `Customer usage limit of ${maxPerCustomer} exceeded for this promotion`,
         );
-      }
-
-      // 5. Check coupon limit if coupon provided
-      if (
-        coupon &&
-        coupon.maxRedemptions != null &&
-        coupon.redemptionsCount >= coupon.maxRedemptions
-      ) {
-        throw new Error(`Coupon code '${coupon.code}' usage limit reached`);
       }
 
       // 5. Reserve budget atomically
@@ -203,9 +196,15 @@ export class ReservationRepository {
         throw new Error("Promotion campaign budget exhausted");
       }
 
-      // 6. Increment coupon usage count on reservation
+      // 6. Atomically guard & increment coupon usage count inside tx (prevents over-redemption race)
       if (coupon) {
-        await couponRepository.incrementUsage(coupon.id, tx as any);
+        const incremented = await couponRepository.incrementUsage(
+          coupon.id,
+          tx as any,
+        );
+        if (!incremented) {
+          throw new Error(`Coupon code '${coupon.code}' usage limit reached`);
+        }
       }
 
       // 7. Insert reservation

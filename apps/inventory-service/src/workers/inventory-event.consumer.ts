@@ -175,6 +175,7 @@ export async function startInventoryEventConsumer(): Promise<void> {
             "Error processing payment.successful Kafka message in inventory-service",
             error,
           );
+          throw error;
         }
       },
     },
@@ -251,6 +252,7 @@ export async function startInventoryEventConsumer(): Promise<void> {
             "Error processing return.inspection.completed Kafka message in inventory-service",
             error,
           );
+          throw error;
         }
       },
     },
@@ -309,6 +311,7 @@ export async function startInventoryEventConsumer(): Promise<void> {
             "Error processing inventory.reservation.cancelled message in inventory-service",
             error,
           );
+          throw error;
         }
       },
     },
@@ -362,6 +365,7 @@ export async function startInventoryEventConsumer(): Promise<void> {
             "Error processing order.cancelled message in inventory-service",
             error,
           );
+          throw error;
         }
       },
     },
@@ -422,6 +426,7 @@ export async function startInventoryEventConsumer(): Promise<void> {
             "Error processing payment.failed message in inventory-service",
             error,
           );
+          throw error;
         }
       },
     },

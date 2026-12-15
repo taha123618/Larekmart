@@ -239,6 +239,15 @@ export const getProducts = async (req: Request, res: Response) => {
     }
   })();
 
+  const DEFAULT_PRODUCTS_LIMIT = 20;
+  const MAX_PRODUCTS_LIMIT = 100;
+  const parsedLimit =
+    limit !== undefined ? Number(limit) : DEFAULT_PRODUCTS_LIMIT;
+  const safeTake =
+    Number.isFinite(parsedLimit) && parsedLimit > 0
+      ? Math.min(Math.floor(parsedLimit), MAX_PRODUCTS_LIMIT)
+      : DEFAULT_PRODUCTS_LIMIT;
+
   const { result: products } = await measureAsync(
     "db.product.findMany",
     async () => {
@@ -251,7 +260,7 @@ export const getProducts = async (req: Request, res: Response) => {
           sellerId: sellerId ? (sellerId as string) : undefined,
         },
         orderBy,
-        take: limit ? Number(limit) : undefined,
+        take: safeTake,
       });
     },
   );

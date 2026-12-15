@@ -3,6 +3,8 @@ import mongoose from "mongoose";
 // Imported for its side effect: registering the model on the default connection, which
 // is the connection `syncIndexes()` walks. Keep this in step with the models in `src/`.
 import "./order-model";
+import "./order-idempotency-model";
+import "./outbox-model";
 import "./saga-ack-model";
 
 let isConnected = false;

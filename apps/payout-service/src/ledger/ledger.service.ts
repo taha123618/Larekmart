@@ -70,6 +70,7 @@ export class LedgerService {
   public async postBalancedTransaction(
     legs: LedgerTransactionLeg[],
     transactionId?: string,
+    txClient?: Pick<typeof db, "insert" | "update">,
   ): Promise<{ transactionId: string; entriesCount: number }> {
     if (legs.length < 2) {
       throw new Error("Double-entry transaction requires at least 2 legs");
@@ -99,9 +100,11 @@ export class LedgerService {
 
     const txnId = transactionId || `txn_${uuidv4()}`;
 
-    try {
+    const executeLegs = async (
+      executor: Pick<typeof db, "insert" | "update">,
+    ) => {
       for (const leg of legs) {
-        await db.insert(ledgerEntries).values({
+        await executor.insert(ledgerEntries).values({
           id: `ent_${uuidv4()}`,
           transactionId: txnId,
           accountId: leg.accountId,
@@ -120,7 +123,7 @@ export class LedgerService {
             ? new Decimal(leg.amount).toFixed(4)
             : new Decimal(leg.amount).negated().toFixed(4);
 
-        await db
+        await executor
           .update(ledgerAccounts)
           .set({
             currentBalance: sql`${ledgerAccounts.currentBalance} + ${delta}`,
@@ -128,10 +131,27 @@ export class LedgerService {
           })
           .where(eq(ledgerAccounts.id, leg.accountId));
       }
+    };
+
+    try {
+      if (txClient) {
+        await executeLegs(txClient);
+      } else {
+        await db.transaction(async (tx) => {
+          await executeLegs(tx);
+        });
+      }
     } catch (err) {
-      this.logger.warn(
-        `Could not persist transaction ${txnId} to DB (continuing in test mode): ${err}`,
-      );
+      if (process.env.NODE_ENV === "test") {
+        this.logger.warn(
+          `Could not persist transaction ${txnId} to DB (continuing in test mode): ${err}`,
+        );
+      } else {
+        this.logger.error(
+          `Failed to persist balanced ledger transaction ${txnId}: ${err}`,
+        );
+        throw err;
+      }
     }
 
     return { transactionId: txnId, entriesCount: legs.length };

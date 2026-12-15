@@ -93,16 +93,21 @@ export class CouponRepository {
   }
 
   /**
-   * Atomically increment redemptionsCount by 1
+   * Atomically increment redemptionsCount by 1 ONLY if under maxRedemptions.
+   * Returns true if incremented, false if the coupon has already reached its limit.
    */
-  async incrementUsage(couponId: string, client = db): Promise<void> {
-    await client
+  async incrementUsage(couponId: string, client = db): Promise<boolean> {
+    const updated = await client
       .update(couponCodes)
       .set({
         redemptionsCount: sql`${couponCodes.redemptionsCount} + 1`,
         updatedAt: new Date(),
       })
-      .where(eq(couponCodes.id, couponId));
+      .where(
+        sql`${couponCodes.id} = ${couponId} AND (${couponCodes.maxRedemptions} IS NULL OR ${couponCodes.redemptionsCount} < ${couponCodes.maxRedemptions})`,
+      )
+      .returning({ id: couponCodes.id });
+    return updated.length > 0;
   }
 
   /**

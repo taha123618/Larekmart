@@ -95,7 +95,7 @@ const OrderSchema = new Schema(
 // - `{ userId: "hashed" }`         -> MongoDB horizontal sharding key (distributes write I/O across cluster shards)
 // - `{ userId: 1, createdAt: -1 }`   -> Compound index covering user order history sorted by time (single-shard targeted)
 // - `{ createdAt: -1 }`            -> Timeline sorting and date-range metrics aggregation
-// - `{ paymentSessionId: 1 }`      -> Partial unique index for race-safe Stripe webhook idempotency (allows null for COD orders)
+// - `{ paymentSessionId: 1 }`      -> Non-unique partial lookup index (atomic uniqueness enforced via unsharded OrderIdempotency._id for Mongo hashed-shard compatibility)
 // - `{ sellerId: 1, createdAt: -1 }` -> Targeted seller order query index (mitigates cross-shard scatter-gather)
 // - `{ "products.sellerId": 1, createdAt: -1 }` -> Targeted multitenant product line-item queries across shards
 // - `{ status: 1, createdAt: -1 }` -> Saga confirmation timeout sweeper index
@@ -105,7 +105,6 @@ OrderSchema.index({ createdAt: -1 });
 OrderSchema.index(
   { paymentSessionId: 1 },
   {
-    unique: true,
     partialFilterExpression: { paymentSessionId: { $type: "string" } },
   },
 );

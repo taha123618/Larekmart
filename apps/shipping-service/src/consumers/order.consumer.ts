@@ -96,6 +96,7 @@ export const orderTopicHandlers = [
           "[OrderConsumer] Error handling order.created message:",
           error,
         );
+        throw error;
       }
     },
   },
@@ -126,6 +127,7 @@ export const orderTopicHandlers = [
           "[OrderConsumer] Error handling order.cancelled message:",
           error,
         );
+        throw error;
       }
     },
   },

@@ -30,6 +30,18 @@ function resolveBrokers(brokers?: string[] | string): string[] {
       .filter((b) => b.length > 0);
   }
 
+  const envBrokers =
+    typeof process !== "undefined"
+      ? process.env?.KAFKA_BROKERS || process.env?.KAFKA_BOOTSTRAP_SERVERS
+      : undefined;
+  if (envBrokers && envBrokers.trim().length > 0) {
+    const parsed = envBrokers
+      .split(",")
+      .map((b) => b.trim())
+      .filter((b) => b.length > 0);
+    if (parsed.length > 0) return parsed;
+  }
+
   return ["localhost:9094", "localhost:9095", "localhost:9096"];
 }
 
