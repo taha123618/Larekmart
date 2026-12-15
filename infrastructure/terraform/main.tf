@@ -31,6 +31,7 @@ module "database" {
 
   environment           = var.environment
   vpc_id                = module.vpc.vpc_id
+  vpc_cidr              = var.vpc_cidr
   database_subnet_ids   = module.vpc.database_subnet_ids
   eks_worker_subnet_ids = module.vpc.private_subnet_ids
   db_instance_class     = var.db_instance_class

@@ -216,7 +216,13 @@ class FraudService:
                     f"ip:{request.ipAddress}", request.userId
                 )
                 if distinct_on_ip > 5:
-                    signals.append("HIGH_IP_ACCOUNT_FANOUT")
+                    signals.append(
+                        SignalDetail(
+                            name="HIGH_IP_ACCOUNT_FANOUT",
+                            scoreDelta=15,
+                            reason=f"IP {request.ipAddress} observed across {distinct_on_ip} distinct accounts",
+                        )
+                    )
 
         if not rule_result.fail_mode_used:
             user_velocity = (

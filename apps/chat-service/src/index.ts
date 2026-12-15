@@ -4,7 +4,7 @@ import { env } from "./config/env.js";
 import { registerConversationRoutes } from "./routes/conversation.routes.js";
 import { registerMessageRoutes } from "./routes/message.routes.js";
 import { registerHealthRoutes } from "./routes/health.routes.js";
-import { initSocketIO } from "./websocket/chat.gateway.js";
+import { initSocketIO, closeSocketIO } from "./websocket/chat.gateway.js";
 import { closeDatabase } from "./db/connection.js";
 import { closeRedisClient } from "./middleware/idempotency.middleware.js";
 import { connectKafkaProducer, closeKafkaProducer } from "./kafka/producer.js";
@@ -62,6 +62,7 @@ export async function startServer() {
   // Graceful shutdown
   const shutdown = async (signal: string) => {
     console.log(`[ChatService] Received ${signal}, closing gracefully...`);
+    await closeSocketIO();
     await app.close();
     await closeDatabase();
     await closeRedisClient();

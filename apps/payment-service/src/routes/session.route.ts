@@ -71,30 +71,40 @@ sessionRoute.post("/create-checkout-session", shouldBeUser, async (c) => {
     }
   }
 
+  // Server-authoritative FX rate table (never trust client-supplied exchangeRate to shrink checkout totals)
+  const SERVER_FX_RATES: Record<string, number> = {
+    usd: 1.0,
+    pkr: 278.5,
+    eur: 0.92,
+    gbp: 0.79,
+    aed: 3.67,
+    sar: 3.75,
+    cad: 1.36,
+    aud: 1.53,
+    jpy: 154.0,
+  };
   const targetCurrency = (currency || "USD").toLowerCase();
-  const rate =
-    typeof exchangeRate === "number" && exchangeRate > 0 ? exchangeRate : 1.0;
+  const rate = SERVER_FX_RATES[targetCurrency];
+  if (!rate) {
+    return c.json(
+      { error: `Unsupported checkout currency: ${targetCurrency}` },
+      400,
+    );
+  }
 
   try {
     const lineItems = await Promise.all(
       cart.map(async (item) => {
-        let baseUsdUnitAmount = await getStripeProductPrice(item.id);
-        if (typeof baseUsdUnitAmount !== "number" || baseUsdUnitAmount <= 0) {
-          // Fallback: calculate price in cents from item price
-          if (
-            typeof item.price === "number" &&
-            !isNaN(item.price) &&
-            item.price > 0
-          ) {
-            baseUsdUnitAmount = Math.round(item.price * 100);
-          }
-        }
+        // SEC: Authoritative server-side Stripe product price only — never fall back to client-supplied item.price
+        const baseUsdUnitAmount = await getStripeProductPrice(item.id);
         if (
           typeof baseUsdUnitAmount !== "number" ||
           baseUsdUnitAmount <= 0 ||
           isNaN(baseUsdUnitAmount)
         ) {
-          throw new Error(`Valid price not found for product ID ${item.id}`);
+          throw new Error(
+            `Authoritative server price not found for product ID ${item.id}`,
+          );
         }
 
         // Convert base USD cents to target currency
@@ -185,11 +195,14 @@ sessionRoute.post("/create-checkout-session", shouldBeUser, async (c) => {
   }
 });
 
-sessionRoute.get("/:session_id", async (c) => {
+sessionRoute.get("/:session_id", shouldBeUser, async (c) => {
   const session_id = c.req.param("session_id");
   if (!session_id || !/^cs_[a-zA-Z0-9_]+$/.test(session_id)) {
     return c.json({ error: "Invalid session ID format" }, 400);
   }
+
+  const requesterId = c.get("userId");
+  const requesterRole = c.get("userRole");
 
   try {
     const { result: session } = await measureAsync(
@@ -200,6 +213,17 @@ sessionRoute.get("/:session_id", async (c) => {
         });
       },
     );
+
+    const ownerId =
+      session.client_reference_id || session.metadata?.userId || null;
+    if (
+      requesterRole !== "admin" &&
+      ownerId &&
+      requesterId &&
+      ownerId !== requesterId
+    ) {
+      return c.json({ error: "Forbidden" }, 403);
+    }
 
     return c.json({
       status: session.status,

@@ -660,3 +660,13 @@ When working with ML services (`fraud-service`, `recommendation-service`) or ML 
 - **Local MLOps Stack**: Start MLflow (`:5001`), MinIO S3 (`:9002/:9003`), and Postgres via `docker compose -f docker-compose.mlops.yml up -d`.
 - **Kubernetes ML Infrastructure**: Maintain PSS `restricted` compliance, least-privilege RBAC (`mlops-rbac.yaml`), Zero-Trust `NetworkPolicy` (`mlops-network-policy.yaml`), scheduled `CronJob`s (`retraining-cronjobs.yaml`), and GPU templates (`gpu-inference-template.yaml`) under `infrastructure/kubernetes/base/mlops/`.
 - **Single-Command Verification**: Run `pnpm audit:mlops` before merging ML or MLOps changes (validates Kustomize, Compose, Trivy IaC/Dockerfiles, and all Python ML test suites). See `docs/MLOPS-ARCHITECTURE-AND-RUNBOOKS.md`.
+
+---
+
+## 24. Hardened Infrastructure Guardrails & Active IaC Hotspots
+
+- **Debezium CDC Parity**: Both `infrastructure/cdc/debezium/*/application.properties` and `infrastructure/kubernetes/base/messaging/debezium-cdc.yaml` enforce RF=3 offset storage, `acks=all`, `enable.idempotence=true`, `filtered` publication mode, `heartbeat.interval.ms=10000`, `x-event-id` header placement, K8s `larekmart-secrets` + `POSTGRES_HOST`, and `/q/health/{started,live,ready}` probes.
+- **Database Connection Budget**: Shared PostgreSQL (`max_connections=300`) behind PgBouncer (`max_user_connections=250`, shared pool sum `244`, `query_wait_timeout=15s`, >= 50 reserved headroom) — enforced by `packages/kafka/tests/architecture-governance.test.ts`.
+- **100% K8s Deployment Compliance**: All 36/36 base K8s Deployments (including `email-service` on `:8030` with `RollingUpdate`) enforce CPU/memory requests/limits, `livenessProbe`, `readinessProbe`, and non-root `securityContext`.
+- **Phase 2/3 Load & Chaos Suites**: Run `infrastructure/load-tests/{flash-sale,gateway-and-home,checkout-and-db-saturation,websocket-concurrency}-k6.js` and `infrastructure/chaos/{kafka-broker-kill,redis-state-failover,...}.yaml`.
+- **Tracked IaC / CI Open Hotspots (see `docs/CODEBASE-CONTEXT-INDEX.md`)**: Fix Terraform/Ansible hardcoded `10.0.0.0/16` CIDRs (dev `10.10.0.0/16`, prod `10.20.0.0/16`), CD migration `DATABASE_URL`/`MYSQL_URL` bindings, `production.yml` `curl || true` dead rollback, `fraud-service` Docker context, Go `1.27`/`1.22` skew, `commission-service` root Dockerfile, PgBouncer baked `userlist.txt`, and bypassed CI security gates.

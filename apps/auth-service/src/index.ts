@@ -70,6 +70,15 @@ app.get("/health", async (req: Request, res: Response) => {
   return res.status(statusCode).json(report);
 });
 
+app.get("/health/ready", async (req: Request, res: Response) => {
+  const report = await health.runChecks();
+  const statusCode = report.status === "unhealthy" ? 503 : 200;
+  return res.status(statusCode).json({
+    ...report,
+    ready: statusCode === 200,
+  });
+});
+
 app.get("/metrics", (req: Request, res: Response) => {
   res.setHeader("Content-Type", "text/plain; version=0.0.4");
   return res.send(metrics.toPrometheus());

@@ -284,11 +284,11 @@ jobs:
         run: |
           if [ -n "${KUBECONFIG_DATA}" ]; then
             echo "Probing Production Ingress and Health routes..."
-            curl -f --retry 5 --retry-delay 5 "${PROD_STORE_URL}/" || true
-            curl -f --retry 5 --retry-delay 5 "${PROD_API_URL}/api/v1/products/health" || true
-            curl -f --retry 5 --retry-delay 5 "${PROD_API_URL}/api/v1/catalog/health" || true
-            curl -f --retry 5 --retry-delay 5 "${PROD_API_URL}/api/v1/inventory/health" || true
-            curl -f --retry 5 --retry-delay 5 "${PROD_API_URL}/api/v1/orders/health" || true
+            curl -fsS --retry 5 --retry-delay 5 "${PROD_STORE_URL}/" > /dev/null
+            curl -fsS --retry 5 --retry-delay 5 "${PROD_API_URL}/api/v1/products/health" > /dev/null
+            curl -fsS --retry 5 --retry-delay 5 "${PROD_API_URL}/api/v1/catalog/health" > /dev/null
+            curl -fsS --retry 5 --retry-delay 5 "${PROD_API_URL}/api/v1/inventory/health" > /dev/null
+            curl -fsS --retry 5 --retry-delay 5 "${PROD_API_URL}/api/v1/orders/health" > /dev/null
             echo "Production post-deployment verification finished."
           else
             echo "Skipping live endpoint verification: KUBECONFIG_PRODUCTION is not populated."

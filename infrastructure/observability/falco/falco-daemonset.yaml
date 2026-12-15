@@ -38,6 +38,13 @@ spec:
           env:
             - name: FALCO_BPF_PROBE
               value: ""
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
           volumeMounts:
             - mountPath: /etc/falco/rules.d
               name: rules-volume
@@ -47,8 +54,8 @@ spec:
             - mountPath: /host/dev
               name: dev-fs
               readOnly: true
-            - mountPath: /var/run/docker.sock
-              name: docker-sock
+            - mountPath: /host/run/containerd/containerd.sock
+              name: containerd-sock
               readOnly: true
       volumes:
         - name: rules-volume
@@ -60,6 +67,6 @@ spec:
         - name: dev-fs
           hostPath:
             path: /dev
-        - name: docker-sock
+        - name: containerd-sock
           hostPath:
-            path: /var/run/docker.sock
+            path: /run/containerd/containerd.sock

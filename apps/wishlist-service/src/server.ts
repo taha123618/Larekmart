@@ -1,7 +1,13 @@
 import { buildApp } from "./app.js";
 import { env } from "./config/env.js";
-import { initProducer } from "./events/producers/wishlist.producer.js";
-import { startKafkaConsumers } from "./events/consumers/index.js";
+import {
+  initProducer,
+  disconnectProducer,
+} from "./events/producers/wishlist.producer.js";
+import {
+  startKafkaConsumers,
+  stopKafkaConsumers,
+} from "./events/consumers/index.js";
 import { runMigrations } from "./db/migrate.js";
 import { pool } from "./db/connection.js";
 import { redis } from "./utils/redis.js";
@@ -50,6 +56,7 @@ export async function startServer() {
       );
       try {
         await app.close();
+        await Promise.allSettled([stopKafkaConsumers(), disconnectProducer()]);
         await pool.end();
         await redis.close();
         logger.info("[wishlist-service] Graceful shutdown complete.");

@@ -14,22 +14,28 @@ export async function startKafka(): Promise<void> {
     await taxEventProducer.connect();
     await consumer.connect();
 
+    const unwrap = (msg: any) =>
+      msg && typeof msg === "object" && "value" in msg ? msg.value : msg;
+
     await consumer.subscribe([
       {
         topicName: "order.created",
-        topicHandler: handleOrderCreatedEvent,
+        topicHandler: async (msg: any) => handleOrderCreatedEvent(unwrap(msg)),
       },
       {
         topicName: "order.cancelled",
-        topicHandler: handleOrderCancelledEvent,
+        topicHandler: async (msg: any) =>
+          handleOrderCancelledEvent(unwrap(msg)),
       },
       {
         topicName: "product.tax-category.updated",
-        topicHandler: handleProductTaxCategoryUpdatedEvent,
+        topicHandler: async (msg: any) =>
+          handleProductTaxCategoryUpdatedEvent(unwrap(msg)),
       },
       {
         topicName: "tax.rules.updated",
-        topicHandler: handleTaxRulesUpdatedEvent,
+        topicHandler: async (msg: any) =>
+          handleTaxRulesUpdatedEvent(unwrap(msg)),
       },
     ]);
 

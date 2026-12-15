@@ -211,3 +211,9 @@ Before merging any code changes or releasing new features, verify that:
 - [ ] **Strict CORS & Security Headers**: CORS policies use strict allowlists without wildcard origins when cookies/auth headers are present. Standard security headers are emitted on all HTTP responses.
 - [ ] **Secrets Hygiene**: No secrets, credentials, or `.env` files are committed. Production secrets are loaded from secret stores (External Secrets Operator).
 - [ ] **Security Testing**: `pnpm test:dast` passes 100% of attack categories, and monorepo security tests pass cleanly.
+- [ ] **Zero-Trust Socket & Auth Rules (Wave-2 Audit Checkpoints — see `docs/CODEBASE-CONTEXT-INDEX.md`)**:
+  - Never grant admin/internal WebSocket room privileges (`ticket:<id>:internal`) from gateway transport header `x-internal-secret` — gate strictly on verified `isAdmin` (`apps/support-service/src/realtime/realtime.service.ts:267`).
+  - Never mint local HS256 JWTs without password verification or with hardcoded fallback secrets (`apps/seller-service/src/routes/seller.routes.ts:193-200`), and never trust unverified base64 JWT cookies in frontend route middleware (`apps/seller/app/middleware/seller-access.ts:34-48`).
+  - Never pass raw `req.body` directly to Prisma `.update()` (`apps/product-service/src/controllers/product.controller.ts:113-142`) or fall back to client-supplied `item.price`/`exchangeRate` on Stripe error (`apps/payment-service/src/routes/session.route.ts:82-91`).
+  - Never broadcast user-private shipment GPS/tracking PII via `BroadcastAll` (`apps/notification-service/internal/consumers/domain_events.go:230-252`).
+  - Never bake plaintext DB credentials into container images (`docker/pgbouncer/userlist.txt`) or bypass CI security gates with `continue-on-error: true` / `exit-code: "0"`.

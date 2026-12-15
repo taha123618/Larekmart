@@ -15,10 +15,17 @@ def get_engine() -> AsyncEngine:
     global _engine
     if _engine is None:
         settings = get_settings()
+        connect_args = (
+            {"statement_cache_size": 0}
+            if "asyncpg" in settings.database_url
+            else {}
+        )
         _engine = create_async_engine(
             settings.database_url,
             pool_size=settings.DB_POOL_SIZE,
             max_overflow=settings.DB_MAX_OVERFLOW,
+            pool_pre_ping=True,
+            connect_args=connect_args,
             echo=settings.DB_ECHO,
             future=True,
         )

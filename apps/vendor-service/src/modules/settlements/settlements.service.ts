@@ -367,16 +367,23 @@ export class SettlementsService {
 
     let releasedTotal = 0;
 
+    let releasedCount = 0;
+
     for (const item of matured) {
+      let claimed = false;
       await this.prisma.$transaction(async (tx) => {
-        // Mark as released
-        await tx.vendorEscrowLedger.update({
-          where: { id: item.id },
+        // Atomic conditional state transition prevents concurrent pods from double-releasing escrow
+        const updated = await tx.vendorEscrowLedger.updateMany({
+          where: { id: item.id, status: "HELD_IN_ESCROW" },
           data: {
             status: "RELEASED",
             releasedAt: now,
           },
         });
+        if (updated.count === 0) {
+          return;
+        }
+        claimed = true;
 
         // Debit escrow, credit available balance & lifetime earnings
         await tx.vendorBalance.update({
@@ -389,6 +396,8 @@ export class SettlementsService {
         });
       });
 
+      if (!claimed) continue;
+      releasedCount++;
       releasedTotal += item.netAmount.toNumber();
 
       await this.kafka.emitEvent("vendor.escrow.released", {
@@ -403,10 +412,10 @@ export class SettlementsService {
     }
 
     this.logger.log(
-      `Released ${matured.length} escrow items totaling PKR ${releasedTotal.toLocaleString()}`,
+      `Released ${releasedCount} escrow items totaling PKR ${releasedTotal.toLocaleString()}`,
     );
 
-    return { count: matured.length, releasedTotal };
+    return { count: releasedCount, releasedTotal };
   }
 
   /**
@@ -422,13 +431,14 @@ export class SettlementsService {
 
     for (const item of items) {
       await this.prisma.$transaction(async (tx) => {
-        await tx.vendorEscrowLedger.update({
-          where: { id: item.id },
+        const reversed = await tx.vendorEscrowLedger.updateMany({
+          where: { id: item.id, status: "HELD_IN_ESCROW" },
           data: {
             status: "REFUNDED_RETURN",
             disputeReason: reason || "Customer Return Approved",
           },
         });
+        if (reversed.count === 0) return;
 
         await tx.vendorBalance.update({
           where: { vendorId: item.vendorId },
@@ -459,23 +469,25 @@ export class SettlementsService {
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
-      const balance = await tx.vendorBalance.findUnique({
-        where: { vendorId },
-      });
-
-      if (!balance || balance.availableBalance.lessThan(amountDec)) {
-        throw new BadRequestException(
-          `Insufficient available balance. Requested: ${amountDec.toNumber()}, Available: ${balance ? balance.availableBalance.toNumber() : 0}`,
-        );
-      }
-
-      // 2. Atomically reserve funds from available balance
-      await tx.vendorBalance.update({
-        where: { vendorId },
+      // Atomic conditional debit prevents TOCTOU negative-balance overdraws across concurrent requests
+      const debited = await tx.vendorBalance.updateMany({
+        where: {
+          vendorId,
+          availableBalance: { gte: amountDec },
+        },
         data: {
           availableBalance: { decrement: amountDec },
         },
       });
+
+      if (debited.count === 0) {
+        const balance = await tx.vendorBalance.findUnique({
+          where: { vendorId },
+        });
+        throw new BadRequestException(
+          `Insufficient available balance. Requested: ${amountDec.toNumber()}, Available: ${balance ? balance.availableBalance.toNumber() : 0}`,
+        );
+      }
 
       // 3. Create Payout Request record
       const payoutReq = await tx.vendorPayoutRequest.create({

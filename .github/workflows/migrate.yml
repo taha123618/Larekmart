@@ -137,12 +137,14 @@ jobs:
         if: github.event.inputs.action == 'deploy' && env.TAX_DATABASE_URL != ''
         run: pnpm --filter tax-service db:deploy
         env:
+          DATABASE_URL: ${{ env.TAX_DATABASE_URL }}
           MYSQL_URL: ${{ env.TAX_DATABASE_URL }}
 
       - name: Run return-service (MySQL Drizzle) migrations (Stage 2)
         if: github.event.inputs.action == 'deploy' && env.RETURN_DATABASE_URL != ''
         run: pnpm --filter return-service db:deploy
         env:
+          DATABASE_URL: ${{ env.RETURN_DATABASE_URL }}
           MYSQL_URL: ${{ env.RETURN_DATABASE_URL }}
 
       - name: Run support-db migrations (Stage 2)

@@ -7,7 +7,8 @@ export const returnTopicHandlers = [
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     topicHandler: async (message: any) => {
       try {
-        const payload = message.value as ReturnShipmentRequestedPayload;
+        const payload = (message?.value ??
+          message) as ReturnShipmentRequestedPayload;
         if (!payload || !payload.returnId) {
           console.warn(
             "[ReturnConsumer] Received return.shipment.requested event without returnId, skipping",

@@ -11,7 +11,7 @@ const logger = createLogger("payment-service:outbox");
 export const PAYMENT_OUTBOX_PENDING_KEY = "payment:outbox:pending";
 export const PAYMENT_OUTBOX_DEAD_KEY = "payment:outbox:dead";
 export const PAYMENT_OUTBOX_LEADER_KEY = "payment:outbox:sweeper:leader";
-export const PAYMENT_OUTBOX_LEADER_TTL_MS = 10_000;
+export const PAYMENT_OUTBOX_LEADER_TTL_MS = 30_000;
 export const PAYMENT_OUTBOX_MAX_ATTEMPTS = 10;
 export const PAYMENT_OUTBOX_WORKER_ID = `${process.env.HOSTNAME || os.hostname() || "payment-worker"}:${process.pid}:${randomUUID().slice(0, 8)}`;
 

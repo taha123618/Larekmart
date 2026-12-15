@@ -110,7 +110,32 @@ export const updateProduct = async (req: Request, res: Response) => {
     });
   }
 
-  const data: Prisma.ProductUpdateInput = req.body;
+  const UpdateProductSchema = ProductFormSchema.partial();
+  const rawBody = (
+    req.body && typeof req.body === "object" ? req.body : {}
+  ) as Record<string, unknown>;
+  const taxCategoryCode =
+    typeof rawBody.taxCategoryCode === "string" &&
+    rawBody.taxCategoryCode.trim().length > 0
+      ? rawBody.taxCategoryCode.trim()
+      : undefined;
+
+  const parsedUpdate = UpdateProductSchema.safeParse(rawBody);
+  if (!parsedUpdate.success) {
+    return res.status(400).json({
+      message: "Validation failed",
+      errors: parsedUpdate.error.flatten().fieldErrors,
+    });
+  }
+
+  const { categorySlug, ...allowedFields } = parsedUpdate.data;
+  const data: Prisma.ProductUpdateInput = {
+    ...allowedFields,
+    ...(categorySlug ? { category: { connect: { slug: categorySlug } } } : {}),
+    ...(isAdmin && typeof rawBody.sellerId === "string"
+      ? { sellerId: rawBody.sellerId }
+      : {}),
+  };
 
   const { result: updatedProduct } = await measureAsync(
     "db.product.update",
@@ -129,13 +154,13 @@ export const updateProduct = async (req: Request, res: Response) => {
           },
         });
 
-        if (req.body.taxCategoryCode) {
+        if (taxCategoryCode) {
           await tx.outboxEvent.create({
             data: {
               topic: "product.tax-category.updated",
               payload: {
                 productId: String(productId),
-                taxCategoryCode: String(req.body.taxCategoryCode),
+                taxCategoryCode,
               },
             },
           });
@@ -293,9 +318,8 @@ export const getProducts = async (req: Request, res: Response) => {
   );
 
   for (const p of products) registerKnownProductId(p.id);
-  if (!query.category && !query.search && !query.limit && !query.sellerId) {
-    markProductBloomWarmed(true);
-  }
+  // NOTE: Never call markProductBloomWarmed(true) from a paginated top-20 listing,
+  // or GET /products/:id would falsely return null for existing products #21+.
   await setCachedProducts(query, products);
   res.status(200).json(products);
 };

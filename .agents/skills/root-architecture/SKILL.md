@@ -138,3 +138,20 @@ consistency). E.g. a product change in Postgres is mirrored to Stripe via
 3. Check `docs/DEPENDENCIES.md` if your change touches package boundaries or public APIs.
 4. If you touch an event, update producers, consumers, `@repo/types`, and
    `docs/EVENT-DRIVEN-ARCHITECTURE.md` together.
+
+## Persistent Context Index & Hardened Architecture Invariants
+
+Before scanning multiple services or packages, read these authoritative indexes first so you never re-audit already mapped modules:
+
+- **`docs/CODEBASE-CONTEXT-INDEX.md`** — Zero-rescan map of all 32 apps, 17 packages, IaC stacks, CI workflows, verified guardrails, and known open hotspots (`W2-01`–`W2-29`).
+- **`docs/ARCHITECTURE-FINDINGS-REPORT.md`** — Verified Wave-1 fixes (`F-01`–`F-11`) and ranked Wave-2 P0/P1/P2 backlog with exact `file:line` citations.
+- **`docs/ARCHITECTURE-AUDIT-LEDGER.md`** — Chronological audit remediation ledger.
+
+### Mandatory Cross-Cutting Invariants (CI-Enforced)
+
+1. **Order Saga Atomicity & Crash-Safe Early ACKs**: `order-service` persists `pending_confirmation -> confirmed` + `OutboxEvent("order.confirmed")` inside a single MongoDB replica-set transaction (with standalone `confirmedOutboxDispatched: false` partial-index recovery sweeper) and consumes `SagaEarlyAck` via two-phase lease claim (`claimEarlyAck` -> persist Order -> `finalizeEarlyAck`).
+2. **Partition-to-KEDA Scaling Ceiling**: Every KEDA `ScaledObject` `maxReplicaCount` must remain `<= getTopicPartitionCount(topic)` (`packages/kafka/tests/partition-keda-alignment.test.ts`).
+3. **Tri-Runtime Event Contracts**: Changes to cross-language Kafka events must update `packages/kafka/src/init-schemas.ts` (14 Karapace subjects) and `packages/kafka/schemas/fixtures/cross-language-events.json`, validated across Node.js, Go, and Python (plain JSON + 5-byte Confluent wire format).
+4. **CDC & Polling Outbox Parity**: Both Debezium CDC (`inventory_db`, `payout_db`) and polling outboxes enforce `acks=all`, `x-event-id` correlation headers, and symmetrical Alertmanager rules (`packages/kafka/tests/outbox-cdc-consistency.test.ts`).
+5. **BoundedStateMap Caveat**: `BoundedStateMap.get()` reads local process RAM only and requires `.hydrate()` + cross-pod sync (or PostgreSQL/Redis Hash storage) — never use it unhydrated for authoritative multi-replica financial, governance, or RBAC state.
+6. **Zero Direct Service-to-Service HTTP & 100% K8s Probe/Resource Compliance**: Enforced by `packages/kafka/tests/architecture-governance.test.ts`.

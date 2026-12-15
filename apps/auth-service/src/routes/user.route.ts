@@ -67,16 +67,23 @@ router.post("/", async (req, res) => {
     );
 
     logger.info(`User created in Clerk with ID: ${user.id}`);
-    producer.send("user.created", {
-      value: {
-        userId: user.id,
-        username: user.username,
-        email: user.emailAddresses[0]?.emailAddress,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        isSeller: Boolean(user.publicMetadata?.isSeller),
-      },
-    });
+    try {
+      await producer.send("user.created", {
+        value: {
+          userId: user.id,
+          username: user.username,
+          email: user.emailAddresses[0]?.emailAddress,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          isSeller: Boolean(user.publicMetadata?.isSeller),
+        },
+      });
+    } catch (kafkaErr) {
+      logger.error(
+        `Failed to publish user.created event for user ${user.id}`,
+        kafkaErr,
+      );
+    }
     return res.status(201).json(user);
   } catch (error) {
     logger.error("Failed to create user in Clerk", error);
@@ -101,11 +108,18 @@ router.delete("/:id", async (req, res) => {
     );
 
     logger.info(`User deleted from Clerk with ID: ${id}`);
-    producer.send("user.deleted", {
-      value: {
-        userId: id.trim(),
-      },
-    });
+    try {
+      await producer.send("user.deleted", {
+        value: {
+          userId: id.trim(),
+        },
+      });
+    } catch (kafkaErr) {
+      logger.error(
+        `Failed to publish user.deleted event for user ${id}`,
+        kafkaErr,
+      );
+    }
     return res.status(200).json(user);
   } catch (error) {
     logger.error(`Failed to delete user ${id}`, error);

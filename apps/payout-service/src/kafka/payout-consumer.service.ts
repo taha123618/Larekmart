@@ -223,8 +223,23 @@ export class PayoutConsumerService implements OnModuleInit, OnModuleDestroy {
     );
 
     const currency = payload.currency || "PKR";
-    const commissionAmount = payload.totalCommission || 0;
-    const sellerId = `seller_order_${payload.orderId}`;
+    const rawPayload = payload as unknown as Record<string, unknown>;
+    const sellerId =
+      (typeof rawPayload.sellerId === "string" && rawPayload.sellerId.trim()) ||
+      `seller_order_${payload.orderId}`;
+    // Credit the seller's net payout (never the platform's commission fee)
+    const netSellerPayout = Number(
+      rawPayload.netSellerPayout ??
+        rawPayload.netVendorPayout ??
+        payload.totalCommission ??
+        0,
+    );
+    if (!Number.isFinite(netSellerPayout) || netSellerPayout <= 0) {
+      this.logger.warn(
+        `Skipping zero/invalid netSellerPayout accrual for order ${payload.orderId} seller ${sellerId}`,
+      );
+      return;
+    }
 
     try {
       const escrowAccountId = await this.ledgerService.getOrCreateAccount(
@@ -243,23 +258,23 @@ export class PayoutConsumerService implements OnModuleInit, OnModuleDestroy {
           {
             accountId: escrowAccountId,
             entryType: "CREDIT",
-            amount: commissionAmount,
+            amount: netSellerPayout,
             currency,
             referenceType: "ORDER_COMMISSION_ACCRUAL",
             referenceId: payload.orderId,
-            description: `Order ${payload.orderId} earnings settlement`,
+            description: `Order ${payload.orderId} net seller earnings settlement`,
           },
           {
             accountId: commissionAccountId,
             entryType: "DEBIT",
-            amount: commissionAmount,
+            amount: netSellerPayout,
             currency,
             referenceType: "ORDER_COMMISSION_ACCRUAL",
             referenceId: payload.orderId,
-            description: `Order ${payload.orderId} platform commission fee`,
+            description: `Order ${payload.orderId} settlement clearing debit`,
           },
         ],
-        `txn_accrual_${payload.orderId}`,
+        `txn_accrual_${payload.orderId}_${sellerId}`,
       );
     } catch (err) {
       this.logger.error(

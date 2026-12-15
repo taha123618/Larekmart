@@ -238,3 +238,8 @@ Before submitting or merging code changes:
 - [ ] Negative and boundary test cases are included for any new business logic.
 - [ ] Independent test fixtures with clean teardown (zero database pollution).
 - [ ] `pnpm audit:mlops` passes (K8s MLOps manifests, Trivy, `fraud-service` & `recommendation-service` ML suites, and Ruff lint) when touching AI/ML services.
+- [ ] **Architecture & Cross-Language Contract Gates**:
+  - `pnpm --filter @repo/kafka test` passes all 10 suites including `partition-keda-alignment.test.ts`, `cross-language-contracts.test.ts`, `outbox-cdc-consistency.test.ts`, and `architecture-governance.test.ts`.
+  - `pnpm --filter @repo/monitoring test` passes `metrics-cardinality.test.ts`.
+  - Go `-race` tests (`apps/notification-service`, `apps/analytic-service`) and Python `pytest` (`apps/fraud-service`, `apps/recommendation-service`) pass cross-language contract compatibility suites against `packages/kafka/schemas/fixtures/cross-language-events.json`.
+  - `pnpm --filter order-service test` passes Tests 1–11 in `saga-durability-and-reconciliation.test.ts` (atomic confirmation TX, two-phase early ACK lease recovery, stuck-refund reconciliation).

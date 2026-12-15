@@ -155,15 +155,35 @@ export const handleProductUpdated = async (
 
       const updatedResult = await Cart.updateMany(
         { status: "active", "items.productId": targetId },
-        {
-          $set: {
-            "items.$[elem].unitPrice": payload.price,
-            "items.$[elem].subtotal": {
-              $multiply: ["$items.$[elem].quantity", payload.price],
+        [
+          {
+            $set: {
+              items: {
+                $map: {
+                  input: "$items",
+                  as: "item",
+                  in: {
+                    $cond: [
+                      { $eq: ["$$item.productId", targetId] },
+                      {
+                        $mergeObjects: [
+                          "$$item",
+                          {
+                            unitPrice: payload.price,
+                            subtotal: {
+                              $multiply: ["$$item.quantity", payload.price],
+                            },
+                          },
+                        ],
+                      },
+                      "$$item",
+                    ],
+                  },
+                },
+              },
             },
           },
-        },
-        { arrayFilters: [{ "elem.productId": targetId }] },
+        ],
       );
 
       for (const c of affectedCarts) {
@@ -318,15 +338,35 @@ export const handlePriceUpdated = async (payload: {
     if (affectedCarts.length > 0) {
       const updatedResult = await Cart.updateMany(
         { status: "active", "items.productId": targetId },
-        {
-          $set: {
-            "items.$[elem].unitPrice": priceValue,
-            "items.$[elem].subtotal": {
-              $multiply: ["$items.$[elem].quantity", priceValue],
+        [
+          {
+            $set: {
+              items: {
+                $map: {
+                  input: "$items",
+                  as: "item",
+                  in: {
+                    $cond: [
+                      { $eq: ["$$item.productId", targetId] },
+                      {
+                        $mergeObjects: [
+                          "$$item",
+                          {
+                            unitPrice: priceValue,
+                            subtotal: {
+                              $multiply: ["$$item.quantity", priceValue],
+                            },
+                          },
+                        ],
+                      },
+                      "$$item",
+                    ],
+                  },
+                },
+              },
             },
           },
-        },
-        { arrayFilters: [{ "elem.productId": targetId }] },
+        ],
       );
 
       for (const c of affectedCarts) {

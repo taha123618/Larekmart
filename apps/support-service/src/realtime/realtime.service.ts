@@ -261,10 +261,11 @@ export class RealtimeService implements OnModuleDestroy {
         }
 
         // Object-level authorization for joining ticket rooms
+        // SEC: Never grant internal/admin room privileges based on gateway transport `isInternal`.
         socket.on("join:ticket", async (ticketId: string) => {
           if (!ticketId) return;
 
-          if (socket.data?.isAdmin || socket.data?.isInternal) {
+          if (socket.data?.isAdmin) {
             socket.join(`ticket:${ticketId}`);
             socket.join(`ticket:${ticketId}:internal`);
             return;

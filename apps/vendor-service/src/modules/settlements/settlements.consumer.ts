@@ -58,13 +58,7 @@ export class SettlementsConsumer implements OnModuleInit, OnModuleDestroy {
       await this.consumer.connect();
       await this.consumer.subscribe([
         {
-          topicName: "order.created",
-          topicHandler: async (message: any) => {
-            const payload = message?.value as Record<string, any>;
-            if (payload) await this.handleOrderPayment(payload);
-          },
-        },
-        {
+          // Subscribe strictly to canonical payment.successful (avoid double-crediting with order.created)
           topicName: "payment.successful",
           topicHandler: async (message: any) => {
             const payload = message?.value as Record<string, any>;

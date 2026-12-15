@@ -12,6 +12,7 @@ import { db } from "./db/client.js";
  * image processing runs in media-worker (independently scalable).
  */
 const port = Number.parseInt(process.env.PORT ?? "8013", 10);
+let httpServer: ReturnType<typeof serve> | null = null;
 
 async function start(): Promise<void> {
   const app = createApp();
@@ -33,6 +34,7 @@ async function start(): Promise<void> {
             await handleProductMediaClaim("product.created", message, db);
           } catch (error) {
             logger.error("Failed handling product.created media claim", error);
+            throw error;
           }
         },
       },
@@ -43,6 +45,7 @@ async function start(): Promise<void> {
             await handleProductMediaClaim("product.updated", message, db);
           } catch (error) {
             logger.error("Failed handling product.updated media claim", error);
+            throw error;
           }
         },
       },
@@ -56,6 +59,7 @@ async function start(): Promise<void> {
               "Failed handling user.avatar_uploaded media claim",
               error,
             );
+            throw error;
           }
         },
       },
@@ -68,13 +72,19 @@ async function start(): Promise<void> {
     );
   }
 
-  serve({ fetch: app.fetch, port }, () => {
+  httpServer = serve({ fetch: app.fetch, port }, () => {
     logger.info(`media-service listening on port ${port}`);
   });
 }
 
 async function stop(signal: string): Promise<void> {
   logger.info(`Received ${signal}, shutting down media-service...`);
+  if (httpServer) {
+    await new Promise<void>((resolve) => {
+      httpServer?.close(() => resolve());
+    });
+    httpServer = null;
+  }
   try {
     await consumer.disconnect();
   } catch (error) {

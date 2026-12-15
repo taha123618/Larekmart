@@ -24,39 +24,16 @@ export class CommissionEventConsumer {
 
       await kafkaConsumer.subscribe([
         {
-          topicName: "order.created",
+          // Subscribe to single canonical confirmation event (avoids double-accruing on order.created + payment.successful)
+          topicName: "order.confirmed",
           topicHandler: async (message) => {
             const payload = unwrapPayload(message);
             const orderId = String(payload.orderId || payload.id || "");
-            const items = payload.items as Array<Record<string, unknown>>;
-            if (orderId && Array.isArray(items) && items.length > 0) {
-              const formattedItems = items.map((i, idx) => ({
-                orderItemId: String(i.orderItemId || i.id || `item_${idx}`),
-                productId: String(i.productId || i.id || ""),
-                categoryId: String(i.categoryId || "cat_default"),
-                sellerId: String(
-                  i.sellerId || payload.sellerId || "seller_default",
-                ),
-                itemPrice: Number(i.price || i.itemPrice || 0),
-                quantity: Number(i.quantity || 1),
-              }));
-
-              await commissionService.accrueOrderCommissions(
-                orderId,
-                formattedItems,
-                String(payload.currency || "PKR"),
-              );
-            }
-          },
-        },
-        {
-          topicName: "payment.successful",
-          topicHandler: async (message) => {
-            const payload = unwrapPayload(message);
-            const orderId = String(payload.orderId || payload.id || "");
-            const items = payload.items as Array<Record<string, unknown>>;
-            if (orderId && Array.isArray(items) && items.length > 0) {
-              const formattedItems = items.map((i, idx) => ({
+            const rawItems = (payload.products ?? payload.items) as Array<
+              Record<string, unknown>
+            >;
+            if (orderId && Array.isArray(rawItems) && rawItems.length > 0) {
+              const formattedItems = rawItems.map((i, idx) => ({
                 orderItemId: String(i.orderItemId || i.id || `item_${idx}`),
                 productId: String(i.productId || i.id || ""),
                 categoryId: String(i.categoryId || "cat_default"),

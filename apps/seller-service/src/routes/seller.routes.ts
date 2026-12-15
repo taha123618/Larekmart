@@ -40,8 +40,16 @@ export const sellerRoutes: FastifyPluginAsync = async (app) => {
   // Enforce project-wide seller feature enablement across all merchant seller operations
   app.addHook("preHandler", requireSellerEnabled);
 
-  // 0. Public Seller Login
+  // 0. Dev-only Seller Login (Production strictly requires Clerk SSO authentication)
   app.post("/api/v1/sellers/login", async (request, reply) => {
+    const isProduction = process.env.NODE_ENV === "production";
+    if (isProduction && process.env.ALLOW_DEV_SELLER_LOGIN !== "true") {
+      return reply.status(403).send({
+        message:
+          "Passwordless seller login is disabled in production. Authenticate via Clerk SSO.",
+      });
+    }
+
     const SellerLoginSchema = z.object({
       email: z.string().email(),
       password: z.string().min(1),
@@ -58,6 +66,19 @@ export const sellerRoutes: FastifyPluginAsync = async (app) => {
     }
 
     const { email, password, rememberMe } = parseResult.data;
+    const expectedDevPassword = process.env.SELLER_DEV_LOGIN_PASSWORD;
+    if (expectedDevPassword) {
+      const providedBuf = Buffer.from(password, "utf-8");
+      const expectedBuf = Buffer.from(expectedDevPassword, "utf-8");
+      if (
+        providedBuf.length !== expectedBuf.length ||
+        !crypto.timingSafeEqual(providedBuf, expectedBuf)
+      ) {
+        return reply.status(401).send({
+          message: "Invalid merchant email or password.",
+        });
+      }
+    }
     const normalizedEmail = email.toLowerCase().trim();
 
     // 1. Dynamic lookup: match by staff email or staff userId
@@ -191,7 +212,15 @@ export const sellerRoutes: FastifyPluginAsync = async (app) => {
     const signedData = `${encodedHeader}.${encodedPayload}`;
 
     const hmacKey =
-      process.env.CLERK_JWT_HMAC_KEY || "larekmart_seller_hmac_secret_dev_key";
+      process.env.CLERK_JWT_HMAC_KEY ||
+      (process.env.NODE_ENV === "production"
+        ? ""
+        : "larekmart_seller_hmac_secret_dev_key");
+    if (!hmacKey) {
+      return reply.status(503).send({
+        message: "Authentication signing key is not configured.",
+      });
+    }
     const signature = crypto
       .createHmac("sha256", hmacKey)
       .update(signedData)

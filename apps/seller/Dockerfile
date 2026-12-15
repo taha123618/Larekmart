@@ -3,7 +3,7 @@
 # Hardened multi-stage build adhering to Docker Hardened Images (DHI) standards.
 # ==============================================================================
 
-ARG BASE_IMAGE=node:20-alpine
+ARG BASE_IMAGE=node:22-alpine
 ARG BUILD_BASE_IMAGE=larekmart-base-node:latest
 
 # Stage 1: Base build environment pre-configured with pnpm and turbo

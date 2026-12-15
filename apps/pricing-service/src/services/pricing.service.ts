@@ -97,9 +97,19 @@ export class PricingService {
 
     return 1.0;
   }
+  private static readonly MAX_PRODUCT_NS_FALLBACKS = 10_000;
+
   private getProductNsFallback(productId: string): { value: number } {
     let entry = this.productNsFallbacks.get(productId);
     if (!entry) {
+      if (
+        this.productNsFallbacks.size >= PricingService.MAX_PRODUCT_NS_FALLBACKS
+      ) {
+        const oldestKey = this.productNsFallbacks.keys().next().value;
+        if (oldestKey !== undefined) {
+          this.productNsFallbacks.delete(oldestKey);
+        }
+      }
       entry = { value: 1 };
       this.productNsFallbacks.set(productId, entry);
     }

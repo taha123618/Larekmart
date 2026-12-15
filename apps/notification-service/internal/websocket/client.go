@@ -3,6 +3,7 @@ package websocket
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -21,6 +22,8 @@ type Client struct {
 	hub      *Hub
 	conn     *websocket.Conn
 	send     chan []byte
+	sendMu   sync.RWMutex
+	closed   bool
 	userID   string
 	deviceID string
 	logger   *observability.Logger
@@ -114,8 +117,24 @@ func (c *Client) WritePump() {
 	}
 }
 
-// SendRaw sends raw bytes to the client send buffer.
+// CloseSend idempotently marks the client send channel closed under lock so concurrent
+// SendRaw callers never panic with "send on closed channel".
+func (c *Client) CloseSend() {
+	c.sendMu.Lock()
+	defer c.sendMu.Unlock()
+	if !c.closed {
+		c.closed = true
+		close(c.send)
+	}
+}
+
+// SendRaw sends raw bytes to the client send buffer safely without panicking on closed channels.
 func (c *Client) SendRaw(data []byte) {
+	c.sendMu.RLock()
+	defer c.sendMu.RUnlock()
+	if c.closed {
+		return
+	}
 	select {
 	case c.send <- data:
 	default:

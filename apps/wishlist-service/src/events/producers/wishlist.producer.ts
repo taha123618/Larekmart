@@ -20,6 +20,10 @@ export async function initProducer(): Promise<void> {
   }
 }
 
+export async function disconnectProducer(): Promise<void> {
+  await producer.disconnect().catch(() => {});
+}
+
 async function sendEvent<T extends object>(
   topic: string,
   eventName: string,

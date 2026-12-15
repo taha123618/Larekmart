@@ -21,6 +21,11 @@ export class PricingEventProducer {
     }
   }
 
+  public async disconnect(): Promise<void> {
+    await producer.disconnect().catch(() => {});
+    this.connected = false;
+  }
+
   private async persistOutboxOrSend(
     topic: string,
     payload: object,

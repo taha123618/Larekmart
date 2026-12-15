@@ -77,6 +77,8 @@ function verifySocketJwtToken(token: string): JwtClaims | null {
 }
 
 let io: SocketIOServer | null = null;
+let adapterPubClient: Redis | null = null;
+let adapterSubClient: Redis | null = null;
 
 export function initSocketIO(server: HttpServer): SocketIOServer {
   io = new SocketIOServer(server, {
@@ -99,6 +101,8 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
   try {
     const pubClient = new Redis(env.REDIS_URL, { lazyConnect: true });
     const subClient = pubClient.duplicate();
+    adapterPubClient = pubClient;
+    adapterSubClient = subClient;
 
     Promise.all([pubClient.connect(), subClient.connect()])
       .then(() => {
@@ -277,16 +281,22 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
       },
     );
 
-    // 4. Typing Indicators
+    // 4. Typing Indicators (strictly scoped to rooms the socket is authorized in)
     socket.on("typing:start", (data: { conversationId: string }) => {
-      socket.to(`conv:${data.conversationId}`).emit("typing:start", {
+      if (!data?.conversationId) return;
+      const room = `conv:${data.conversationId}`;
+      if (!socket.rooms.has(room)) return;
+      socket.to(room).emit("typing:start", {
         conversationId: data.conversationId,
         userId,
       });
     });
 
     socket.on("typing:stop", (data: { conversationId: string }) => {
-      socket.to(`conv:${data.conversationId}`).emit("typing:stop", {
+      if (!data?.conversationId) return;
+      const room = `conv:${data.conversationId}`;
+      if (!socket.rooms.has(room)) return;
+      socket.to(room).emit("typing:stop", {
         conversationId: data.conversationId,
         userId,
       });
@@ -330,4 +340,17 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
 
 export function getSocketIOServer(): SocketIOServer | null {
   return io;
+}
+
+export async function closeSocketIO(): Promise<void> {
+  if (io) {
+    await new Promise<void>((resolve) => io?.close(() => resolve()));
+    io = null;
+  }
+  await Promise.allSettled([
+    adapterPubClient?.quit(),
+    adapterSubClient?.quit(),
+  ]);
+  adapterPubClient = null;
+  adapterSubClient = null;
 }

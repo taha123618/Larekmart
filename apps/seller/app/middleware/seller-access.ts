@@ -30,16 +30,42 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const sellerStore = useSellerStore();
   const tokenCookie = useCookie("seller_session_token");
 
-  // 1. Verify Authentication
+  // 1. Cryptographically verify session via Nitro `/api/auth/session` (never trust raw base64 cookie)
   const token = tokenCookie.value || authStore.sessionToken;
   if (!token) {
+    authStore.clearAuth();
     return navigateTo(`/login?redirect=${encodeURIComponent(to.fullPath)}`);
   }
 
-  // Hydrate active store from cookie / storage immediately
+  try {
+    const session = await $fetch<{
+      authenticated: boolean;
+      userId?: string;
+      sellerId?: string;
+    }>("/api/auth/session", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!session?.authenticated || !session.userId) {
+      authStore.clearAuth();
+      return navigateTo(`/login?redirect=${encodeURIComponent(to.fullPath)}`);
+    }
+    if (!authStore.isAuthenticated) {
+      authStore.setAuth({ userId: session.userId, token });
+    }
+    if (session.sellerId && !sellerStore.activeSellerId) {
+      sellerStore.setActiveSeller(session.sellerId);
+    }
+  } catch {
+    authStore.clearAuth();
+    return navigateTo(`/login?redirect=${encodeURIComponent(to.fullPath)}`);
+  }
+
+  // Hydrate active store from cookie / storage after verified session check
   sellerStore.initFromStorage();
 
-  // If token has sellerId embedded, extract it dynamically if activeSellerId not yet known
+  // Only fall back to verified token claims when session succeeded above
   if (!sellerStore.activeSellerId && token) {
     const payload = decodeJwtPayload(token);
     if (payload && typeof payload.sellerId === "string") {

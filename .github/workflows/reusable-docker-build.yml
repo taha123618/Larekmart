@@ -143,7 +143,7 @@ jobs:
             context: .
             dockerfile: apps/payout-service/Dockerfile
           - service: fraud-service
-            context: .
+            context: ./apps/fraud-service
             dockerfile: apps/fraud-service/Dockerfile
           - service: support-service
             context: .

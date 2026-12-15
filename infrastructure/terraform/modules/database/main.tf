@@ -49,7 +49,7 @@ resource "aws_security_group" "rds" {
     from_port   = 5432
     to_port     = 5432
     protocol    = "tcp"
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = [var.vpc_cidr]
   }
 
   egress {
@@ -73,7 +73,7 @@ resource "aws_security_group" "redis" {
     from_port   = 6379
     to_port     = 6380
     protocol    = "tcp"
-    cidr_blocks = ["10.0.0.0/16"]
+    cidr_blocks = [var.vpc_cidr]
   }
 
   egress {
@@ -140,7 +140,7 @@ resource "aws_elasticache_replication_group" "redis" {
   automatic_failover_enabled = var.environment == "prod" ? true : false
   multi_az_enabled           = var.environment == "prod" ? true : false
   at_rest_encryption_enabled = true
-  transit_encryption_enabled = false
+  transit_encryption_enabled = true
 
   tags = {
     Name = "larekmart-redis-${var.environment}"

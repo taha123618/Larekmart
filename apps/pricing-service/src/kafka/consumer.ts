@@ -91,10 +91,13 @@ export async function handleProductCreatedEvent(message: {
 }
 
 export async function handleProductDeletedEvent(message: {
-  value: ProductDeletedPayload;
+  value: ProductDeletedPayload | string | number;
 }): Promise<void> {
   const payload = message.value;
-  const productId = String(payload?.productId || payload?.id || "");
+  const productId =
+    typeof payload === "string" || typeof payload === "number"
+      ? String(payload)
+      : String(payload?.productId ?? payload?.id ?? "");
   if (!productId) return;
 
   try {
@@ -186,4 +189,8 @@ export async function startKafkaConsumers(): Promise<void> {
       err,
     );
   }
+}
+
+export async function stopKafkaConsumers(): Promise<void> {
+  await consumer.disconnect().catch(() => {});
 }

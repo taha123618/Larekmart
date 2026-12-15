@@ -873,9 +873,43 @@ export async function expireStaleReservations(
   return expiredList;
 }
 
+function isTerminalReservationStateError(err: unknown): boolean {
+  return (
+    err instanceof ReservationAlreadyConfirmedError ||
+    err instanceof ReservationAlreadyReleasedError ||
+    err instanceof ReservationNotFoundError ||
+    err instanceof InvalidInventoryStateError
+  );
+}
+
+/**
+ * Returns reservations that were ALREADY confirmed for a checkout/reference ID.
+ * Used by Kafka consumers to distinguish idempotent duplicate `payment.successful`
+ * deliveries from genuinely missing/expired reservations before emitting failure events.
+ */
+export async function findConfirmedReservationsByReference(
+  referenceId: string,
+  userId?: string,
+): Promise<InventoryReservationWithItem[]> {
+  return prisma.inventoryReservation.findMany({
+    where: {
+      status: InventoryReservationStatus.CONFIRMED,
+      OR: [{ id: referenceId }, { referenceId }],
+      ...(userId ? { userId } : {}),
+    },
+    include: { inventoryItem: true },
+  });
+}
+
 /**
  * Confirms active reservations associated with a reference ID (e.g. Stripe checkout session) or reservation ID.
  * Converts reserved stock to sold stock and records SALE movements.
+ *
+ * DURABILITY INVARIANT:
+ * - Deterministic terminal state errors (already confirmed/released/expired) are skipped safely.
+ * - Transient database/infrastructure errors MUST propagate so Kafka retries instead of
+ *   returning `[]` and causing `inventory-service` to emit a spurious `inventory.reservation.failed`
+ *   event that cancels a legitimately paid order.
  */
 export async function confirmReservationsByReference(
   referenceId: string,
@@ -902,8 +936,13 @@ export async function confirmReservationsByReference(
         },
       );
       confirmed.push(result);
-    } catch {
-      // Reservation might have been concurrently expired or already confirmed
+    } catch (err) {
+      if (isTerminalReservationStateError(err)) {
+        // Reservation was concurrently expired, released, or already confirmed
+        continue;
+      }
+      // Transient DB/network error MUST propagate so Kafka retries instead of cancelling the order
+      throw err;
     }
   }
 
@@ -940,8 +979,12 @@ export async function releaseReservationsByReference(
         },
       );
       released.push(result);
-    } catch {
-      // Reservation might have been concurrently expired or released
+    } catch (err) {
+      if (isTerminalReservationStateError(err)) {
+        // Reservation was concurrently expired, released, or already confirmed
+        continue;
+      }
+      throw err;
     }
   }
 

@@ -3,13 +3,15 @@
 # Hardened multi-stage build adhering to Docker Hardened Images (DHI) standards.
 # ==============================================================================
 
-ARG BUILDER_IMAGE=golang:1.22-alpine
+ARG BUILDER_IMAGE=golang:1.27-alpine
 ARG RUNNER_IMAGE=alpine:3.20
 # For enterprise DHI environments:
-#   docker build --build-arg BUILDER_IMAGE=dhi.io/golang:1.22 --build-arg RUNNER_IMAGE=dhi.io/alpine:3.20 .
+#   docker build --build-arg BUILDER_IMAGE=dhi.io/golang:1.27 --build-arg RUNNER_IMAGE=dhi.io/alpine:3.20 .
 
 # Stage 1: Build static binary
 FROM ${BUILDER_IMAGE} AS builder
+
+ENV GOTOOLCHAIN=auto
 
 WORKDIR /src
 

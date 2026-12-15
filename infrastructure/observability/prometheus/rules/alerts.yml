@@ -19,29 +19,33 @@ groups:
       - alert: HighErrorRate
         expr: |
           (
-            rate(http_requests_total{status=~"5.."}[5m])
+            sum by (job, service) (rate(http_requests_total{status=~"5.."}[5m]))
             /
-            rate(http_requests_total[5m])
+            clamp_min(sum by (job, service) (rate(http_requests_total[5m])), 1e-6)
           ) > 0.05
         for: 2m
         labels:
           severity: critical
         annotations:
-          summary: "High HTTP 5xx error rate on {{ $labels.service }}"
+          summary: "High HTTP 5xx error rate on {{ $labels.service | default $labels.job }}"
           description: |
-            {{ $labels.service }} is returning 5xx errors at {{ $value | humanizePercentage }} for 2+ minutes.
+            {{ $labels.service | default $labels.job }} is returning 5xx errors at {{ $value | humanizePercentage }} for 2+ minutes.
             Remediation: inspect application logs, check downstream dependencies.
 
       - alert: HighLatencyP99
         expr: |
-          histogram_quantile(0.99, rate(http_request_duration_seconds_bucket[5m])) > 2
+          (
+            (max by (job, service) (http_request_duration_ms{quantile="0.99"}) / 1000) > 2
+          ) or (
+            histogram_quantile(0.99, sum by (le, job, service) (rate(http_request_duration_seconds_bucket[5m]))) > 2
+          )
         for: 3m
         labels:
           severity: warning
         annotations:
-          summary: "P99 latency above 2s on {{ $labels.service }}"
+          summary: "P99 latency above 2s on {{ $labels.service | default $labels.job }}"
           description: |
-            99th-percentile request latency for {{ $labels.service }} is {{ $value | humanizeDuration }}.
+            99th-percentile request latency for {{ $labels.service | default $labels.job }} is {{ $value | humanizeDuration }}.
             Possible causes: slow DB query, cache miss, upstream service degradation, resource exhaustion.
 
   # ══════════════════════════════════════════════════════
@@ -455,7 +459,7 @@ groups:
             Remediation: Check Falco alerts in Loki (`{app="falco"}`) immediately and isolate affected pod.
 
       - alert: PaymentWebhookSignatureFailureSpike
-        expr: sum(rate(http_requests_total{service="payment-service",url=~".*webhook.*",status="400"}[5m])) * 60 > 5
+        expr: sum(rate(http_requests_total{job=~".*payment-service.*",route=~".*webhook.*",status="400"}[5m])) * 60 > 5
         for: 2m
         labels:
           severity: critical
@@ -468,7 +472,7 @@ groups:
             Remediation: Verify Stripe signing secret in External Secrets and inspect incoming webhook headers.
 
       - alert: SSRFMetadataAccessAttempt
-        expr: sum(rate(http_requests_total{status="400",url=~".*169.254.169.254.*"}[2m])) > 0
+        expr: sum(rate(http_requests_total{status="400",route=~".*169\\.254\\.169\\.254.*"}[2m])) > 0
         for: 10s
         labels:
           severity: critical

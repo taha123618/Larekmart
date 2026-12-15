@@ -1,9 +1,11 @@
 import {
   confirmReservationsByReference,
+  findConfirmedReservationsByReference,
   releaseReservationsByReference,
   listInventoryItems,
   restockInventory,
 } from "@repo/inventory-db";
+import { publishInventoryEventDurably } from "../outbox/inventory-outbox.js";
 import {
   PaymentSuccessfulType,
   ReturnInspectionCompletedPayload,
@@ -123,32 +125,28 @@ export async function startInventoryEventConsumer(): Promise<void> {
             }
 
             for (const item of confirmed) {
-              try {
-                await producer.send(
-                  "inventory.stock.sold",
-                  {
-                    value: {
-                      inventoryItemId: item.inventoryItemId,
-                      productId: item.inventoryItem.productId,
-                      variantId: item.inventoryItem.variantId,
-                      warehouseId: item.inventoryItem.warehouseId,
-                      quantity: item.inventoryItem.quantity,
-                      availableQuantity: item.inventoryItem.availableQuantity,
-                      reservedQuantity: item.inventoryItem.reservedQuantity,
-                      soldQuantity: item.inventoryItem.soldQuantity,
-                      status: item.inventoryItem.status,
-                      occurredAt: new Date().toISOString(),
-                      reservationId: item.id,
-                      referenceType: item.referenceType,
-                      referenceId: item.referenceId,
-                    },
-                  },
-                  { key: item.referenceId || referenceId },
-                );
-              } catch (pubErr) {
-                logger.error(
-                  "Failed to publish inventory.stock.sold event",
-                  pubErr,
+              const outcome = await publishInventoryEventDurably(
+                "inventory.stock.sold",
+                {
+                  inventoryItemId: item.inventoryItemId,
+                  productId: item.inventoryItem.productId,
+                  variantId: item.inventoryItem.variantId,
+                  warehouseId: item.inventoryItem.warehouseId,
+                  quantity: item.inventoryItem.quantity,
+                  availableQuantity: item.inventoryItem.availableQuantity,
+                  reservedQuantity: item.inventoryItem.reservedQuantity,
+                  soldQuantity: item.inventoryItem.soldQuantity,
+                  status: item.inventoryItem.status,
+                  occurredAt: new Date().toISOString(),
+                  reservationId: item.id,
+                  referenceType: item.referenceType,
+                  referenceId: item.referenceId,
+                },
+                item.referenceId || referenceId,
+              );
+              if (outcome === "failed") {
+                throw new Error(
+                  `Failed to durably publish inventory.stock.sold for reservation ${item.id}`,
                 );
               }
             }
@@ -157,8 +155,20 @@ export async function startInventoryEventConsumer(): Promise<void> {
               `Successfully confirmed ${confirmed.length} reservations for reference: ${referenceId}`,
             );
           } else {
+            // Distinguish duplicate payment.successful delivery (already CONFIRMED) from genuine NOT_FOUND
+            const alreadyConfirmed = await findConfirmedReservationsByReference(
+              referenceId,
+              payload.userId ?? undefined,
+            );
+            if (alreadyConfirmed.length > 0) {
+              logger.info(
+                `Reservations for reference ${referenceId} are already CONFIRMED (${alreadyConfirmed.length}); ignoring duplicate payment.successful without emitting failure`,
+              );
+              return;
+            }
+
             logger.info(
-              `No active reservations found matching reference: ${referenceId}`,
+              `No active or confirmed reservations found matching reference: ${referenceId}`,
             );
             await producer.send("inventory.reservation.failed", {
               value: {

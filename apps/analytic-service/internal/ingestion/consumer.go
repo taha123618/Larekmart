@@ -139,15 +139,13 @@ func NewKafkaConsumer(brokers []string, groupID string, store *metrics.Store, ba
 	}
 }
 
-// Start launches the dedicated goroutine reader loops aligned with partition concurrency.
+// Start launches a single ordered reader loop per KafkaReader to prevent out-of-order offset commits.
 func (c *KafkaConsumer) Start(ctx context.Context) {
 	loopCtx, cancel := context.WithCancel(ctx)
 	c.cancel = cancel
 
-	workers := c.workerCount
-	if workers <= 0 {
-		workers = 1
-	}
+	// Enforce 1 loop per shared *kafka.Reader so CommitMessages never commits out-of-order offsets
+	const workers = 1
 
 	for i := 0; i < workers; i++ {
 		c.wg.Add(1)
@@ -184,9 +182,21 @@ func (c *KafkaConsumer) consumeLoop(ctx context.Context, workerID int) {
 			continue
 		}
 
-		c.processMessage(msg)
+		if !c.processMessage(msg) {
+			// Batcher channel full: backpressure and retry without committing offset prematurely
+			log.Warn("Analytics batcher buffer saturated; applying backpressure before offset commit", map[string]interface{}{
+				"topic":  msg.Topic,
+				"offset": msg.Offset,
+			})
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(100 * time.Millisecond):
+			}
+			continue
+		}
 
-		// Commit offset cleanly
+		// Commit offset only after event is safely accepted by batcher
 		_ = c.reader.CommitMessages(ctx, msg)
 	}
 }
@@ -201,7 +211,7 @@ func stripConfluentWireHeader(raw []byte) []byte {
 	return raw
 }
 
-func (c *KafkaConsumer) processMessage(msg kafka.Message) {
+func (c *KafkaConsumer) processMessage(msg kafka.Message) bool {
 	observability.EventsConsumedTotal.WithLabelValues(msg.Topic).Inc()
 
 	var envelope struct {
@@ -232,7 +242,7 @@ func (c *KafkaConsumer) processMessage(msg kafka.Message) {
 
 	// Drop synthetic canary prober events to prevent skewing analytics & revenue KPIs
 	if isSyntheticProbe(msg, parsed, userID) {
-		return
+		return true
 	}
 
 	// 1. Instantly update lock-free in-memory KPI counters
@@ -243,8 +253,8 @@ func (c *KafkaConsumer) processMessage(msg kafka.Message) {
 		c.trackProductViewHLL(parsed, userID, createdAt)
 	}
 
-	// 2. Enqueue to high-throughput batcher channel
-	c.batcher.Enqueue(models.BufferedAnalyticsEvent{
+	// 2. Enqueue to high-throughput batcher channel (return false on full buffer for backpressure)
+	return c.batcher.Enqueue(models.BufferedAnalyticsEvent{
 		EventType: msg.Topic,
 		UserID:    userID,
 		Amount:    &amount,

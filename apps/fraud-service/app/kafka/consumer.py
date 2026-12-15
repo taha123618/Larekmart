@@ -336,8 +336,14 @@ async def start_kafka_consumer() -> None:
                             if all_ok:
                                 await consumer.commit()
                             else:
+                                # Rewind each affected TopicPartition to its lowest offset in the failed batch
+                                # so the next getmany() retries instead of advancing past failed messages.
+                                for tp, tp_messages in msg_batch.items():
+                                    if tp_messages:
+                                        min_offset = min(m.offset for m in tp_messages)
+                                        consumer.seek(tp, min_offset)
                                 logger.warning(
-                                    "fraud_consumer_batch_had_failures_skipping_offset_commit",
+                                    "fraud_consumer_batch_had_failures_rewound_offsets",
                                     batch_size=len(all_messages),
                                 )
                                 await asyncio.sleep(1)

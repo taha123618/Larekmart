@@ -3,6 +3,42 @@ import { publishPaymentEventDurably } from "../outbox/payment-redis-outbox.js";
 import type { ReturnRefundRequestedPayload } from "@repo/types";
 
 /**
+ * Classifies transient Stripe / network errors that should be retried by Kafka
+ * rather than prematurely emitting terminal refund failure events.
+ */
+function isRetryableStripeError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as {
+    type?: string;
+    statusCode?: number;
+    code?: string;
+    message?: string;
+  };
+  if (
+    e.type === "StripeConnectionError" ||
+    e.type === "StripeRateLimitError" ||
+    e.type === "StripeAPIError"
+  ) {
+    return true;
+  }
+  if (
+    typeof e.statusCode === "number" &&
+    (e.statusCode === 429 || e.statusCode >= 500)
+  ) {
+    return true;
+  }
+  if (
+    e.code === "ECONNRESET" ||
+    e.code === "ETIMEDOUT" ||
+    e.code === "ECONNREFUSED" ||
+    e.code === "EAI_AGAIN"
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Handles return refund execution via Stripe with idempotency.
  * Emits payment.refund.succeeded on success, or payment.refund.failed on error.
  */
@@ -69,6 +105,13 @@ export async function handleReturnRefundRequest(
       `[payment-service] Emitted payment.refund.succeeded for return ${returnId}`,
     );
   } catch (err: unknown) {
+    if (isRetryableStripeError(err)) {
+      console.warn(
+        `[payment-service] Transient Stripe error during return refund ${returnId}; rethrowing for Kafka retry`,
+      );
+      throw err;
+    }
+
     const errorMsg =
       err instanceof Error
         ? err.message
@@ -163,6 +206,13 @@ export async function handleCheckoutRefundRequest(payload: {
       `[payment-service] Emitted payment.refund.completed for order ${orderId} (Refund ID: ${refundId})`,
     );
   } catch (err) {
+    if (isRetryableStripeError(err)) {
+      console.warn(
+        `[payment-service] Transient Stripe error during checkout saga refund for order ${orderId}; rethrowing for Kafka retry`,
+      );
+      throw err;
+    }
+
     const errorMsg = err instanceof Error ? err.message : String(err);
     console.error(
       `[payment-service] Checkout Saga refund failed for order ${orderId}:`,

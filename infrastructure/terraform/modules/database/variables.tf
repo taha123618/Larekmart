@@ -8,6 +8,11 @@ variable "vpc_id" {
   type        = string
 }
 
+variable "vpc_cidr" {
+  description = "VPC CIDR block allowed to reach RDS and Redis"
+  type        = string
+}
+
 variable "database_subnet_ids" {
   description = "Subnet IDs for database deployment"
   type        = list(string)

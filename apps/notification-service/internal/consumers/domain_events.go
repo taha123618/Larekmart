@@ -131,6 +131,8 @@ func (h *DomainEventHandler) HandleEvent(ctx context.Context, topic string, msgK
 		status = "failed"
 		msg := err.Error()
 		errMsg = &msg
+		// Clear Redis fast-dedup so Kafka retries are not poisoned as false duplicates
+		h.eventRepo.ClearFastDeduplication(ctx, eventID)
 		h.logger.Error(ctx, fmt.Sprintf("Failed processing domain event for topic '%s'", topic), err, map[string]interface{}{
 			"event_id": eventID,
 		})
@@ -227,9 +229,9 @@ func (h *DomainEventHandler) handleShippingTrackingUpdated(ctx context.Context, 
 		Priority: models.PriorityHigh,
 	})
 
-	// Also directly broadcast real-time telemetry to all active tracking WebSocket clients
-	if h.wsHub != nil {
-		h.wsHub.BroadcastAll(map[string]interface{}{
+	// Deliver real-time shipment tracking telemetry strictly to the owning user (never BroadcastAll PII)
+	if h.wsHub != nil && userID != "" && userID != "public" {
+		h.wsHub.SendEventToUser(userID, map[string]interface{}{
 			"type":            "shipment_tracking_update",
 			"shipment_id":     payload["shipmentId"],
 			"tracking_number": trackingNumber,

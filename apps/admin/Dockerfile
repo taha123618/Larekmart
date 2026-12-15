@@ -3,9 +3,9 @@
 # Hardened multi-stage build adhering to Docker Hardened Images (DHI) standards.
 # ==============================================================================
 
-ARG BASE_IMAGE=node:20-alpine
+ARG BASE_IMAGE=node:22-alpine
 ARG BUILD_BASE_IMAGE=larekmart-base-node:latest
-# For enterprise DHI environments: docker build --build-arg BASE_IMAGE=dhi.io/node:20 .
+# For enterprise DHI environments: docker build --build-arg BASE_IMAGE=dhi.io/node:22 .
 
 # Stage 1: Base build environment pre-configured with pnpm and turbo
 FROM ${BUILD_BASE_IMAGE} AS base

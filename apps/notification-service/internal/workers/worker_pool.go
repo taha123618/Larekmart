@@ -15,17 +15,19 @@ import (
 
 // ChannelWorkerPool processes notification delivery jobs for a specific channel using a bounded goroutine pool.
 type ChannelWorkerPool struct {
-	channelType     models.ChannelType
-	channelImpl     channels.Channel
-	concurrency     int
-	jobQueue        chan *DeliveryJob
+	channelType      models.ChannelType
+	channelImpl      channels.Channel
+	concurrency      int
+	jobQueue         chan *DeliveryJob
+	queueMu          sync.RWMutex
+	closed           bool
 	notificationRepo *repositories.NotificationRepository
-	logger          *observability.Logger
-	metrics         *observability.Metrics
-	initialBackoff  time.Duration
-	wg              sync.WaitGroup
-	ctx             context.Context
-	cancel          context.CancelFunc
+	logger           *observability.Logger
+	metrics          *observability.Metrics
+	initialBackoff   time.Duration
+	wg               sync.WaitGroup
+	ctx              context.Context
+	cancel           context.CancelFunc
 }
 
 func NewChannelWorkerPool(
@@ -73,8 +75,13 @@ func (p *ChannelWorkerPool) Start() {
 	p.logger.Info(context.Background(), fmt.Sprintf("[%s] Worker pool started with %d workers", p.channelType, p.concurrency))
 }
 
-// Enqueue submits a job to the worker queue.
+// Enqueue submits a job to the worker queue safely without panicking after Stop().
 func (p *ChannelWorkerPool) Enqueue(job *DeliveryJob) bool {
+	p.queueMu.RLock()
+	defer p.queueMu.RUnlock()
+	if p.closed {
+		return false
+	}
 	select {
 	case p.jobQueue <- job:
 		if p.metrics != nil {
@@ -120,7 +127,9 @@ func (p *ChannelWorkerPool) processJob(job *DeliveryJob) {
 		_ = p.notificationRepo.UpdateDeliveryStatus(ctx, job.Delivery.ID, models.DeliveryProcessing, job.Attempt, nil, nil)
 	}
 
-	err := p.channelImpl.Send(ctx, job.Delivery, job.Notification)
+	sendCtx, sendCancel := context.WithTimeout(ctx, 15*time.Second)
+	err := p.channelImpl.Send(sendCtx, job.Delivery, job.Notification)
+	sendCancel()
 	duration := time.Since(start)
 
 	if err == nil {
@@ -150,7 +159,9 @@ func (p *ChannelWorkerPool) processJob(job *DeliveryJob) {
 		job.Attempt++
 		backoff := time.Duration(float64(p.initialBackoff) * math.Pow(2, float64(job.Attempt-1)))
 
+		p.wg.Add(1)
 		go func() {
+			defer p.wg.Done()
 			select {
 			case <-p.ctx.Done():
 				return
@@ -174,10 +185,15 @@ func (p *ChannelWorkerPool) processJob(job *DeliveryJob) {
 	}
 }
 
-// Stop drains active workers and stops the pool.
+// Stop drains active workers and stops the pool safely.
 func (p *ChannelWorkerPool) Stop() {
 	p.cancel()
-	close(p.jobQueue)
+	p.queueMu.Lock()
+	if !p.closed {
+		p.closed = true
+		close(p.jobQueue)
+	}
+	p.queueMu.Unlock()
 	p.wg.Wait()
 	p.logger.Info(context.Background(), fmt.Sprintf("[%s] Worker pool stopped cleanly", p.channelType))
 }

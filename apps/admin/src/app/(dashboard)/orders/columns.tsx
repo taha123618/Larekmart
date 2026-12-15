@@ -148,7 +148,7 @@ export const columns: ColumnDef<any, OrderType>[] = [
           {getCarrierBadge(order.carrier)}
           {order.trackingNumber ? (
             <a
-              href={`http://localhost:3002/track?number=${encodeURIComponent(order.trackingNumber)}`}
+              href={`${process.env.NEXT_PUBLIC_CLIENT_URL || "http://localhost:3002"}/track?number=${encodeURIComponent(order.trackingNumber)}`}
               target="_blank"
               rel="noreferrer"
               className="font-mono text-[11px] font-medium text-primary hover:underline flex items-center gap-1"
@@ -228,7 +228,7 @@ export const columns: ColumnDef<any, OrderType>[] = [
             {order.trackingNumber && (
               <DropdownMenuItem asChild>
                 <a
-                  href={`http://localhost:3002/track?number=${encodeURIComponent(order.trackingNumber)}`}
+                  href={`${process.env.NEXT_PUBLIC_CLIENT_URL || "http://localhost:3002"}/track?number=${encodeURIComponent(order.trackingNumber)}`}
                   target="_blank"
                   rel="noreferrer"
                 >

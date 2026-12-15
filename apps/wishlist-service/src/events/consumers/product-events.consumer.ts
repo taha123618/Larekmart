@@ -3,34 +3,49 @@ import { publishPriceDropAlert } from "../producers/wishlist.producer.js";
 import { recordPriceDropAlert, logger } from "../../observability/metrics.js";
 
 interface PriceUpdatedPayload {
-  productId?: string;
+  id?: string | number;
+  productId?: string | number;
   variantId?: string | null;
   price?: number;
+  basePrice?: number;
   newPrice?: number;
   oldPrice?: number;
   data?: {
-    productId?: string;
+    id?: string | number;
+    productId?: string | number;
     variantId?: string | null;
     price?: number;
+    basePrice?: number;
     newPrice?: number;
   };
 }
 
 interface ProductDeletedPayload {
-  productId?: string;
-  data?: { productId?: string };
+  id?: string | number;
+  productId?: string | number;
+  data?: { id?: string | number; productId?: string | number };
 }
 
 export async function handlePriceUpdated(rawPayload: unknown): Promise<void> {
   try {
     const payload = rawPayload as PriceUpdatedPayload;
-    const productId = payload.productId || payload.data?.productId;
+    const rawProductId =
+      payload.productId ??
+      payload.id ??
+      payload.data?.productId ??
+      payload.data?.id;
+    const productId =
+      rawProductId !== undefined && rawProductId !== null
+        ? String(rawProductId)
+        : "";
     const variantId = payload.variantId || payload.data?.variantId || null;
     const rawPrice =
       payload.newPrice ??
       payload.price ??
+      payload.basePrice ??
       payload.data?.newPrice ??
-      payload.data?.price;
+      payload.data?.price ??
+      payload.data?.basePrice;
 
     if (!productId || rawPrice === undefined) {
       return;
@@ -94,8 +109,20 @@ export async function handlePriceUpdated(rawPayload: unknown): Promise<void> {
 
 export async function handleProductDeleted(rawPayload: unknown): Promise<void> {
   try {
-    const payload = rawPayload as ProductDeletedPayload;
-    const productId = payload.productId || payload.data?.productId;
+    let productId = "";
+    if (typeof rawPayload === "string" || typeof rawPayload === "number") {
+      productId = String(rawPayload);
+    } else if (rawPayload && typeof rawPayload === "object") {
+      const payload = rawPayload as ProductDeletedPayload;
+      const rawId =
+        payload.productId ??
+        payload.id ??
+        payload.data?.productId ??
+        payload.data?.id;
+      if (rawId !== undefined && rawId !== null) {
+        productId = String(rawId);
+      }
+    }
     if (!productId) return;
 
     logger.info(

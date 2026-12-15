@@ -66,8 +66,12 @@ export class CommissionService {
           status: r.status,
         }));
       }
-    } catch {
-      // Standalone mode or DB connection warmup fallback
+    } catch (err) {
+      // Fail closed in production so a transient DB error never miscalculates seller payouts at 8%
+      if (process.env.NODE_ENV === "production") {
+        throw err;
+      }
+      // Standalone/test mode fallback
     }
 
     return [
@@ -156,8 +160,27 @@ export class CommissionService {
     for (const calc of calculations) {
       const calculationId = uuidv4();
 
-      // Persist order calculation and all line items atomically in one transaction
+      // Idempotency guard + atomic insert of calculation and line items
+      let alreadyAccrued = false;
       await db.transaction(async (tx) => {
+        const existing = await tx
+          .select({ id: commissionCalculations.id })
+          .from(commissionCalculations)
+          .where(
+            and(
+              eq(commissionCalculations.orderId, calc.orderId),
+              eq(commissionCalculations.sellerId, calc.sellerId),
+            ),
+          )
+          .limit(1);
+
+        if (existing.length > 0) {
+          alreadyAccrued = true;
+          calc.id = existing[0]!.id;
+          calc.status = "ACCRUED";
+          return;
+        }
+
         await tx
           .insert(commissionCalculations)
           .values({
@@ -196,6 +219,10 @@ export class CommissionService {
             .onConflictDoNothing();
         }
       });
+
+      if (alreadyAccrued) {
+        continue;
+      }
 
       calc.id = calculationId;
       calc.status = "ACCRUED";
