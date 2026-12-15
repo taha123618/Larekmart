@@ -3,6 +3,7 @@ import { env } from "./config/env.js";
 import { startKafka } from "./events/index.js";
 import { closeDatabase } from "./db/connection.js";
 import { redis, stateRedis } from "./utils/redis.js";
+import { producer, consumer } from "./utils/kafka.js";
 
 async function main() {
   console.log("Starting Larekmart tax-service...");
@@ -37,6 +38,10 @@ async function main() {
       );
       try {
         await app.close();
+        await Promise.allSettled([
+          consumer.disconnect(),
+          producer.disconnect(),
+        ]);
         await closeDatabase();
         await Promise.allSettled([redis.close(), stateRedis.close()]);
         console.log("[tax-service] Graceful shutdown complete.");

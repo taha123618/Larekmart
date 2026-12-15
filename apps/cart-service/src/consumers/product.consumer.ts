@@ -1,4 +1,21 @@
+import crypto from "crypto";
 import { Cart, ProcessedEvent, ProductSnapshot } from "@repo/cart-db";
+
+function deterministicEventId(
+  prefix: string,
+  targetId: string,
+  payload: Record<string, unknown>,
+): string {
+  if (typeof payload.eventId === "string" && payload.eventId.length > 0) {
+    return payload.eventId;
+  }
+  const digest = crypto
+    .createHash("sha256")
+    .update(JSON.stringify(payload))
+    .digest("hex")
+    .slice(0, 24);
+  return `${prefix}_${targetId}_${digest}`;
+}
 import { logger } from "../observability/metrics.js";
 import { invalidateCartCache } from "../cache/cart-cache.js";
 import { redis } from "../utils/redis.js";
@@ -20,7 +37,7 @@ export const handleProductCreated = async (
   const targetId = String(payload.id || payload.productId || "");
   if (!targetId) return;
 
-  const eventId = `prod_crt_${targetId}_${Date.now()}`;
+  const eventId = deterministicEventId("prod_crt", targetId, payload);
   const existing = await ProcessedEvent.findOne({ eventId });
   if (existing) return;
 
@@ -91,7 +108,7 @@ export const handleProductUpdated = async (
   const targetId = String(payload.id || payload.productId || "");
   if (!targetId) return;
 
-  const eventId = `prod_upd_${targetId}_${Date.now()}`;
+  const eventId = deterministicEventId("prod_upd", targetId, payload);
   const existing = await ProcessedEvent.findOne({ eventId });
   if (existing) return;
 
@@ -223,7 +240,7 @@ export const handleProductDeleted = async (
   const targetId = String(payload.id || payload.productId || "");
   if (!targetId) return;
 
-  const eventId = `prod_del_${targetId}_${Date.now()}`;
+  const eventId = deterministicEventId("prod_del", targetId, payload);
   const existing = await ProcessedEvent.findOne({ eventId });
   if (existing) return;
 
@@ -303,7 +320,7 @@ export const handlePriceUpdated = async (payload: {
     return;
   }
 
-  const eventId = `price_upd_${targetId}_${Date.now()}`;
+  const eventId = deterministicEventId("price_upd", targetId, payload);
   const existing = await ProcessedEvent.findOne({ eventId });
   if (existing) return;
 

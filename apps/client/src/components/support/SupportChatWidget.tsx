@@ -21,7 +21,7 @@ interface ChatMessage {
   id: string;
   sender: "user" | "bot";
   text: string;
-  timestamp: Date;
+  timestamp?: Date;
   suggestedAction?: AiSupportResponse["suggestedAction"];
   canEscalate?: boolean;
 }
@@ -40,7 +40,6 @@ export default function SupportChatWidget() {
       id: "initial-msg",
       sender: "bot",
       text: "Hi there! 👋 I am your Larekmart AI Assistant. Ask me anything about tracking orders, shipping times, returns, or payment methods!",
-      timestamp: new Date(),
     },
   ]);
   const [input, setInput] = useState("");

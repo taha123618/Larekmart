@@ -1,3 +1,4 @@
+import asyncio
 import time
 import uuid
 from collections import OrderedDict
@@ -723,7 +724,8 @@ class FraudService:
         return [RiskModelVersionDTO(**m) for m in _in_memory_models]
 
     async def retrain_model(self, request: RetrainModelRequest) -> RiskModelVersionDTO:
-        model_info = ml_engine.retrain(
+        model_info = await asyncio.to_thread(
+            ml_engine.retrain,
             model_name=request.modelName,
             n_estimators=request.nEstimators,
             contamination=request.contamination,

@@ -55,7 +55,6 @@ jobs:
 
       - name: Verify Code Formatting (Prettier)
         run: pnpm format:check
-        continue-on-error: true
 
       - name: Verify AI Agent Skills Synced
         run: pnpm run skills:sync && git diff --exit-code .cursor/ .claude/ .gemini/ .github/
@@ -70,14 +69,14 @@ jobs:
         run: pnpm test:dast
 
       - name: Secret Detection & Credential Scan
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@0.28.0
         with:
           scan-type: "fs"
           scan-ref: "."
           scanners: "secret"
           severity: "CRITICAL,HIGH"
           format: "table"
-          exit-code: "0"
+          exit-code: "1"
 
   test-workspace:
     name: Workspace Unit & Integration Tests

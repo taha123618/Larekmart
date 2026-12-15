@@ -115,7 +115,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Trivy Config Scan on MLOps Manifests & Dockerfiles
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@0.28.0
         with:
           scan-type: "config"
           scan-ref: "infrastructure/kubernetes/base/mlops/"
@@ -123,7 +123,7 @@ jobs:
           exit-code: "1"
 
       - name: Trivy Config Scan on MLOps Dockerfiles
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@0.28.0
         with:
           scan-type: "config"
           scan-ref: "infrastructure/mlops/docker/"

@@ -132,9 +132,12 @@ const CartContent = () => {
       }
     };
 
-    calculateTax();
+    const timer = setTimeout(() => {
+      void calculateTax();
+    }, 250);
     return () => {
       isMounted = false;
+      clearTimeout(timer);
     };
   }, [
     cart,
@@ -178,9 +181,12 @@ const CartContent = () => {
       }
     };
 
-    calculatePricing();
+    const timer = setTimeout(() => {
+      void calculatePricing();
+    }, 250);
     return () => {
       isMounted = false;
+      clearTimeout(timer);
     };
   }, [cart, currentCurrency, serverCart?.pricing?.discountTotal, getToken]);
 

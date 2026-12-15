@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { Cart, ProcessedEvent } from "@repo/cart-db";
 import { logger } from "../observability/metrics.js";
 import { invalidateCartCache } from "../cache/cart-cache.js";
@@ -18,7 +19,24 @@ export const handleOrderCreated = async (
   const { userId, cartId, orderId } = payload;
   if (!userId && !cartId) return;
 
-  const eventId = `order_conv_${orderId || cartId || userId}_${Date.now()}`;
+  const payloadDigest = crypto
+    .createHash("sha256")
+    .update(
+      JSON.stringify({
+        orderId: orderId ?? null,
+        cartId: cartId ?? null,
+        userId: userId ?? null,
+        eventId: payload.eventId ?? null,
+      }),
+    )
+    .digest("hex")
+    .slice(0, 24);
+  const eventId =
+    typeof payload.eventId === "string" && payload.eventId
+      ? payload.eventId
+      : orderId
+        ? `order_conv_${orderId}`
+        : `order_conv_${cartId || userId}_${payloadDigest}`;
   const existing = await ProcessedEvent.findOne({ eventId });
   if (existing) return;
 

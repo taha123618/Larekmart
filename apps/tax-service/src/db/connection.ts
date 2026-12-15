@@ -13,7 +13,7 @@ export function getPool(): mysql.Pool {
         uri: env.MYSQL_URL,
         waitForConnections: true,
         connectionLimit: Number(process.env.MYSQL_CONNECTION_LIMIT || 10),
-        queueLimit: 0,
+        queueLimit: Number(process.env.MYSQL_QUEUE_LIMIT || 200),
         connectTimeout: 10_000,
       });
     } else {
@@ -25,7 +25,7 @@ export function getPool(): mysql.Pool {
         database: env.MYSQL_DATABASE,
         waitForConnections: true,
         connectionLimit: Number(process.env.MYSQL_CONNECTION_LIMIT || 10),
-        queueLimit: 0,
+        queueLimit: Number(process.env.MYSQL_QUEUE_LIMIT || 200),
         connectTimeout: 10_000,
       });
     }

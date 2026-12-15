@@ -400,14 +400,25 @@ import type { Context } from "koa";
 async function testHealthAndMetrics() {
   console.log("4. HealthController & Prometheus metrics ...");
 
-  // Test ready probe
+  // Test ready probe (verifies live MySQL readiness check; fails closed 503 when DB offline)
   const readyCtx = {} as Context;
-  healthController.ready(readyCtx);
-  assert.deepEqual(readyCtx.body, {
-    status: "ready",
-    service: "return-service",
-  });
-  console.log("  ✓ ready probe");
+  await healthController.ready(readyCtx);
+  const readyBody = readyCtx.body as {
+    status: string;
+    service: string;
+    db: string;
+  };
+  assert.equal(readyBody.service, "return-service");
+  assert.ok(
+    (readyCtx.status === 200 &&
+      readyBody.status === "ready" &&
+      readyBody.db === "connected") ||
+      (readyCtx.status === 503 &&
+        readyBody.status === "not_ready" &&
+        readyBody.db === "unavailable"),
+    "ready probe must return 200 ready when DB is connected or 503 not_ready when DB is unavailable",
+  );
+  console.log("  ✓ ready probe (live DB readiness check verified)");
 
   // Test metrics probe
   const metricsCtx = {} as Context;

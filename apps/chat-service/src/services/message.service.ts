@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from "uuid";
-import { eq, and, desc, asc, lt, gt } from "drizzle-orm";
+import { eq, and, ne, desc, asc, lt, gt, inArray, sql } from "drizzle-orm";
 import { db } from "../db/connection.js";
 import {
   conversations,
@@ -90,7 +90,7 @@ export class MessageService {
       }
     }
 
-    // 4. Insert message
+    // 4-6. Atomically insert message, attachments, conversation timestamp, and unread counters
     const messageId = uuidv4();
     const role =
       senderRole === "seller"
@@ -99,69 +99,59 @@ export class MessageService {
           ? "ADMIN"
           : "BUYER";
 
-    const [createdMsg] = await db
-      .insert(messages)
-      .values({
-        id: messageId,
-        conversationId: dto.conversationId,
-        senderId: senderUserId,
-        senderRole: role,
-        messageType: dto.messageType || "TEXT",
-        content: dto.content,
-        replyToMessageId: dto.replyToMessageId || null,
-        metadata: dto.metadata || {},
-      })
-      .returning();
+    const createdMsg = await db.transaction(async (tx) => {
+      const [inserted] = await tx
+        .insert(messages)
+        .values({
+          id: messageId,
+          conversationId: dto.conversationId,
+          senderId: senderUserId,
+          senderRole: role,
+          messageType: dto.messageType || "TEXT",
+          content: dto.content,
+          replyToMessageId: dto.replyToMessageId || null,
+          metadata: dto.metadata || {},
+        })
+        .returning();
 
-    // 5. Insert attachments if provided
-    if (dto.attachments && dto.attachments.length > 0) {
-      for (const att of dto.attachments) {
-        await db.insert(messageAttachments).values({
-          id: uuidv4(),
-          messageId,
-          mediaFileId: att.mediaFileId,
-          fileName: att.fileName,
-          fileUrl: att.fileUrl,
-          fileSize: att.fileSize,
-          mimeType: att.mimeType,
-        });
+      if (dto.attachments && dto.attachments.length > 0) {
+        await tx.insert(messageAttachments).values(
+          dto.attachments.map((att) => ({
+            id: uuidv4(),
+            messageId,
+            mediaFileId: att.mediaFileId,
+            fileName: att.fileName,
+            fileUrl: att.fileUrl,
+            fileSize: att.fileSize,
+            mimeType: att.mimeType,
+          })),
+        );
       }
-    }
 
-    // 6. Update conversation last message timestamp & increment unread counts
-    await db
-      .update(conversations)
-      .set({
-        lastMessageId: messageId,
-        lastMessageAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(conversations.id, dto.conversationId));
+      const now = new Date();
+      await tx
+        .update(conversations)
+        .set({
+          lastMessageId: messageId,
+          lastMessageAt: now,
+          updatedAt: now,
+        })
+        .where(eq(conversations.id, dto.conversationId));
 
-    for (const p of participants) {
-      if (p.userId !== senderUserId) {
-        const [part] = await db
-          .select({ unreadCount: conversationParticipants.unreadCount })
-          .from(conversationParticipants)
-          .where(
-            and(
-              eq(conversationParticipants.conversationId, dto.conversationId),
-              eq(conversationParticipants.userId, p.userId),
-            ),
-          )
-          .limit(1);
+      await tx
+        .update(conversationParticipants)
+        .set({
+          unreadCount: sql`${conversationParticipants.unreadCount} + 1`,
+        })
+        .where(
+          and(
+            eq(conversationParticipants.conversationId, dto.conversationId),
+            ne(conversationParticipants.userId, senderUserId),
+          ),
+        );
 
-        await db
-          .update(conversationParticipants)
-          .set({ unreadCount: (part?.unreadCount || 0) + 1 })
-          .where(
-            and(
-              eq(conversationParticipants.conversationId, dto.conversationId),
-              eq(conversationParticipants.userId, p.userId),
-            ),
-          );
-      }
-    }
+      return inserted;
+    });
 
     // 7. Publish to Kafka
     const recipientUserIds = participants
@@ -238,26 +228,41 @@ export class MessageService {
       .orderBy(asc(messages.createdAt))
       .limit(filter.limit);
 
-    // Attach receipts and media attachments
-    const enriched = await Promise.all(
-      rows.map(async (msg) => {
-        const atts = await db
-          .select()
-          .from(messageAttachments)
-          .where(eq(messageAttachments.messageId, msg.id));
+    // Batch-load receipts and media attachments in 2 queries (eliminating 2N N+1 queries)
+    const messageIds = rows.map((m) => m.id);
+    const [allAttachments, allReceipts] =
+      messageIds.length > 0
+        ? await Promise.all([
+            db
+              .select()
+              .from(messageAttachments)
+              .where(inArray(messageAttachments.messageId, messageIds)),
+            db
+              .select()
+              .from(messageReceipts)
+              .where(inArray(messageReceipts.messageId, messageIds)),
+          ])
+        : [[], []];
 
-        const receipts = await db
-          .select()
-          .from(messageReceipts)
-          .where(eq(messageReceipts.messageId, msg.id));
+    const attachmentsByMsg = new Map<string, typeof allAttachments>();
+    for (const att of allAttachments) {
+      const list = attachmentsByMsg.get(att.messageId) ?? [];
+      list.push(att);
+      attachmentsByMsg.set(att.messageId, list);
+    }
 
-        return {
-          ...msg,
-          attachments: atts,
-          receipts,
-        };
-      }),
-    );
+    const receiptsByMsg = new Map<string, typeof allReceipts>();
+    for (const r of allReceipts) {
+      const list = receiptsByMsg.get(r.messageId) ?? [];
+      list.push(r);
+      receiptsByMsg.set(r.messageId, list);
+    }
+
+    const enriched = rows.map((msg) => ({
+      ...msg,
+      attachments: attachmentsByMsg.get(msg.id) ?? [],
+      receipts: receiptsByMsg.get(msg.id) ?? [],
+    }));
 
     return {
       messages: enriched,

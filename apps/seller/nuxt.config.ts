@@ -58,10 +58,8 @@ export default defineNuxtConfig({
           "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
         },
       },
-      // Proxy API calls to gateway in SSR
-      "/api/v1/**": {
-        proxy: `${process.env.NUXT_API_GATEWAY_URL || "http://localhost:8090"}/api/v1/**`,
-      },
+      // `/api/v1/**` is proxied dynamically at runtime via `app/server/api/v1/[...path].ts`
+      // using `useRuntimeConfig().apiGatewayUrl` so container images are environment-agnostic.
       "/socket.io/**": {
         proxy: `${process.env.NUXT_API_GATEWAY_URL || "http://localhost:8090"}/socket.io/**`,
       },

@@ -60,8 +60,13 @@ export class UserController {
       isSeller?: string;
     };
 
-    const page = query.page ? Number.parseInt(query.page, 10) : 1;
-    const limit = query.limit ? Number.parseInt(query.limit, 10) : 20;
+    const rawPage = query.page ? Number.parseInt(query.page, 10) : 1;
+    const rawLimit = query.limit ? Number.parseInt(query.limit, 10) : 20;
+    const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+    const limit = Math.min(
+      Math.max(Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 20, 1),
+      100,
+    );
 
     const isSeller =
       query.isSeller === "true"

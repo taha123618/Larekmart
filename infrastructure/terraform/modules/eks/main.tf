@@ -73,7 +73,8 @@ resource "aws_eks_cluster" "main" {
     subnet_ids              = var.subnet_ids
     security_group_ids      = [aws_security_group.cluster.id]
     endpoint_private_access = true
-    endpoint_public_access  = true
+    endpoint_public_access  = var.environment == "prod" ? false : var.endpoint_public_access
+    public_access_cidrs     = var.environment == "prod" ? [] : var.public_access_cidrs
   }
 
   encryption_config {

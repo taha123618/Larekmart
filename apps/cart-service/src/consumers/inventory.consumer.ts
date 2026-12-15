@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { Cart, ProcessedEvent } from "@repo/cart-db";
 import { cacheSet } from "@repo/redis";
 import { type StockAvailabilityCache, buildStockCacheKey } from "@repo/types";
@@ -34,7 +35,23 @@ export const handleInventoryAdjusted = async (
   };
   await cacheSet(redis.client, cacheKey, stockPayload, 900).catch(() => {});
 
-  const eventId = `inv_adj_${productId}_${Date.now()}`;
+  const payloadDigest = crypto
+    .createHash("sha256")
+    .update(
+      JSON.stringify({
+        productId,
+        variantId: payload.variantId ?? null,
+        availableQuantity,
+        eventId: payload.eventId ?? null,
+        timestamp: payload.timestamp ?? payload.updatedAt ?? null,
+      }),
+    )
+    .digest("hex")
+    .slice(0, 24);
+  const eventId =
+    typeof payload.eventId === "string" && payload.eventId
+      ? payload.eventId
+      : `inv_adj_${productId}_${payloadDigest}`;
   const existing = await ProcessedEvent.findOne({ eventId });
   if (existing) return;
 

@@ -42,3 +42,15 @@ variable "node_instance_types" {
   description = "Instance types for worker nodes"
   type        = list(string)
 }
+
+variable "endpoint_public_access" {
+  description = "Whether the EKS Kubernetes API server endpoint is publicly reachable (disabled in prod)"
+  type        = bool
+  default     = false
+}
+
+variable "public_access_cidrs" {
+  description = "Allowed CIDR blocks when endpoint_public_access is enabled"
+  type        = list(string)
+  default     = []
+}

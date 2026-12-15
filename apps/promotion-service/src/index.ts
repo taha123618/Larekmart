@@ -10,6 +10,7 @@ import { startKafkaConsumers } from "./events/consumers/index.js";
 import { startReservationExpiryWorker } from "./workers/reservation-expiry.worker.js";
 
 let stopExpiryWorker: (() => void) | null = null;
+let httpServer: ReturnType<typeof serve> | null = null;
 
 async function start(): Promise<void> {
   try {
@@ -21,7 +22,7 @@ async function start(): Promise<void> {
     stopExpiryWorker = startReservationExpiryWorker(60000);
 
     // 3. Start HTTP server
-    serve({ fetch: app.fetch, port: env.PORT }, () => {
+    httpServer = serve({ fetch: app.fetch, port: env.PORT }, () => {
       logger.info(`Promotion service is running on port ${env.PORT}`);
     });
   } catch (error) {
@@ -34,6 +35,12 @@ async function shutdown(signal: string): Promise<void> {
   logger.info(`Received ${signal}, shutting down gracefully...`);
   if (stopExpiryWorker) {
     stopExpiryWorker();
+  }
+  if (httpServer) {
+    await new Promise<void>((resolve) => {
+      httpServer?.close(() => resolve());
+    });
+    httpServer = null;
   }
   try {
     await consumer.disconnect();

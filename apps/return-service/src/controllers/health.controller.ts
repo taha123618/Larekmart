@@ -26,8 +26,23 @@ export class HealthController {
     }
   }
 
-  ready(ctx: Context): void {
-    ctx.body = { status: "ready", service: "return-service" };
+  async ready(ctx: Context): Promise<void> {
+    try {
+      await getDb().execute(sql`SELECT 1`);
+      ctx.status = 200;
+      ctx.body = {
+        status: "ready",
+        service: "return-service",
+        db: "connected",
+      };
+    } catch {
+      ctx.status = 503;
+      ctx.body = {
+        status: "not_ready",
+        service: "return-service",
+        db: "unavailable",
+      };
+    }
   }
 
   metrics(ctx: Context): void {
