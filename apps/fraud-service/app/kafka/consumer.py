@@ -18,13 +18,15 @@ logger = get_logger("fraud-service.kafka-consumer")
 def _safe_json_deserialize(v: bytes | None) -> Any:
     if not v:
         return {}
+    # Strip 5-byte Confluent/Karapace Schema Registry wire header (0x00 + uint32BE schemaId)
+    raw_bytes = v[5:] if len(v) >= 5 and v[0] == 0x00 else v
     try:
-        return json.loads(v.decode("utf-8"))
+        return json.loads(raw_bytes.decode("utf-8"))
     except Exception as e:
         logger.warning("kafka_malformed_json_poison_pill", error=str(e))
         return {
             "_poison_pill": True,
-            "_raw": v.decode("utf-8", errors="replace"),
+            "_raw": raw_bytes.decode("utf-8", errors="replace"),
             "_error": str(e),
         }
 

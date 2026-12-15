@@ -241,8 +241,11 @@ export const ALL_LAREKMART_TOPICS = [
 /**
  * Topic Tiering configuration for 50,000+ RPS Flash-Sale Concurrency.
  * Defines partition allocations to enable horizontal consumer pod scaling.
+ *
+ * INVARIANT: Every KEDA ScaledObject `maxReplicaCount` MUST be `<= getTopicPartitionCount(topic)`
+ * for every trigger topic in its consumer group (enforced by `partition-keda-alignment.test.ts`).
  */
-const TIER_1_TOPICS = new Set<string>([
+export const TIER_1_TOPICS = new Set<string>([
   "order.created",
   "order.confirmed",
   "order.completed",
@@ -258,9 +261,11 @@ const TIER_1_TOPICS = new Set<string>([
   "inventory.reserved",
   "inventory.restocked",
   "inventory.availability.changed",
+  "email.dispatch",
+  "notification.dispatch",
 ]);
 
-const TIER_2_TOPICS = new Set<string>([
+export const TIER_2_TOPICS = new Set<string>([
   "product.viewed",
   "product.searched",
   "product.added_to_cart",
@@ -269,12 +274,12 @@ const TIER_2_TOPICS = new Set<string>([
   "recommendation.interaction",
 ]);
 
-const TIER_3_TOPICS = new Set<string>([
+export const TIER_3_TOPICS = new Set<string>([
   "product.created",
   "product.updated",
   "product.deleted",
   "pricing.price.updated",
-  "pricing.quote.generated",
+  "pricing.quote.created",
   "cart.created",
   "cart.updated",
   "cart.item_added",
@@ -284,7 +289,21 @@ const TIER_3_TOPICS = new Set<string>([
   "wishlist.created",
   "wishlist.updated",
   "review.created",
+  "user.created",
+  "user.registered",
+  "payout.scheduled",
+  "payout.completed",
+  "commission.calculated",
 ]);
+
+export type TopicTier = "tier1" | "tier2" | "tier3" | "default";
+
+export function getTopicTier(topic: string): TopicTier {
+  if (TIER_1_TOPICS.has(topic)) return "tier1";
+  if (TIER_2_TOPICS.has(topic)) return "tier2";
+  if (TIER_3_TOPICS.has(topic)) return "tier3";
+  return "default";
+}
 
 export function getTopicPartitionCount(topic: string): number {
   const tier1Partitions = Number(process.env.KAFKA_TIER1_PARTITIONS) || 16;

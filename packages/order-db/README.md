@@ -28,6 +28,7 @@ To endure high write throughput and prevent single-instance storage I/O bottlene
   - `{ sellerId: 1, createdAt: -1 }`: Fast index routing for seller portal dashboard queries.
   - `{ "products.sellerId": 1, createdAt: -1 }`: Line-item vendor lookup acceleration.
   - `{ status: 1, createdAt: -1 }`: Fast indexing for Dual-ACK saga timeout sweepers and reconciliation.
+  - `{ status: 1, confirmedOutboxDispatched: 1, updatedAt: 1 }` (partial index on `status: "confirmed", confirmedOutboxDispatched: false`): O(missing) recovery scan for confirmed orders whose `order.confirmed` outbox record requires repair on standalone MongoDB deployments.
 
 ---
 

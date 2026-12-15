@@ -52,6 +52,7 @@ const OrderSchema = new Schema(
     },
     reservationId: { type: String, default: null },
     refundId: { type: String, default: null },
+    confirmedOutboxDispatched: { type: Boolean, default: false },
     sagaHistory: {
       type: [
         {
@@ -111,6 +112,15 @@ OrderSchema.index(
 OrderSchema.index({ sellerId: 1, createdAt: -1 }, { sparse: true });
 OrderSchema.index({ "products.sellerId": 1, createdAt: -1 }, { sparse: true });
 OrderSchema.index({ status: 1, createdAt: -1 });
+OrderSchema.index(
+  { status: 1, confirmedOutboxDispatched: 1, updatedAt: 1 },
+  {
+    partialFilterExpression: {
+      status: "confirmed",
+      confirmedOutboxDispatched: false,
+    },
+  },
+);
 
 export type OrderSchemaType = InferSchemaType<typeof OrderSchema>;
 

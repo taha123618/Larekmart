@@ -110,3 +110,13 @@ Open Grafana (`http://monitoring.localhost` or `http://localhost:3001`):
 1. **Inventory Dashboard**: Monitor `inventory_gatekeeper_claims_total` vs `inventory_gatekeeper_fast_rejects_total`.
 2. **PgBouncer & PostgreSQL**: Observe active connection count — notice connection count remains flat even when 3,000+ concurrent requests arrive, thanks to transaction pooling and Redis fast-rejects.
 3. **Kafka & Outbox Relay**: Observe outbox relay queue depth and Kafka consumer throughput on topic `order.confirmed`.
+
+---
+
+## Additional Phase 3 Benchmark Suites
+
+| Script                                                                   | Purpose                                                                                                                                             | Example Command                                                                                                                             |
+| :----------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`gateway-and-home-k6.js`](./gateway-and-home-k6.js)                     | API Gateway HA, authenticated & anonymous `/api/v1/home` aggregation, catalog/search p95/p99 latency, and `X-Degraded-Services` partial degradation | `k6 run -e GATEWAY_URL=http://localhost:8090 -e AUTH_TOKEN=$JWT infrastructure/load-tests/gateway-and-home-k6.js`                           |
+| [`checkout-and-db-saturation-k6.js`](./checkout-and-db-saturation-k6.js) | Concurrent inventory reservation + COD checkout + duplicate `Idempotency-Key` replay + PgBouncer saturation (`query_wait_timeout=15s`)              | `k6 run -e GATEWAY_URL=http://localhost:8090 -e AUTH_TOKEN=$JWT -e PRODUCT_ID=1 infrastructure/load-tests/checkout-and-db-saturation-k6.js` |
+| [`websocket-concurrency-k6.js`](./websocket-concurrency-k6.js)           | Concurrent WebSocket connections (`notification-service` / `chat-service`) & Redis Pub/Sub broadcast headroom                                       | `k6 run -e WS_URL=ws://localhost:8090/ws/notifications -e AUTH_TOKEN=$JWT infrastructure/load-tests/websocket-concurrency-k6.js`            |

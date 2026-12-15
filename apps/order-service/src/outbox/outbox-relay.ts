@@ -74,10 +74,14 @@ export async function publishOutboxEvent(
       (event.payload as any)?.reservationId ||
       event._id.toString();
 
-    const messageHeaders =
-      event.headers && typeof event.headers === "object"
+    const messageHeaders: Record<string, string> = {
+      ...(event.headers && typeof event.headers === "object"
         ? (event.headers as Record<string, string>)
-        : undefined;
+        : {}),
+      "x-event-id": event._id.toString(),
+      "x-outbox-mechanism": "polling",
+      "x-outbox-service": "order-service",
+    };
 
     // Scope Kafka publishing and duration telemetry to the original trace context
     const traceCtx = extractTraceContext(messageHeaders);
@@ -90,7 +94,7 @@ export async function publishOutboxEvent(
         },
         {
           ...(partitionKey ? { key: String(partitionKey) } : {}),
-          ...(messageHeaders ? { headers: messageHeaders } : {}),
+          headers: messageHeaders,
         },
       );
     });
@@ -135,6 +139,13 @@ export async function dispatchViaOutbox(
   options?: {
     session?: mongoose.ClientSession;
     headers?: Record<string, string>;
+    /**
+     * When true, writes the outbox document without attempting immediate Kafka publishing.
+     * Transactional callers should pass `skipImmediatePublish: true` inside `session.withTransaction()`
+     * and invoke `publishOutboxEvent(event)` only AFTER the transaction commits so aborted
+     * transactions never emit phantom Kafka events.
+     */
+    skipImmediatePublish?: boolean;
   },
 ): Promise<OutboxEventDocument> {
   // Capture active W3C trace context and correlation headers if not explicitly supplied
@@ -156,6 +167,10 @@ export async function dispatchViaOutbox(
     topic,
   });
 
+  if (options?.skipImmediatePublish) {
+    return event;
+  }
+
   // Fast path: if no active transaction session, attempt immediate publish
   if (!options?.session) {
     try {
@@ -168,7 +183,7 @@ export async function dispatchViaOutbox(
       });
     }
   } else {
-    // If inside an uncommitted session, defer publish until post-commit event loop tick
+    // Legacy session callers: defer publish until post-commit event loop tick
     setImmediate(async () => {
       try {
         await publishOutboxEvent(event);

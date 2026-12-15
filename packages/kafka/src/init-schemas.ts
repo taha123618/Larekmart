@@ -3,83 +3,168 @@ import { createLogger } from "@repo/monitoring";
 
 const logger = createLogger("schema-init");
 
+export interface JsonSchemaProperty {
+  type?: string | string[];
+  default?: unknown;
+  items?: JsonSchemaDefinition;
+  properties?: Record<string, JsonSchemaProperty>;
+  required?: string[];
+}
+
+export interface JsonSchemaDefinition {
+  $schema?: string;
+  title?: string;
+  type: "object" | "array" | "string" | "number" | "integer" | "boolean";
+  properties?: Record<string, JsonSchemaProperty>;
+  required?: string[];
+  items?: JsonSchemaDefinition;
+}
+
 /**
- * Standard JSON Schema definitions for core Larekmart event contracts.
+ * Canonical JSON Schema (Draft-07) definitions for cross-language Larekmart event
+ * contracts consumed across Node.js, Go (`notification-service`, `analytic-service`),
+ * and Python (`fraud-service`, `recommendation-service`).
+ *
  * Registered with Karapace / Confluent Schema Registry under `<topic>-value`.
+ * Enforced in CI across all three runtimes via `packages/kafka/schemas/fixtures/cross-language-events.json`.
  */
-export const CORE_EVENT_SCHEMAS: Record<string, object> = {
-  // 1. Order Created
+export const CORE_EVENT_SCHEMAS: Record<string, JsonSchemaDefinition> = {
+  // 1. Order Created (Node.js order-service -> Go notification/analytic, Python fraud/recommendation, Node email)
   "order.created-value": {
     $schema: "http://json-schema.org/draft-07/schema#",
     title: "OrderCreatedPayload",
     type: "object",
     properties: {
       orderId: { type: "string" },
-      userId: { type: "string" },
+      userId: { type: ["string", "null"] },
       email: { type: "string" },
-      totalAmount: { type: "number" },
+      amount: { type: "number" },
+      taxAmount: { type: ["number", "null"] },
+      taxCalculationId: { type: ["string", "null"] },
+      reservationId: { type: ["string", "null"] },
+      paymentSessionId: { type: ["string", "null"] },
       currency: { type: "string", default: "PKR" },
       status: { type: "string" },
-      items: {
+      paymentMethod: { type: ["string", "null"] },
+      isCod: { type: ["boolean", "null"] },
+      deviceFingerprint: { type: ["string", "null"] },
+      products: {
         type: "array",
         items: {
           type: "object",
           properties: {
-            productId: { type: "integer" },
-            variantId: { type: "string" },
+            productId: { type: ["integer", "string"] },
+            name: { type: "string" },
             quantity: { type: "integer" },
             price: { type: "number" },
           },
-          required: ["productId", "quantity", "price"],
+          required: ["quantity", "price"],
         },
       },
       createdAt: { type: "string" },
     },
-    required: ["orderId", "email", "totalAmount"],
+    required: ["orderId", "email", "amount"],
   },
 
-  // 2. Payment Successful
+  // 2. Order Confirmed (Node.js order-service -> Go notification/analytic, Node shipping/commission)
+  "order.confirmed-value": {
+    $schema: "http://json-schema.org/draft-07/schema#",
+    title: "OrderConfirmedPayload",
+    type: "object",
+    properties: {
+      orderId: { type: "string" },
+      userId: { type: "string" },
+      email: { type: "string" },
+      paymentSessionId: { type: ["string", "null"] },
+      reservationId: { type: ["string", "null"] },
+      amount: { type: "number" },
+      products: { type: "array" },
+      confirmedAt: { type: "string" },
+    },
+    required: ["orderId", "userId", "email", "amount"],
+  },
+
+  // 3. Order Cancelled (Node.js order-service -> Go analytic, Node inventory/payment)
+  "order.cancelled-value": {
+    $schema: "http://json-schema.org/draft-07/schema#",
+    title: "OrderCancelledPayload",
+    type: "object",
+    properties: {
+      orderId: { type: "string" },
+      userId: { type: ["string", "null"] },
+      reason: { type: "string" },
+      paymentSessionId: { type: ["string", "null"] },
+      reservationId: { type: ["string", "null"] },
+      cancelledAt: { type: "string" },
+    },
+    required: ["orderId", "reason"],
+  },
+
+  // 4. Payment Successful (Node.js payment-service -> Node order, Go notification/analytic, Python fraud/recommendation)
   "payment.successful-value": {
     $schema: "http://json-schema.org/draft-07/schema#",
     title: "PaymentSuccessfulPayload",
     type: "object",
     properties: {
-      orderId: { type: "string" },
-      paymentIntentId: { type: "string" },
+      sessionId: { type: ["string", "null"] },
+      referenceId: { type: ["string", "null"] },
+      reservationId: { type: ["string", "null"] },
+      orderId: { type: ["string", "null"] },
+      paymentIntentId: { type: ["string", "null"] },
       amount: { type: "number" },
       currency: { type: "string", default: "PKR" },
-      userId: { type: "string" },
-      customerEmail: { type: "string" },
-      paymentMethod: { type: "string" },
+      userId: { type: ["string", "null"] },
+      email: { type: ["string", "null"] },
+      status: { type: "string" },
+      paymentMethod: { type: ["string", "null"] },
+      deviceFingerprint: { type: ["string", "null"] },
+      products: { type: "array" },
       timestamp: { type: "string" },
     },
-    required: ["orderId", "amount"],
+    required: ["amount"],
   },
 
-  // 3. Inventory Stock Sold (Debezium CDC)
+  // 5. Payment Failed (Node.js payment-service -> Go analytic, Python fraud)
+  "payment.failed-value": {
+    $schema: "http://json-schema.org/draft-07/schema#",
+    title: "PaymentFailedPayload",
+    type: "object",
+    properties: {
+      userId: { type: "string" },
+      sessionId: { type: ["string", "null"] },
+      referenceId: { type: ["string", "null"] },
+      amount: { type: "number" },
+      error: { type: ["string", "null"] },
+      message: { type: ["string", "null"] },
+      timestamp: { type: "string" },
+    },
+    required: ["userId", "amount"],
+  },
+
+  // 6. Inventory Stock Sold (Debezium CDC / inventory-service -> Node order, Go analytic)
   "inventory.stock.sold-value": {
     $schema: "http://json-schema.org/draft-07/schema#",
     title: "InventoryStockSoldPayload",
     type: "object",
     properties: {
       inventoryItemId: { type: "string" },
-      productId: { type: "integer" },
-      variantId: { type: "string" },
+      productId: { type: ["integer", "string"] },
+      variantId: { type: ["string", "null"] },
       warehouseId: { type: "string" },
       quantity: { type: "integer" },
       availableQuantity: { type: "integer" },
       reservedQuantity: { type: "integer" },
       soldQuantity: { type: "integer" },
       status: { type: "string" },
-      reservationId: { type: "string" },
-      referenceType: { type: "string" },
-      referenceId: { type: "string" },
+      reservationId: { type: ["string", "null"] },
+      referenceType: { type: ["string", "null"] },
+      referenceId: { type: ["string", "null"] },
       occurredAt: { type: "string" },
     },
     required: ["productId", "warehouseId", "quantity"],
   },
 
-  // 4. Payout Scheduled (Debezium CDC)
+  // 7. Payout Scheduled (Debezium CDC -> Go notification/analytic, Python fraud)
   "payout.scheduled-value": {
     $schema: "http://json-schema.org/draft-07/schema#",
     title: "PayoutScheduledPayload",
@@ -88,7 +173,7 @@ export const CORE_EVENT_SCHEMAS: Record<string, object> = {
       payoutId: { type: "string" },
       payoutNumber: { type: "string" },
       sellerId: { type: "string" },
-      batchId: { type: "string" },
+      batchId: { type: ["string", "null"] },
       amount: { type: "number" },
       netAmount: { type: "number" },
       currency: { type: "string", default: "PKR" },
@@ -98,7 +183,7 @@ export const CORE_EVENT_SCHEMAS: Record<string, object> = {
     required: ["payoutId", "sellerId", "amount"],
   },
 
-  // 5. Payout Completed (Debezium CDC)
+  // 8. Payout Completed (Debezium CDC -> Go notification/analytic)
   "payout.completed-value": {
     $schema: "http://json-schema.org/draft-07/schema#",
     title: "PayoutCompletedPayload",
@@ -116,7 +201,7 @@ export const CORE_EVENT_SCHEMAS: Record<string, object> = {
     required: ["payoutId", "sellerId"],
   },
 
-  // 6. Commission Calculated
+  // 9. Commission Calculated (Node.js commission-service -> Go analytic, Node payout)
   "commission.calculated-value": {
     $schema: "http://json-schema.org/draft-07/schema#",
     title: "CommissionCalculatedPayload",
@@ -133,7 +218,7 @@ export const CORE_EVENT_SCHEMAS: Record<string, object> = {
     required: ["calculationId", "orderId", "sellerId", "totalCommission"],
   },
 
-  // 7. Notification Dispatch
+  // 10. Notification Dispatch (Node.js -> Go notification-service)
   "notification.dispatch-value": {
     $schema: "http://json-schema.org/draft-07/schema#",
     title: "NotificationDispatchPayload",
@@ -148,7 +233,130 @@ export const CORE_EVENT_SCHEMAS: Record<string, object> = {
     },
     required: ["type", "title"],
   },
+
+  // 11. Email Dispatch (Go notification-service / Node -> Node email-service)
+  "email.dispatch-value": {
+    $schema: "http://json-schema.org/draft-07/schema#",
+    title: "EmailDispatchPayload",
+    type: "object",
+    properties: {
+      recipient: { type: "string" },
+      subject: { type: "string" },
+      body: { type: "string" },
+      template: { type: ["string", "null"] },
+      timestamp: { type: "string" },
+    },
+    required: ["recipient", "subject"],
+  },
+
+  // 12. User Registered (Node.js auth-service -> Node email, Go notification/analytic)
+  "user.registered-value": {
+    $schema: "http://json-schema.org/draft-07/schema#",
+    title: "UserRegisteredPayload",
+    type: "object",
+    properties: {
+      userId: { type: "string" },
+      email: { type: "string" },
+      username: { type: ["string", "null"] },
+      firstName: { type: ["string", "null"] },
+      timestamp: { type: "string" },
+    },
+    required: ["userId", "email"],
+  },
+
+  // 13. Product Created (Node.js product-service -> Node search/catalog, Go analytic, Python recommendation)
+  "product.created-value": {
+    $schema: "http://json-schema.org/draft-07/schema#",
+    title: "ProductCreatedPayload",
+    type: "object",
+    properties: {
+      id: { type: ["integer", "string"] },
+      name: { type: "string" },
+      price: { type: "number" },
+      description: { type: ["string", "null"] },
+      shortDescription: { type: ["string", "null"] },
+      categorySlug: { type: ["string", "null"] },
+      sizes: { type: "array" },
+      colors: { type: "array" },
+    },
+    required: ["id", "name", "price"],
+  },
+
+  // 14. Product Viewed (Node.js -> Go analytic HLL, Python recommendation)
+  "product.viewed-value": {
+    $schema: "http://json-schema.org/draft-07/schema#",
+    title: "ProductViewedPayload",
+    type: "object",
+    properties: {
+      productId: { type: ["integer", "string"] },
+      userId: { type: ["string", "null"] },
+      visitorId: { type: ["string", "null"] },
+      sessionId: { type: ["string", "null"] },
+      entityType: { type: "string" },
+      timestamp: { type: "string" },
+    },
+    required: ["productId"],
+  },
 };
+
+function matchesJsonType(value: unknown, expected: string | string[]): boolean {
+  const types = Array.isArray(expected) ? expected : [expected];
+  return types.some((t) => {
+    if (t === "null") return value === null;
+    if (t === "array") return Array.isArray(value);
+    if (t === "integer")
+      return typeof value === "number" && Number.isInteger(value);
+    if (t === "number")
+      return typeof value === "number" && Number.isFinite(value);
+    if (t === "object")
+      return (
+        typeof value === "object" && value !== null && !Array.isArray(value)
+      );
+    return typeof value === t;
+  });
+}
+
+/**
+ * Validates a payload object against a registered Draft-07 schema in `CORE_EVENT_SCHEMAS`.
+ * Returns an array of validation error strings (empty array = valid).
+ */
+export function validatePayloadAgainstSchema(
+  subject: string,
+  payload: unknown,
+): string[] {
+  const schema = CORE_EVENT_SCHEMAS[subject];
+  if (!schema) {
+    return [`Unknown schema subject "${subject}"`];
+  }
+  if (
+    typeof payload !== "object" ||
+    payload === null ||
+    Array.isArray(payload)
+  ) {
+    return [`Payload for "${subject}" must be a JSON object`];
+  }
+
+  const record = payload as Record<string, unknown>;
+  const errors: string[] = [];
+
+  for (const reqField of schema.required ?? []) {
+    if (record[reqField] === undefined || record[reqField] === null) {
+      errors.push(`Missing required field "${reqField}" for "${subject}"`);
+    }
+  }
+
+  for (const [key, propSchema] of Object.entries(schema.properties ?? {})) {
+    const val = record[key];
+    if (val === undefined) continue;
+    if (propSchema.type && !matchesJsonType(val, propSchema.type)) {
+      errors.push(
+        `Field "${key}" for "${subject}" failed type check (expected ${JSON.stringify(propSchema.type)}, got ${val === null ? "null" : typeof val})`,
+      );
+    }
+  }
+
+  return errors;
+}
 
 /**
  * Initializes and registers all core event schemas with Schema Registry.

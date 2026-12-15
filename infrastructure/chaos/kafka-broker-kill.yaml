@@ -13,8 +13,7 @@ spec:
   value: "1"
   selector:
     namespaces:
-      - larekmart
+      - kafka
     labelSelectors:
       app.kubernetes.io/name: kafka-cluster
   duration: "1m"
-

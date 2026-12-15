@@ -1,8 +1,41 @@
+import http from "node:http";
 import sendMail from "./utils/mailer.js";
 import { createConsumer, createKafkaClient } from "@repo/kafka";
 import { createLogger } from "@repo/monitoring";
 
 const logger = createLogger("email-service");
+const HEALTH_PORT = Number(process.env.PORT || 8030);
+let isKafkaReady = false;
+
+const healthServer = http.createServer((req, res) => {
+  const urlPath = (req.url || "/").split("?")[0];
+  if (urlPath === "/health/live" || urlPath === "/health") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(
+      JSON.stringify({
+        status: "ok",
+        service: "email-service",
+        timestamp: new Date().toISOString(),
+      }),
+    );
+    return;
+  }
+  if (urlPath === "/health/ready") {
+    const code = isKafkaReady ? 200 : 503;
+    res.writeHead(code, { "Content-Type": "application/json" });
+    res.end(
+      JSON.stringify({
+        status: isKafkaReady ? "ready" : "not_ready",
+        service: "email-service",
+        kafka: isKafkaReady ? "connected" : "connecting",
+        timestamp: new Date().toISOString(),
+      }),
+    );
+    return;
+  }
+  res.writeHead(404, { "Content-Type": "application/json" });
+  res.end(JSON.stringify({ error: "Not Found" }));
+});
 const kafkaBrokers = (
   process.env.KAFKA_BROKERS || "localhost:9094,localhost:9095,localhost:9096"
 )
@@ -13,6 +46,9 @@ const consumer = createConsumer(kafka, "email-service");
 
 const start = async () => {
   try {
+    healthServer.listen(HEALTH_PORT, "0.0.0.0", () => {
+      logger.info(`Email service health server listening on :${HEALTH_PORT}`);
+    });
     await consumer.connect();
     logger.info("Email service connected to Kafka");
 
@@ -302,7 +338,9 @@ const start = async () => {
         },
       },
     ]);
+    isKafkaReady = true;
   } catch (error) {
+    isKafkaReady = false;
     logger.fatal("Email service consumer error", error);
     process.exit(1);
   }
@@ -310,7 +348,9 @@ const start = async () => {
 
 const shutdown = async (signal: string) => {
   logger.info(`Received ${signal}, shutting down email-service...`);
+  isKafkaReady = false;
   try {
+    healthServer.close();
     await consumer.disconnect();
     logger.info("Email service disconnected cleanly");
     process.exit(0);

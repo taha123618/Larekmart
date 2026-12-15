@@ -1,6 +1,6 @@
 import os from "node:os";
 import { randomUUID } from "node:crypto";
-import { eq, asc, lt } from "drizzle-orm";
+import { and, eq, asc, lt } from "drizzle-orm";
 import { withClusterLock } from "@repo/redis";
 import { db } from "../db/connection.js";
 import { pricingOutbox, type PricingOutboxEvent } from "../db/schema.js";
@@ -49,7 +49,14 @@ export async function processPricingOutboxBatch(
       await producer.send(
         event.topic,
         { value: event.payload },
-        partitionKey ? { key: String(partitionKey) } : undefined,
+        {
+          ...(partitionKey ? { key: String(partitionKey) } : {}),
+          headers: {
+            "x-event-id": String(event.id),
+            "x-outbox-mechanism": "polling",
+            "x-outbox-service": "pricing-service",
+          },
+        },
       );
 
       await db
@@ -97,8 +104,10 @@ export async function processPricingOutboxBatch(
       await db
         .delete(pricingOutbox)
         .where(
-          eq(pricingOutbox.status, "PUBLISHED") &&
+          and(
+            eq(pricingOutbox.status, "PUBLISHED"),
             lt(pricingOutbox.publishedAt, retentionThreshold),
+          ),
         );
     } catch (purgeErr) {
       console.warn(

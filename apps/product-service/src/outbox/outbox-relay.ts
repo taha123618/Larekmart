@@ -49,7 +49,14 @@ export async function processOutboxBatch(batchSize = 50): Promise<number> {
       await producer.send(
         event.topic,
         { value: event.payload },
-        partitionKey ? { key: String(partitionKey) } : undefined,
+        {
+          ...(partitionKey ? { key: String(partitionKey) } : {}),
+          headers: {
+            "x-event-id": String(event.id),
+            "x-outbox-mechanism": "polling",
+            "x-outbox-service": "product-service",
+          },
+        },
       );
 
       await prisma.outboxEvent.update({

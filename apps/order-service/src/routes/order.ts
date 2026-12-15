@@ -20,6 +20,10 @@ import {
 import { fetchSellerOrdersCoalesced } from "../cache/seller-orders-cache.js";
 import { dispatchViaOutbox } from "../outbox/outbox-relay.js";
 import { executeWithIdempotency } from "../middleware/idempotency.js";
+import {
+  getReconciliationStatusSnapshot,
+  runFinancialReconciliationSweep,
+} from "../utils/reconciliation.js";
 
 /**
  * Resolves server-authoritative unit prices (in paisa) for COD line items.
@@ -572,6 +576,25 @@ export const orderRoute = async (fastify: FastifyInstance) => {
 
       logger.debug("Order chart generated successfully");
       return reply.send(results);
+    },
+  );
+
+  // Admin-only financial & checkout saga reconciliation status and on-demand sweep
+  fastify.get(
+    "/reconciliation/status",
+    { preHandler: shouldBeAdmin },
+    async (_request, reply) => {
+      const snapshot = await getReconciliationStatusSnapshot();
+      return reply.status(200).send(snapshot);
+    },
+  );
+
+  fastify.post(
+    "/reconciliation/sweep",
+    { preHandler: shouldBeAdmin },
+    async (_request, reply) => {
+      const report = await runFinancialReconciliationSweep();
+      return reply.status(200).send(report);
     },
   );
 };

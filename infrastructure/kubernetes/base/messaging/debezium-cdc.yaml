@@ -20,6 +20,10 @@ spec:
         app.kubernetes.io/name: debezium-inventory
         app.kubernetes.io/part-of: larekmart
         app.kubernetes.io/component: cdc
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/q/metrics"
     spec:
       securityContext:
         runAsNonRoot: true
@@ -32,6 +36,10 @@ spec:
         - name: debezium
           image: debezium/server:2.7.3.Final
           imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
           securityContext:
             privileged: false
             runAsNonRoot: true
@@ -45,10 +53,20 @@ spec:
           env:
             - name: JAVA_OPTS
               value: "-Xms128m -Xmx384m -XX:+UseG1GC"
+            - name: QUARKUS_HTTP_PORT
+              value: "8080"
             - name: DEBEZIUM_SINK_TYPE
               value: "kafka"
             - name: DEBEZIUM_SINK_KAFKA_PRODUCER_BOOTSTRAP_SERVERS
               value: "kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092"
+            - name: DEBEZIUM_SINK_KAFKA_PRODUCER_ACKS
+              value: "all"
+            - name: DEBEZIUM_SINK_KAFKA_PRODUCER_ENABLE_IDEMPOTENCE
+              value: "true"
+            - name: DEBEZIUM_SINK_KAFKA_PRODUCER_RETRIES
+              value: "5"
+            - name: DEBEZIUM_SINK_KAFKA_PRODUCER_DELIVERY_TIMEOUT_MS
+              value: "120000"
             - name: DEBEZIUM_SOURCE_CONNECTOR_CLASS
               value: "io.debezium.connector.postgresql.PostgresConnector"
             - name: DEBEZIUM_SOURCE_OFFSET_STORAGE
@@ -57,16 +75,26 @@ spec:
               value: "kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092"
             - name: DEBEZIUM_SOURCE_OFFSET_STORAGE_KAFKA_TOPIC
               value: "debezium.inventory.offsets"
+            - name: DEBEZIUM_SOURCE_OFFSET_STORAGE_KAFKA_PARTITIONS
+              value: "1"
+            - name: DEBEZIUM_SOURCE_OFFSET_STORAGE_KAFKA_REPLICATION_FACTOR
+              value: "3"
             - name: DEBEZIUM_SOURCE_DATABASE_HOSTNAME
-              value: "postgres.larekmart.svc.cluster.local"
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: POSTGRES_HOST
             - name: DEBEZIUM_SOURCE_DATABASE_PORT
               value: "5432"
             - name: DEBEZIUM_SOURCE_DATABASE_USER
-              value: "postgres"
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: POSTGRES_USER
             - name: DEBEZIUM_SOURCE_DATABASE_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: common-secrets
+                  name: larekmart-secrets
                   key: POSTGRES_PASSWORD
             - name: DEBEZIUM_SOURCE_DATABASE_DBNAME
               value: "inventory_db"
@@ -80,18 +108,47 @@ spec:
               value: "debezium_inventory_slot"
             - name: DEBEZIUM_SOURCE_PUBLICATION_NAME
               value: "debezium_inventory_pub"
+            - name: DEBEZIUM_SOURCE_PUBLICATION_AUTOCREATE_MODE
+              value: "filtered"
+            - name: DEBEZIUM_SOURCE_HEARTBEAT_INTERVAL_MS
+              value: "10000"
+            - name: DEBEZIUM_SOURCE_SNAPSHOT_MODE
+              value: "never"
             - name: DEBEZIUM_TRANSFORMS
               value: "outbox"
             - name: DEBEZIUM_TRANSFORMS_OUTBOX_TYPE
               value: "io.debezium.transforms.outbox.EventRouter"
             - name: DEBEZIUM_TRANSFORMS_OUTBOX_TABLE_FIELDS_ADDITIONAL_PLACEMENT
-              value: "type:header:eventType"
+              value: "id:header:x-event-id,aggregatetype:header:x-aggregate-type,type:header:eventType"
             - name: DEBEZIUM_TRANSFORMS_OUTBOX_TABLE_EXPAND_JSON_PAYLOAD
               value: "true"
             - name: DEBEZIUM_TRANSFORMS_OUTBOX_ROUTE_BY_FIELD
               value: "type"
             - name: DEBEZIUM_TRANSFORMS_OUTBOX_ROUTE_TOPIC_REPLACEMENT
               value: "${routedByValue}"
+          startupProbe:
+            httpGet:
+              path: /q/health/started
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet:
+              path: /q/health/live
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /q/health/ready
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
           resources:
             requests:
               cpu: 100m
@@ -129,6 +186,10 @@ spec:
         app.kubernetes.io/name: debezium-payout
         app.kubernetes.io/part-of: larekmart
         app.kubernetes.io/component: cdc
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/q/metrics"
     spec:
       securityContext:
         runAsNonRoot: true
@@ -141,6 +202,10 @@ spec:
         - name: debezium
           image: debezium/server:2.7.3.Final
           imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
           securityContext:
             privileged: false
             runAsNonRoot: true
@@ -154,10 +219,20 @@ spec:
           env:
             - name: JAVA_OPTS
               value: "-Xms128m -Xmx384m -XX:+UseG1GC"
+            - name: QUARKUS_HTTP_PORT
+              value: "8080"
             - name: DEBEZIUM_SINK_TYPE
               value: "kafka"
             - name: DEBEZIUM_SINK_KAFKA_PRODUCER_BOOTSTRAP_SERVERS
               value: "kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092"
+            - name: DEBEZIUM_SINK_KAFKA_PRODUCER_ACKS
+              value: "all"
+            - name: DEBEZIUM_SINK_KAFKA_PRODUCER_ENABLE_IDEMPOTENCE
+              value: "true"
+            - name: DEBEZIUM_SINK_KAFKA_PRODUCER_RETRIES
+              value: "5"
+            - name: DEBEZIUM_SINK_KAFKA_PRODUCER_DELIVERY_TIMEOUT_MS
+              value: "120000"
             - name: DEBEZIUM_SOURCE_CONNECTOR_CLASS
               value: "io.debezium.connector.postgresql.PostgresConnector"
             - name: DEBEZIUM_SOURCE_OFFSET_STORAGE
@@ -166,16 +241,26 @@ spec:
               value: "kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092"
             - name: DEBEZIUM_SOURCE_OFFSET_STORAGE_KAFKA_TOPIC
               value: "debezium.payout.offsets"
+            - name: DEBEZIUM_SOURCE_OFFSET_STORAGE_KAFKA_PARTITIONS
+              value: "1"
+            - name: DEBEZIUM_SOURCE_OFFSET_STORAGE_KAFKA_REPLICATION_FACTOR
+              value: "3"
             - name: DEBEZIUM_SOURCE_DATABASE_HOSTNAME
-              value: "postgres.larekmart.svc.cluster.local"
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: POSTGRES_HOST
             - name: DEBEZIUM_SOURCE_DATABASE_PORT
               value: "5432"
             - name: DEBEZIUM_SOURCE_DATABASE_USER
-              value: "postgres"
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: POSTGRES_USER
             - name: DEBEZIUM_SOURCE_DATABASE_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: common-secrets
+                  name: larekmart-secrets
                   key: POSTGRES_PASSWORD
             - name: DEBEZIUM_SOURCE_DATABASE_DBNAME
               value: "payout_db"
@@ -189,18 +274,47 @@ spec:
               value: "debezium_payout_slot"
             - name: DEBEZIUM_SOURCE_PUBLICATION_NAME
               value: "debezium_payout_pub"
+            - name: DEBEZIUM_SOURCE_PUBLICATION_AUTOCREATE_MODE
+              value: "filtered"
+            - name: DEBEZIUM_SOURCE_HEARTBEAT_INTERVAL_MS
+              value: "10000"
+            - name: DEBEZIUM_SOURCE_SNAPSHOT_MODE
+              value: "never"
             - name: DEBEZIUM_TRANSFORMS
               value: "outbox"
             - name: DEBEZIUM_TRANSFORMS_OUTBOX_TYPE
               value: "io.debezium.transforms.outbox.EventRouter"
             - name: DEBEZIUM_TRANSFORMS_OUTBOX_TABLE_FIELDS_ADDITIONAL_PLACEMENT
-              value: "type:header:eventType"
+              value: "id:header:x-event-id,aggregatetype:header:x-aggregate-type,type:header:eventType"
             - name: DEBEZIUM_TRANSFORMS_OUTBOX_TABLE_EXPAND_JSON_PAYLOAD
               value: "true"
             - name: DEBEZIUM_TRANSFORMS_OUTBOX_ROUTE_BY_FIELD
               value: "type"
             - name: DEBEZIUM_TRANSFORMS_OUTBOX_ROUTE_TOPIC_REPLACEMENT
               value: "${routedByValue}"
+          startupProbe:
+            httpGet:
+              path: /q/health/started
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet:
+              path: /q/health/live
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /q/health/ready
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
           resources:
             requests:
               cpu: 100m

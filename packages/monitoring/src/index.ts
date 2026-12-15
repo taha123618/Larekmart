@@ -21,6 +21,7 @@ export {
   createGauge,
   createCacheMetrics,
   createHistogram,
+  normalizeMetricRoute,
 } from "./metrics.js";
 export type {
   CacheMetrics,

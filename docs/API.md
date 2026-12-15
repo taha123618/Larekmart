@@ -155,6 +155,16 @@ Comprehensive catalog of all HTTP endpoints exposed by Larekmart backend service
 - **Auth**: Admin (`shouldBeAdmin`)
 - **Response**: `OrderChartType[]` (6-month sales and revenue trends)
 
+### `GET /api/v1/admin/orders/reconciliation/status` (`GET /reconciliation/status`)
+
+- **Auth**: Admin (`shouldBeAdmin` via API Gateway `requireAdmin: true`)
+- **Response**: `{ timestamp, stuckPendingConfirmationOrders, confirmedMissingOutboxOrders, stuckRefundRequestedOrders, expiredEarlyAckClaims, orphanEarlyAcks, healthy }`
+
+### `POST /api/v1/admin/orders/reconciliation/sweep` (`POST /reconciliation/sweep`)
+
+- **Auth**: Admin (`shouldBeAdmin` via API Gateway `requireAdmin: true`)
+- **Response**: Executes an on-demand financial & checkout saga reconciliation sweep, returning `{ timestamp, repairedConfirmedOutboxCount, reconciledPendingOrdersCount, releasedExpiredAckClaimsCount, repairedStuckRefundsCount, orphanEarlyAcksDetected }`
+
 ### `GET /health`
 
 - **Auth**: Public

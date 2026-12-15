@@ -191,6 +191,16 @@ func (c *KafkaConsumer) consumeLoop(ctx context.Context, workerID int) {
 	}
 }
 
+// stripConfluentWireHeader strips the 5-byte Confluent/Karapace Schema Registry wire
+// header ([0x00 magic byte][4-byte big-endian schema ID]) when present so Go consumers
+// seamlessly decode wire-format messages produced by Node.js or Karapace-enabled writers.
+func stripConfluentWireHeader(raw []byte) []byte {
+	if len(raw) >= 5 && raw[0] == 0x00 {
+		return raw[5:]
+	}
+	return raw
+}
+
 func (c *KafkaConsumer) processMessage(msg kafka.Message) {
 	observability.EventsConsumedTotal.WithLabelValues(msg.Topic).Inc()
 
@@ -198,7 +208,7 @@ func (c *KafkaConsumer) processMessage(msg kafka.Message) {
 		Value json.RawMessage `json:"value"`
 	}
 
-	raw := msg.Value
+	raw := stripConfluentWireHeader(msg.Value)
 	var payloadBytes []byte
 
 	// Unpack { value: ... } envelope convention

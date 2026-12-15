@@ -48,7 +48,14 @@ export async function processReviewOutboxBatch(
       await producer.send(
         event.topic,
         { value: event.payload },
-        partitionKey ? { key: String(partitionKey) } : undefined,
+        {
+          ...(partitionKey ? { key: String(partitionKey) } : {}),
+          headers: {
+            "x-event-id": String(event.id),
+            "x-outbox-mechanism": "polling",
+            "x-outbox-service": "review-service",
+          },
+        },
       );
 
       await db

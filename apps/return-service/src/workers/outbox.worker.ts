@@ -71,7 +71,14 @@ export async function processOutboxBatch(
           try {
             const payload: unknown = JSON.parse(msg.payload as string);
             if (activeProducer) {
-              await activeProducer.send(msg.topic, payload as object);
+              await activeProducer.send(msg.topic, payload as object, {
+                key: String(msg.eventKey || msg.id),
+                headers: {
+                  "x-event-id": String(msg.id),
+                  "x-outbox-mechanism": "polling",
+                  "x-outbox-service": "return-service",
+                },
+              });
             }
             await outboxRepository.markPublished(msg.id, workerId);
             return true;

@@ -150,6 +150,26 @@ groups:
           summary: "PostgreSQL connections at {{ $value | humanizePercentage }} of limit"
           description: "Connection pool near saturation. Review PgBouncer / connection limits."
 
+      - alert: PgBouncerClientWaitHigh
+        expr: pgbouncer_pools_client_waiting_connections > 20
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PgBouncer has {{ $value }} clients waiting for a backend connection on {{ $labels.database }}"
+          description: "Clients are queueing in PgBouncer for >2m. Inspect slow queries, long-running transactions, or per-service connection_limit budgets before query_wait_timeout (15s) trips."
+
+      - alert: PgBouncerPoolSaturated
+        expr: |
+          (pgbouncer_pools_server_active_connections / clamp_min(pgbouncer_pools_server_active_connections + pgbouncer_pools_server_idle_connections, 1)) > 0.90
+          and pgbouncer_pools_client_waiting_connections > 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PgBouncer backend pool saturated on {{ $labels.database }}"
+          description: "Backend server pool is >90% active with waiting clients. Do not blindly raise Postgres max_connections; inspect lock waits, long transactions, and Tier-1 isolation."
+
       - alert: MongoDBDown
         expr: mongodb_up == 0
         for: 1m
@@ -285,6 +305,28 @@ groups:
         annotations:
           summary: "Debezium CDC server {{ $labels.job }} is DOWN"
           description: "Debezium standalone server container is unresponsive. Transactional outbox event streaming is paused."
+
+      - alert: PollingOutboxPublishFailureSpike
+        expr: increase(product_outbox_failed_total[5m]) > 5 or increase(inventory_outbox_events_total{outcome="failed"}[5m]) > 5 or increase(outbox_events_failed_total[5m]) > 5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Polling outbox publish failures detected on {{ $labels.service }}"
+          description: |
+            More than 5 polling outbox publish attempts failed over 5 minutes.
+            Parity guardrail with DebeziumServerDown: inspect Kafka broker reachability, leader lock lease in State Redis, and outbox_events retry counts.
+
+      - alert: PollingOutboxBacklogHigh
+        expr: product_outbox_pending_events > 100 or outbox_pending_backlog > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Polling outbox pending backlog exceeds 100 events on {{ $labels.service }}"
+          description: |
+            More than 100 unpublished outbox events have remained pending for >5 minutes.
+            Parity guardrail with PostgresReplicationSlotLagHigh: verify leader election, Kafka connectivity, and consumer lag.
 
   # ══════════════════════════════════════════════════════
   # SCHEMA REGISTRY (KARAPACE)

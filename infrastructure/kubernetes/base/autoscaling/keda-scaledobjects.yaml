@@ -6,6 +6,16 @@
 # aligned with `infrastructure/kubernetes/base/messaging/kafka-cluster.yaml`
 # (plaintext internal listener on 9092, no SASL) and `common-config.yaml`.
 #
+# PARTITION-TO-REPLICA INVARIANT (enforced by CI in `partition-keda-alignment.test.ts`):
+# Every ScaledObject's `maxReplicaCount` MUST be `<=` the partition count of EVERY
+# topic in its trigger list so KEDA never spawns idle consumer pods:
+#   - email-service (maxReplicaCount: 8):
+#       order.created (16p), email.dispatch (16p), user.registered (8p) -> min=8 >= 8
+#   - notification-service (maxReplicaCount: 10):
+#       notification.dispatch (16p), order.confirmed (16p) -> min=16 >= 10
+#   - analytic-service (maxReplicaCount: 8):
+#       order.created (16p), payment.successful (16p) -> min=16 >= 8
+#
 # If a production overlay enables TLS + SCRAM-SHA-512 on Strimzi listener 9093,
 # attach a TriggerAuthentication referencing a `keda-kafka-auth` secret and
 # point `bootstrapServers` to `:9093` with `tls: enable`.

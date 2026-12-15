@@ -1583,17 +1583,49 @@ For high-velocity, ephemeral UI streaming (such as in-app WebSocket pushes where
   - `recommendation-service` (`app/messaging/consumers/event_consumer.py` → `TrendingTopKSketch`) updates Top-K trending product estimates.
 - **Payload Fields**: `productId`, `viewedAt` (required), optional `userId`, `visitorId`, `sessionId`, `entityType` (`"product" | "category" | "storefront"`), `day` (`YYYY-MM-DD`), `categorySlug`, `source`, `eventId`, `metadata`.
 
+## Partition-to-KEDA Scaling, Cross-Language Contracts & Outbox/CDC Parity
+
+### 1. Consumer-Group Scaling & Partition Ceiling Invariant
+
+KEDA cannot scale useful consumer parallelism beyond the number of Kafka partitions assigned to a consumer group (`effectiveParallelism = min(replicas, topicPartitions)`). Every KEDA `ScaledObject` in `infrastructure/kubernetes/base/autoscaling/keda-scaledobjects.yaml` is CI-enforced (`packages/kafka/tests/partition-keda-alignment.test.ts`) to satisfy `maxReplicaCount <= getTopicPartitionCount(topic)` for every trigger topic:
+
+| Workload               | Consumer Group               | `maxReplicaCount` | Trigger Topics & Partitions                                                                   | Effective Ceiling         |
+| ---------------------- | ---------------------------- | ----------------- | --------------------------------------------------------------------------------------------- | ------------------------- |
+| `email-service`        | `email-service`              | `8`               | `order.created` (16p, Tier 1), `email.dispatch` (16p, Tier 1), `user.registered` (8p, Tier 3) | `min(16, 16, 8) = 8 >= 8` |
+| `notification-service` | `notification-service-group` | `10`              | `notification.dispatch` (16p, Tier 1), `order.confirmed` (16p, Tier 1)                        | `min(16, 16) = 16 >= 10`  |
+| `analytic-service`     | `analytic-service-group`     | `8`               | `order.created` (16p, Tier 1), `payment.successful` (16p, Tier 1)                             | `min(16, 16) = 16 >= 8`   |
+
+### 2. Cross-Language Event Schema Compatibility (Node.js, Go, Python & Karapace)
+
+- **Canonical Contracts**: 14 cross-language event subjects registered in Karapace Schema Registry (`packages/kafka/src/init-schemas.ts`) backed by shared golden event fixtures (`packages/kafka/schemas/fixtures/cross-language-events.json`).
+- **Confluent Wire-Format Parity**: Producers may emit either plain UTF-8 JSON or 5-byte Confluent/Karapace wire format (`[0x00][uint32BE schemaId][UTF-8 JSON]`). All consumers across **Node.js** (`@repo/kafka`), **Go** (`notification-service`, `analytic-service`), and **Python** (`fraud-service`, `recommendation-service`) transparently strip the 5-byte wire header before JSON decoding.
+- **Tri-Runtime CI Enforcement**:
+  - **Node.js**: `packages/kafka/tests/cross-language-contracts.test.ts` (Draft-07 schema + wire-format round-trip + negative validation)
+  - **Go**: `apps/notification-service/internal/consumers/contract_compatibility_test.go` and `apps/analytic-service/internal/ingestion/contract_compatibility_test.go`
+  - **Python**: `apps/fraud-service/tests/test_contract_compatibility.py` and `apps/recommendation-service/tests/unit/test_contract_compatibility.py`
+
+### 3. Debezium CDC vs. Polling Outbox Consistency Matrix
+
+All outbox-backed producers share identical durability semantics (`acks=all`, at-least-once delivery, deterministic partition keys, `x-event-id` correlation headers, W3C trace propagation, and Prometheus/Alertmanager coverage), verified by `packages/kafka/tests/outbox-cdc-consistency.test.ts`:
+
+| Service                                                                  | Mechanism                                                           | Backing Store                                          | Durability / Retry Policy                                                                                                      | Headers Propagated                                                    | Alerts & Ownership                                                                                                        |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `inventory-service`                                                      | Debezium CDC (`INVENTORY_OUTBOX_CDC_MODE=true`) or Polling fallback | PostgreSQL (`inventory_db.outbox_events`)              | `pgoutput` WAL (`filtered` pub, 10s heartbeat, RF=3 offsets, `acks=all`, idempotent producer) / FIFO relay + 7d purge          | `x-event-id`, `x-aggregate-type`, `eventType`                         | `PostgresReplicationSlotInactive`, `PostgresReplicationSlotLagHigh`, `DebeziumServerDown`, `InventoryOutboxFallbackSpike` |
+| `payout-service`                                                         | Debezium CDC                                                        | PostgreSQL (`payout_db.outbox_events`)                 | `pgoutput` WAL (`filtered` pub, 10s heartbeat, RF=3 offsets, `acks=all`, idempotent producer)                                  | `x-event-id`, `x-aggregate-type`, `eventType`                         | `PostgresReplicationSlotInactive`, `PostgresReplicationSlotLagHigh`, `DebeziumServerDown`                                 |
+| `order-service`                                                          | Transactional Outbox + Polling Sweeper                              | MongoDB (`outbox_events`)                              | Atomic MongoDB replica-set TX (`Order` + `OutboxEvent`) + Redis leader election + fencing tokens + standalone recovery sweeper | `x-event-id`, `x-outbox-mechanism`, `x-outbox-service`, `traceparent` | `PollingOutboxPublishFailureSpike`, `PollingOutboxBacklogHigh`                                                            |
+| `payment-service`                                                        | State Redis Durable Outbox                                          | State Redis (`:6380`, `noeviction` + AOF)              | Bounded retries + dead-letter list (`payment:outbox:dead`) + leader-locked sweeper                                             | `traceparent`                                                         | `PaymentOutboxDeadLettered`, `PaymentOutboxBufferingActive`                                                               |
+| `product-service`, `review-service`, `pricing-service`, `return-service` | Transactional Outbox + Polling Sweeper                              | PostgreSQL / MySQL (`outbox_events` / `return_outbox`) | Leader-locked batch polling, bounded retries (`MAX_RETRIES=5` -> `FAILED`), 7d `PUBLISHED` retention purge                     | `x-event-id`, `x-outbox-mechanism`, `x-outbox-service`, `traceparent` | `PollingOutboxPublishFailureSpike`, `PollingOutboxBacklogHigh`                                                            |
+
 ## Adding or changing an event
 
 1. Decide whether the change is additive (new optional field) or breaking (rename,
    type change, removal). Treat anything non-additive as breaking.
-2. Update the payload's TypeScript type in `@repo/types` (or the package that owns it).
+2. Update the payload's TypeScript type in `@repo/types` and its JSON Schema + golden fixture in `packages/kafka/src/init-schemas.ts` & `packages/kafka/schemas/fixtures/cross-language-events.json`.
 3. Update the producer.
-4. Update **every** consumer and its handler.
+4. Update **every** consumer (Node.js, Go, Python) and its handler.
 5. Update this registry table and the topic's section above.
 6. Update the relevant `AGENTS.md`/skill if the convention itself changed.
-7. Verify by running the producer and consumer against local Kafka and inspecting the
-   topic in Kafka UI at `:8080`.
+7. Run cross-language contract tests (`pnpm --filter @repo/kafka test`, `go test ./...`, `pytest`) and verify against local Kafka UI at `:8080`.
 
 > Consumers default to `fromBeginning: false` (explicitly opt-in via `KAFKA_FROM_BEGINNING=true`
 > or per-topic `fromBeginning: true` for backfill/read-model rebuilders). Keep consumers

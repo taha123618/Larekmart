@@ -21,6 +21,7 @@ import {
   OrderIdempotency,
   OutboxEvent,
   SagaEarlyAck,
+  mongoose,
 } from "@repo/order-db";
 import { producer } from "../src/utils/kafka.js";
 import { redis } from "../src/utils/redis.js";
@@ -36,7 +37,13 @@ import {
   markOrderRefunded,
   handleFraudDetected,
   processPendingConfirmationTimeouts,
+  reconcileMissingConfirmedOutboxEvents,
+  reconcilePendingOrder,
 } from "../src/utils/order.js";
+import {
+  reconcileStuckRefundRequests,
+  releaseExpiredEarlyAckClaims,
+} from "../src/utils/reconciliation.js";
 
 async function runSagaDurabilityTests(): Promise<void> {
   console.log("=========================================================");
@@ -51,10 +58,13 @@ async function runSagaDurabilityTests(): Promise<void> {
   const origOrderIdempCreate = OrderIdempotency.create;
   const origOrderIdempDeleteOne = OrderIdempotency.deleteOne;
   const origSagaAckFindOneAndUpdate = SagaEarlyAck.findOneAndUpdate;
+  const origSagaAckUpdateMany = SagaEarlyAck.updateMany;
   const origOutboxCreate = OutboxEvent.create;
   const origOutboxSave = OutboxEvent.prototype.save;
+  const origOutboxFindOne = OutboxEvent.findOne;
   const origOutboxFindOneAndUpdate = OutboxEvent.findOneAndUpdate;
   const origOutboxUpdateOne = OutboxEvent.updateOne;
+  const origStartSession = mongoose.startSession;
   const origProducerSend = producer.send;
   const origRedisSet = redis.client.set.bind(redis.client);
   const origRedisGet = redis.client.get.bind(redis.client);
@@ -478,10 +488,452 @@ async function runSagaDurabilityTests(): Promise<void> {
       "  ✓ Timed-out order reconciled from durable ACKs to CONFIRMED with zero erroneous refunds",
     );
 
+    // -------------------------------------------------------------------------
+    // TEST 8: Atomic Confirmation + Outbox Transaction (Rollback on Outbox Failure)
+    // -------------------------------------------------------------------------
+    console.log(
+      "\n8. Verifying atomic MongoDB transaction in tryAtomicConfirmOrder (rollback on outbox failure)...",
+    );
+    const partialRecoveryIdx = orderIndexes.find(
+      ([fields, opts]) =>
+        (fields as Record<string, unknown>).status === 1 &&
+        (fields as Record<string, unknown>).confirmedOutboxDispatched === 1 &&
+        (opts?.partialFilterExpression as Record<string, unknown>)
+          ?.confirmedOutboxDispatched === false,
+    );
+    assert.ok(
+      partialRecoveryIdx,
+      "OrderSchema MUST declare a partial index for confirmed orders missing outbox dispatch",
+    );
+
+    const txOrderDoc: any = {
+      _id: "65f000000000000000000888",
+      userId: "user_tx_888",
+      email: "tx888@example.com",
+      amount: 9900,
+      paymentSessionId: "cs_tx_888",
+      reservationId: "res_tx_888",
+      taxCalculationId: null,
+      status: "pending_confirmation",
+      inventoryStatus: "sold",
+      taxStatus: "completed",
+      confirmedOutboxDispatched: false,
+      products: [{ name: "Widget", quantity: 1, price: 9900 }],
+      sagaHistory: [],
+    };
+    const committedSnapshot = { ...txOrderDoc };
+    let sessionPassedToOrderUpdate = false;
+    let sessionPassedToOutboxSave = false;
+    let txAborted = false;
+    const txSentTopics: string[] = [];
+
+    const outerFindOneAndUpdate = async (filter: any, update: any) => {
+      if (
+        filter._id !== committedSnapshot._id ||
+        (filter.status && filter.status !== committedSnapshot.status)
+      ) {
+        return null;
+      }
+      if (update.$set) Object.assign(committedSnapshot, update.$set);
+      return committedSnapshot;
+    };
+    (Order as any).findOneAndUpdate = outerFindOneAndUpdate;
+
+    (mongoose as any).__testTransactionMode = true;
+    (mongoose as any).startSession = async () => ({
+      withTransaction: async (fn: () => Promise<void>) => {
+        const staged = { ...committedSnapshot };
+        (Order as any).findOneAndUpdate = async (
+          filter: any,
+          update: any,
+          opts: any,
+        ) => {
+          if (opts?.session) sessionPassedToOrderUpdate = true;
+          if (
+            filter._id !== staged._id ||
+            (filter.status && filter.status !== staged.status)
+          ) {
+            return null;
+          }
+          if (update.$set) Object.assign(staged, update.$set);
+          return staged;
+        };
+        try {
+          await fn();
+          Object.assign(committedSnapshot, staged);
+        } catch (err) {
+          txAborted = true;
+          throw err;
+        } finally {
+          (Order as any).findOneAndUpdate = outerFindOneAndUpdate;
+        }
+      },
+      endSession: async () => {},
+    });
+    (Order as any).findOne = async () => committedSnapshot;
+    OutboxEvent.prototype.save = async function (this: any, opts?: any) {
+      if (opts?.session) sessionPassedToOutboxSave = true;
+      throw new Error("Simulated Outbox write failure inside transaction");
+    };
+    (producer as any).send = async (topic: string) => {
+      txSentTopics.push(topic);
+    };
+
+    await assert.rejects(
+      () =>
+        confirmOrder({
+          orderId: txOrderDoc._id,
+          reservationId: txOrderDoc.reservationId,
+        }),
+      /Simulated Outbox write failure/,
+      "Outbox failure inside atomic confirmation transaction MUST propagate",
+    );
+    assert.strictEqual(
+      sessionPassedToOrderUpdate,
+      true,
+      "Order confirmation update MUST run inside the MongoDB transaction session",
+    );
+    assert.strictEqual(
+      sessionPassedToOutboxSave,
+      true,
+      "OutboxEvent insert MUST run inside the SAME MongoDB transaction session",
+    );
+    assert.strictEqual(
+      txAborted,
+      true,
+      "Transaction MUST abort when outbox insert fails",
+    );
+    assert.strictEqual(
+      committedSnapshot.status,
+      "pending_confirmation",
+      "Committed order status MUST remain pending_confirmation after aborted transaction (no stranded confirmed order)",
+    );
+    assert.strictEqual(
+      txSentTopics.length,
+      0,
+      "Aborted transaction MUST NOT emit any phantom Kafka events",
+    );
+
+    // Now allow outbox save to succeed inside the transaction and verify commit + post-commit publish
+    OutboxEvent.prototype.save = async function (this: any, opts?: any) {
+      if (opts?.session) sessionPassedToOutboxSave = true;
+      return this;
+    };
+    await confirmOrder({
+      orderId: txOrderDoc._id,
+      reservationId: txOrderDoc.reservationId,
+    });
+    assert.strictEqual(committedSnapshot.status, "confirmed");
+    assert.strictEqual(committedSnapshot.confirmedOutboxDispatched, true);
+    assert.deepStrictEqual(
+      txSentTopics,
+      ["order.confirmed"],
+      "Committed transaction MUST emit order.confirmed post-commit",
+    );
+    delete (mongoose as any).__testTransactionMode;
+    (mongoose as any).startSession = origStartSession;
+    console.log(
+      "  ✓ Atomic MongoDB transaction rolls back confirmation on outbox failure and emits strictly post-commit",
+    );
+
+    // -------------------------------------------------------------------------
+    // TEST 9: Standalone MongoDB Fallback — Durable Intent Repair on Retry & Sweeper
+    // -------------------------------------------------------------------------
+    console.log(
+      "\n9. Verifying standalone fallback durable intent recovery (retry + recovery sweeper, deduplicated)...",
+    );
+    const strandedDoc: any = {
+      _id: "65f000000000000000000999",
+      userId: "user_strand_999",
+      email: "strand999@example.com",
+      amount: 4500,
+      paymentSessionId: "cs_strand_999",
+      reservationId: "res_strand_999",
+      taxCalculationId: null,
+      status: "pending_confirmation",
+      inventoryStatus: "sold",
+      taxStatus: "completed",
+      confirmedOutboxDispatched: false,
+      products: [{ name: "Repairable Item", quantity: 1, price: 4500 }],
+      sagaHistory: [],
+    };
+    const persistedOutboxEvents: any[] = [];
+    const repairedSentTopics: string[] = [];
+
+    const stubOrderFindOne: any = async (filter: any) => {
+      if (
+        filter?.status === "confirmed" &&
+        filter?.confirmedOutboxDispatched === false
+      ) {
+        return strandedDoc.status === "confirmed" &&
+          strandedDoc.confirmedOutboxDispatched === false
+          ? strandedDoc
+          : null;
+      }
+      return strandedDoc;
+    };
+    stubOrderFindOne.__isTestStub = true;
+    (Order as any).findOne = stubOrderFindOne;
+    (Order as any).findOneAndUpdate = async (filter: any, update: any) => {
+      if (filter._id !== strandedDoc._id) return null;
+      if (filter.status && filter.status !== strandedDoc.status) return null;
+      if (update.$set) Object.assign(strandedDoc, update.$set);
+      return strandedDoc;
+    };
+    const stubOutboxFindOne: any = async (filter: any) =>
+      persistedOutboxEvents.find(
+        (e) =>
+          e.topic === filter.topic &&
+          e.payload?.orderId === filter["payload.orderId"],
+      ) ?? null;
+    stubOutboxFindOne.__isTestStub = true;
+    (OutboxEvent as any).findOne = stubOutboxFindOne;
+    (producer as any).send = async (topic: string) => {
+      repairedSentTopics.push(topic);
+    };
+
+    // Attempt 1: order transitions to confirmed (confirmedOutboxDispatched: false), outbox write fails
+    OutboxEvent.prototype.save = async function () {
+      throw new Error("Transient standalone outbox write error");
+    };
+    await assert.rejects(
+      () =>
+        confirmOrder({
+          orderId: strandedDoc._id,
+          reservationId: strandedDoc.reservationId,
+        }),
+      /Transient standalone outbox write error/,
+    );
+    assert.strictEqual(strandedDoc.status, "confirmed");
+    assert.strictEqual(
+      strandedDoc.confirmedOutboxDispatched,
+      false,
+      "confirmedOutboxDispatched MUST stay false when outbox write fails",
+    );
+    assert.strictEqual(persistedOutboxEvents.length, 0);
+
+    // Attempt 2: Recovery sweeper detects confirmedOutboxDispatched: false and repairs it
+    OutboxEvent.prototype.save = async function (this: any) {
+      persistedOutboxEvents.push({
+        _id: "65f000000000000000000998",
+        topic: this.topic,
+        payload: this.payload,
+      });
+      return this;
+    };
+    (Order as any).find = async () => [strandedDoc];
+    const repairedCount = await reconcileMissingConfirmedOutboxEvents();
+    assert.strictEqual(
+      repairedCount,
+      1,
+      "Recovery sweeper MUST repair the stranded confirmed order",
+    );
+    assert.strictEqual(
+      strandedDoc.confirmedOutboxDispatched,
+      true,
+      "Recovery sweeper MUST mark confirmedOutboxDispatched=true after durable outbox insert",
+    );
+    assert.strictEqual(persistedOutboxEvents.length, 1);
+    assert.deepStrictEqual(repairedSentTopics, ["order.confirmed"]);
+
+    // Attempt 3: Subsequent sweeper run MUST be a no-op (zero duplicate order.confirmed events)
+    const secondRunRepaired = await reconcileMissingConfirmedOutboxEvents();
+    assert.strictEqual(secondRunRepaired, 0);
+    assert.strictEqual(persistedOutboxEvents.length, 1);
+
+    // Attempt 4: Direct Kafka retry of inventory.stock.sold also self-heals a stranded confirmed order
+    const retryStrandedDoc: any = {
+      ...strandedDoc,
+      _id: "65f000000000000000000997",
+      reservationId: "res_strand_997",
+      status: "confirmed",
+      confirmedOutboxDispatched: false,
+    };
+    const stubRetryFindOne: any = async (filter: any) => {
+      if (filter?.status === "pending_confirmation") return null;
+      return retryStrandedDoc;
+    };
+    stubRetryFindOne.__isTestStub = true;
+    (Order as any).findOne = stubRetryFindOne;
+    (Order as any).findOneAndUpdate = async (filter: any, update: any) => {
+      if (filter._id !== retryStrandedDoc._id) return null;
+      if (update.$set) Object.assign(retryStrandedDoc, update.$set);
+      return retryStrandedDoc;
+    };
+    await confirmOrder({
+      orderId: retryStrandedDoc._id,
+      reservationId: retryStrandedDoc.reservationId,
+    });
+    assert.strictEqual(
+      retryStrandedDoc.confirmedOutboxDispatched,
+      true,
+      "Kafka retry MUST self-heal a confirmed order missing its order.confirmed outbox event",
+    );
+    assert.strictEqual(persistedOutboxEvents.length, 2);
+    console.log(
+      "  ✓ Standalone fallback durable intent repaired idempotently by recovery sweeper & Kafka retry with zero duplicates",
+    );
+
+    // -------------------------------------------------------------------------
+    // TEST 10: Crash-Safe Early ACK Lease Recovery (No Stranded ACKs on Failure)
+    // -------------------------------------------------------------------------
+    console.log(
+      "\n10. Verifying crash-safe two-phase Early ACK claim-lease & recovery on Order update failure...",
+    );
+    const ackStore = new Map<
+      string,
+      {
+        refKey: string;
+        ackType: string;
+        value: string;
+        claimedBy: string | null;
+        claimExpiresAt: Date | null;
+        consumedAt: Date | null;
+      }
+    >();
+    ackStore.set("inventory:res_lease_10", {
+      refKey: "res_lease_10",
+      ackType: "inventory",
+      value: "sold",
+      claimedBy: null,
+      claimExpiresAt: null,
+      consumedAt: null,
+    });
+
+    (SagaEarlyAck as any).findOneAndUpdate = async (
+      filter: any,
+      update: any,
+    ) => {
+      const rec = ackStore.get(`${filter.ackType}:${filter.refKey}`);
+      if (!rec) return null;
+      if (filter.consumedAt === null && rec.consumedAt !== null) return null;
+      if (filter.$or) {
+        const now = new Date();
+        const claimable =
+          rec.claimExpiresAt === null || rec.claimExpiresAt <= now;
+        if (!claimable) return null;
+      }
+      if (filter.claimedBy && rec.claimedBy !== filter.claimedBy) return null;
+      if (update.$set) Object.assign(rec, update.$set);
+      return { ...rec };
+    };
+    (redis.client as any).get = async () => null;
+    (redis.client as any).del = async () => 1;
+
+    const leaseOrderDoc: any = {
+      _id: "65f000000000000000001010",
+      userId: "user_lease_10",
+      email: "lease10@example.com",
+      amount: 7200,
+      paymentSessionId: "cs_lease_10",
+      reservationId: "res_lease_10",
+      taxCalculationId: null,
+      status: "pending_confirmation",
+      inventoryStatus: "pending",
+      taxStatus: "completed",
+      confirmedOutboxDispatched: false,
+      products: [{ name: "Lease Item", quantity: 1, price: 7200 }],
+      sagaHistory: [],
+    };
+
+    // Simulate MongoDB crash during Order.findOneAndUpdate AFTER claiming early ACK
+    (Order as any).findOneAndUpdate = async () => {
+      throw new Error(
+        "Simulated transient MongoDB write failure mid-reconcile",
+      );
+    };
+    await assert.rejects(
+      () => reconcilePendingOrder(leaseOrderDoc, "dual_ack:crash_test"),
+      /Simulated transient MongoDB write failure/,
+    );
+    const ackAfterCrash = ackStore.get("inventory:res_lease_10")!;
+    assert.strictEqual(
+      ackAfterCrash.consumedAt,
+      null,
+      "Early ACK MUST NOT be marked consumedAt when Order update fails",
+    );
+    assert.strictEqual(
+      ackAfterCrash.claimedBy,
+      null,
+      "Early ACK claim lease MUST be released on failure for immediate recovery",
+    );
+
+    // Simulate abrupt process crash leaving an expired lease in MongoDB
+    ackAfterCrash.claimedBy = "dead-worker-pod";
+    ackAfterCrash.claimExpiresAt = new Date(Date.now() - 5000);
+    (SagaEarlyAck as any).updateMany = async () => {
+      ackAfterCrash.claimedBy = null;
+      ackAfterCrash.claimExpiresAt = null;
+      return { modifiedCount: 1 };
+    };
+    const releasedCount = await releaseExpiredEarlyAckClaims();
+    assert.strictEqual(releasedCount, 1);
+
+    // Retry reconciliation after recovery -> Order confirms AND early ACK is now finalized!
+    const leaseSentTopics: string[] = [];
+    (Order as any).findOneAndUpdate = async (filter: any, update: any) => {
+      if (filter._id !== leaseOrderDoc._id) return null;
+      if (filter.status && filter.status !== leaseOrderDoc.status) return null;
+      if (update.$set) Object.assign(leaseOrderDoc, update.$set);
+      return leaseOrderDoc;
+    };
+    OutboxEvent.prototype.save = async function (this: any) {
+      return this;
+    };
+    (producer as any).send = async (topic: string) => {
+      leaseSentTopics.push(topic);
+    };
+    const recovered = await reconcilePendingOrder(
+      leaseOrderDoc,
+      "dual_ack:recovered",
+    );
+    assert.strictEqual(recovered, true);
+    assert.strictEqual(leaseOrderDoc.status, "confirmed");
+    assert.ok(
+      ackStore.get("inventory:res_lease_10")!.consumedAt instanceof Date,
+      "Early ACK MUST be finalized (consumedAt set) ONLY AFTER Order update persists",
+    );
+    assert.deepStrictEqual(leaseSentTopics, ["order.confirmed"]);
+    console.log(
+      "  ✓ Early ACK claim-lease survives crashes/errors and finalizes strictly post-Order-update",
+    );
+
+    // -------------------------------------------------------------------------
+    // TEST 11: Financial Reconciliation — Stuck Refund Outbox Recovery
+    // -------------------------------------------------------------------------
+    console.log(
+      "\n11. Verifying financial reconciliation re-dispatches missing payment.refund.requested for stuck refunds...",
+    );
+    const stuckRefundOrder: any = {
+      _id: "65f000000000000000001111",
+      userId: "user_refund_11",
+      paymentSessionId: "cs_refund_11",
+      amount: 8800,
+      status: "cancelling",
+      updatedAt: new Date(Date.now() - 10 * 60_000),
+    };
+    const refundOutboxDispatched: string[] = [];
+    (Order as any).find = async () => [stuckRefundOrder];
+    (OutboxEvent as any).findOne = async () => null;
+    (producer as any).send = async (topic: string) => {
+      refundOutboxDispatched.push(topic);
+    };
+    const repairedRefunds = await reconcileStuckRefundRequests(60_000, 50);
+    assert.strictEqual(repairedRefunds, 1);
+    assert.deepStrictEqual(refundOutboxDispatched, [
+      "payment.refund.requested",
+    ]);
+    console.log(
+      "  ✓ Stuck refund order missing outbox event repaired idempotently by reconciliation engine",
+    );
+
     console.log("\n=========================================================");
     console.log("🎉 All Order Saga Durability & Reconciliation Tests Passed!");
     console.log("=========================================================");
   } finally {
+    (SagaEarlyAck as any).updateMany = origSagaAckUpdateMany;
+    delete (mongoose as any).__testTransactionMode;
+    (mongoose as any).startSession = origStartSession;
     (Order as any).findOne = origOrderFindOne;
     (Order as any).find = origOrderFind;
     (Order as any).findOneAndUpdate = origOrderFindOneAndUpdate;
@@ -490,6 +942,7 @@ async function runSagaDurabilityTests(): Promise<void> {
     (OrderIdempotency as any).deleteOne = origOrderIdempDeleteOne;
     (SagaEarlyAck as any).findOneAndUpdate = origSagaAckFindOneAndUpdate;
     (OutboxEvent as any).create = origOutboxCreate;
+    (OutboxEvent as any).findOne = origOutboxFindOne;
     OutboxEvent.prototype.save = origOutboxSave;
     (OutboxEvent as any).findOneAndUpdate = origOutboxFindOneAndUpdate;
     (OutboxEvent as any).updateOne = origOutboxUpdateOne;

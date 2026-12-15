@@ -17,11 +17,22 @@ export {
 export {
   initializeTopics,
   ALL_LAREKMART_TOPICS,
+  TIER_1_TOPICS,
+  TIER_2_TOPICS,
+  TIER_3_TOPICS,
+  getTopicTier,
   getTopicPartitionCount,
   getTopicReplicationFactor,
   getTopicConfigEntries,
+  type TopicTier,
 } from "./init-topics";
-export { initializeSchemas, CORE_EVENT_SCHEMAS } from "./init-schemas";
+export {
+  initializeSchemas,
+  CORE_EVENT_SCHEMAS,
+  validatePayloadAgainstSchema,
+  type JsonSchemaDefinition,
+  type JsonSchemaProperty,
+} from "./init-schemas";
 export {
   createEventAttestation,
   verifyEventAttestation,

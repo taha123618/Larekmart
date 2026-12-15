@@ -8,6 +8,10 @@ import {
   fetchCanarySla,
   triggerCanaryProbe,
 } from "@/services/canary.service";
+import {
+  fetchReconciliationStatus,
+  triggerReconciliationSweep,
+} from "@/services/reconciliation.service";
 import type {
   CanaryProbeRun,
   CanaryScenarioType,
@@ -123,10 +127,49 @@ export default function SystemHealthPage() {
     },
   });
 
+  const {
+    data: reconciliationStatus,
+    isLoading: isLoadingReconciliation,
+    refetch: refetchReconciliation,
+  } = useQuery({
+    queryKey: ["admin", "reconciliation", "status"],
+    queryFn: async () => {
+      const token = await getToken();
+      return fetchReconciliationStatus(token);
+    },
+    refetchInterval: 30_000,
+    retry: 1,
+  });
+
+  const reconciliationSweepMutation = useMutation({
+    mutationFn: async () => {
+      const token = await getToken();
+      return triggerReconciliationSweep(token);
+    },
+    onSuccess: (report) => {
+      queryClient.invalidateQueries({
+        queryKey: ["admin", "reconciliation", "status"],
+      });
+      const totalRepaired =
+        report.repairedConfirmedOutboxCount +
+        report.reconciledPendingOrdersCount +
+        report.releasedExpiredAckClaimsCount +
+        report.repairedStuckRefundsCount;
+      toast.success(
+        `Reconciliation sweep complete (${totalRepaired} repaired, ${report.orphanEarlyAcksDetected} orphan ACKs detected)`,
+      );
+    },
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Reconciliation sweep failed: ${msg}`);
+    },
+  });
+
   const handleRefresh = () => {
     refetchSla();
     refetchRuns();
-    toast.info("Refreshed canary telemetry data");
+    refetchReconciliation();
+    toast.info("Refreshed canary and reconciliation telemetry data");
   };
 
   const runs = runsData || [];
@@ -208,6 +251,98 @@ export default function SystemHealthPage() {
           </Button>
         </div>
       </div>
+
+      {/* Financial & Checkout Saga Reconciliation Health */}
+      <Card className="border-border/60 bg-card text-card-foreground shadow-xs">
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3">
+          <div>
+            <CardTitle className="text-base font-semibold flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-emerald-500" />
+              Financial & Checkout Saga Reconciliation
+              {reconciliationStatus && (
+                <Badge
+                  variant={
+                    reconciliationStatus.healthy ? "default" : "destructive"
+                  }
+                >
+                  {reconciliationStatus.healthy
+                    ? "Invariants Healthy"
+                    : "Drift Detected"}
+                </Badge>
+              )}
+            </CardTitle>
+            <CardDescription>
+              Continuously verifies confirmed-order outbox durability, early ACK
+              claim leases, stuck pending sagas, and refund dispatch parity.
+            </CardDescription>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={
+              reconciliationSweepMutation.isPending || isLoadingReconciliation
+            }
+            onClick={() => reconciliationSweepMutation.mutate()}
+          >
+            <RefreshCw
+              className={`h-4 w-4 mr-1.5 ${reconciliationSweepMutation.isPending ? "animate-spin" : ""}`}
+            />
+            Run Reconciliation Sweep
+          </Button>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-sm">
+            <div className="rounded-md border border-border/60 p-3">
+              <div className="text-xs text-muted-foreground">
+                Stuck Pending Orders
+              </div>
+              <div className="text-xl font-bold mt-1">
+                {reconciliationStatus
+                  ? reconciliationStatus.stuckPendingConfirmationOrders
+                  : "—"}
+              </div>
+            </div>
+            <div className="rounded-md border border-border/60 p-3">
+              <div className="text-xs text-muted-foreground">
+                Missing Confirmed Outbox
+              </div>
+              <div className="text-xl font-bold mt-1">
+                {reconciliationStatus
+                  ? reconciliationStatus.confirmedMissingOutboxOrders
+                  : "—"}
+              </div>
+            </div>
+            <div className="rounded-md border border-border/60 p-3">
+              <div className="text-xs text-muted-foreground">Stuck Refunds</div>
+              <div className="text-xl font-bold mt-1">
+                {reconciliationStatus
+                  ? reconciliationStatus.stuckRefundRequestedOrders
+                  : "—"}
+              </div>
+            </div>
+            <div className="rounded-md border border-border/60 p-3">
+              <div className="text-xs text-muted-foreground">
+                Expired ACK Leases
+              </div>
+              <div className="text-xl font-bold mt-1">
+                {reconciliationStatus
+                  ? reconciliationStatus.expiredEarlyAckClaims
+                  : "—"}
+              </div>
+            </div>
+            <div className="rounded-md border border-border/60 p-3">
+              <div className="text-xs text-muted-foreground">
+                Orphan Early ACKs
+              </div>
+              <div className="text-xl font-bold mt-1">
+                {reconciliationStatus
+                  ? reconciliationStatus.orphanEarlyAcks
+                  : "—"}
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* SLA Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

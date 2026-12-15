@@ -47,11 +47,23 @@ func (h *DomainEventHandler) SetWebSocketHub(hub *websocket.Hub) {
 	h.wsHub = hub
 }
 
+// stripConfluentWireHeader strips the 5-byte Confluent/Karapace Schema Registry wire
+// header ([0x00 magic byte][4-byte big-endian schema ID]) when present, returning the
+// raw UTF-8 JSON payload bytes. Plain JSON payloads are returned unchanged.
+func stripConfluentWireHeader(raw []byte) []byte {
+	if len(raw) >= 5 && raw[0] == 0x00 {
+		return raw[5:]
+	}
+	return raw
+}
+
 // HandleEvent processes raw JSON message bytes from a Kafka topic.
 func (h *DomainEventHandler) HandleEvent(ctx context.Context, topic string, msgKey, rawValue []byte) error {
 	tracer := observability.GetTracer("notification-consumer")
 	ctx, span := tracer.Start(ctx, fmt.Sprintf("kafka.consume %s", topic), trace.WithSpanKind(trace.SpanKindConsumer))
 	defer span.End()
+
+	rawValue = stripConfluentWireHeader(rawValue)
 
 	// 1. Unpack standard monorepo envelope: { "value": payload }
 	var envelope models.KafkaEnvelope
@@ -139,6 +151,8 @@ func (h *DomainEventHandler) dispatchDomainNotification(ctx context.Context, top
 		return h.handleUserCreated(ctx, payload)
 	case "order.created":
 		return h.handleOrderCreated(ctx, payload)
+	case "order.confirmed":
+		return h.handleOrderConfirmed(ctx, payload)
 	case "payment.successful":
 		return h.handlePaymentSuccessful(ctx, payload)
 	case "inventory.low_stock":
@@ -362,6 +376,33 @@ func (h *DomainEventHandler) handleOrderCreated(ctx context.Context, payload map
 		Type:           "order_update",
 		Title:          rendered.Subject,
 		Body:           rendered.Body,
+		RecipientEmail: email,
+		Metadata:       payload,
+		Priority:       models.PriorityHigh,
+	})
+	return err
+}
+
+func (h *DomainEventHandler) handleOrderConfirmed(ctx context.Context, payload map[string]interface{}) error {
+	email, _ := payload["email"].(string)
+	userID, _ := payload["userId"].(string)
+	if userID == "" {
+		userID = email
+	}
+
+	orderID, _ := payload["orderId"].(string)
+	if orderID == "" {
+		orderID = "ORD-" + uuid.New().String()[:8]
+	}
+
+	title := fmt.Sprintf("Order %s Confirmed", orderID)
+	body := fmt.Sprintf("Your order %s has been confirmed and is being prepared for shipment.", orderID)
+
+	_, err := h.notificationSvc.ProcessAndDispatch(ctx, services.CreateNotificationInput{
+		UserID:         userID,
+		Type:           "order_confirmed",
+		Title:          title,
+		Body:           body,
 		RecipientEmail: email,
 		Metadata:       payload,
 		Priority:       models.PriorityHigh,

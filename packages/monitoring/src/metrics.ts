@@ -13,6 +13,40 @@ function labelsToKey(labels: MetricLabels): string {
 
 const MAX_SERIES_PER_METRIC = 500;
 
+const UUID_SEGMENT_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const OBJECT_ID_SEGMENT_RE = /^[0-9a-f]{24}$/i;
+const NUMERIC_SEGMENT_RE = /^\d+$/;
+const PREFIXED_ID_SEGMENT_RE =
+  /^(usr|ord|pay|prod|cat|vnd|sel|inv|res|tkt|conv|msg|ret|shp|cs|pi|evt|po|comm|ob|tax)_[a-zA-Z0-9_-]{3,}$/;
+
+/**
+ * Normalizes a raw HTTP path/URL into a bounded low-cardinality Prometheus
+ * `route` label so raw UUIDs, MongoDB ObjectIds, numeric IDs, prefixed entity
+ * IDs, or query strings can never cause Prometheus TSDB cardinality explosions.
+ */
+export function normalizeMetricRoute(rawRoute: string): string {
+  const pathOnly = (rawRoute || "/").split("?")[0]?.split("#")[0] || "/";
+  const segments = pathOnly.split("/").filter(Boolean);
+  if (segments.length === 0) return "/";
+
+  const MAX_SEGMENTS = 5;
+  const normalized = segments.slice(0, MAX_SEGMENTS).map((segment) => {
+    if (
+      UUID_SEGMENT_RE.test(segment) ||
+      OBJECT_ID_SEGMENT_RE.test(segment) ||
+      NUMERIC_SEGMENT_RE.test(segment) ||
+      PREFIXED_ID_SEGMENT_RE.test(segment)
+    ) {
+      return ":id";
+    }
+    return segment;
+  });
+
+  const suffix = segments.length > MAX_SEGMENTS ? "/*" : "";
+  return `/${normalized.join("/")}${suffix}`;
+}
+
 function escapePrometheusLabelValue(value: string | number | boolean): string {
   return String(value)
     .replace(/\\/g, "\\\\")
@@ -211,9 +245,10 @@ export class MetricsRegistry {
     statusCode: number,
     durationMs: number,
   ): void {
+    const normalizedRoute = normalizeMetricRoute(route);
     const labels: MetricLabels = {
       method: method.toUpperCase(),
-      route,
+      route: normalizedRoute,
       status: statusCode,
       status_class: `${Math.floor(statusCode / 100)}xx`,
     };

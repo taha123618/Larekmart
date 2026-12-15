@@ -37,7 +37,7 @@ export interface InventoryKafkaProducerLike {
   send: (
     topic: string,
     message: { value: unknown },
-    options?: { key?: string },
+    options?: { key?: string; headers?: Record<string, string | Buffer> },
   ) => Promise<unknown>;
 }
 
@@ -201,7 +201,15 @@ export async function processInventoryOutboxBatch(
       await kafkaProducer.send(
         event.type,
         { value: event.payload },
-        event.aggregateid ? { key: event.aggregateid } : undefined,
+        {
+          ...(event.aggregateid ? { key: event.aggregateid } : {}),
+          headers: {
+            "x-event-id": String(event.id),
+            "x-aggregate-type": String(event.aggregatetype),
+            "x-outbox-mechanism": "polling",
+            "x-outbox-service": "inventory-service",
+          },
+        },
       );
       await store.deleteById(event.id);
       inventoryMetrics.outboxEventsTotal.inc({ outcome: "relayed" });
