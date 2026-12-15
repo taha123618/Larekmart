@@ -155,38 +155,62 @@ export const startServer = async (): Promise<void> => {
         },
         {
           topicName: "inventory.adjusted",
-          topicHandler: async (msg) => {
-            if (msg.value) await handleInventoryAdjusted(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handleInventoryAdjusted(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {
           topicName: "order.created",
-          topicHandler: async (msg) => {
-            if (msg.value) await handleOrderCreated(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handleOrderCreated(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {
           topicName: "order.confirmed",
-          topicHandler: async (msg) => {
-            if (msg.value) await handleOrderCreated(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handleOrderCreated(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {
           topicName: "order-successful",
-          topicHandler: async (msg) => {
-            if (msg.value) await handleOrderCreated(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handleOrderCreated(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {
           topicName: "payment.successful",
-          topicHandler: async (msg) => {
-            if (msg.value) await handleOrderCreated(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handleOrderCreated(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {
           topicName: "payment-successful",
-          topicHandler: async (msg) => {
-            if (msg.value) await handleOrderCreated(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handleOrderCreated(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {

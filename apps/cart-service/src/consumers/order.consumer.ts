@@ -1,7 +1,10 @@
-import crypto from "crypto";
 import { Cart, ProcessedEvent } from "@repo/cart-db";
 import { logger } from "../observability/metrics.js";
 import { invalidateCartCache } from "../cache/cart-cache.js";
+import {
+  resolveCartEventId,
+  recordProcessedEventIdempotently,
+} from "./product.consumer.js";
 
 interface OrderEventPayload {
   orderId?: string;
@@ -15,28 +18,17 @@ interface OrderEventPayload {
  */
 export const handleOrderCreated = async (
   payload: OrderEventPayload,
+  headerEventId?: string,
 ): Promise<void> => {
   const { userId, cartId, orderId } = payload;
   if (!userId && !cartId) return;
 
-  const payloadDigest = crypto
-    .createHash("sha256")
-    .update(
-      JSON.stringify({
-        orderId: orderId ?? null,
-        cartId: cartId ?? null,
-        userId: userId ?? null,
-        eventId: payload.eventId ?? null,
-      }),
-    )
-    .digest("hex")
-    .slice(0, 24);
-  const eventId =
-    typeof payload.eventId === "string" && payload.eventId
-      ? payload.eventId
-      : orderId
-        ? `order_conv_${orderId}`
-        : `order_conv_${cartId || userId}_${payloadDigest}`;
+  const eventId = resolveCartEventId(
+    "order_conv",
+    String(orderId || cartId || userId),
+    payload,
+    headerEventId,
+  );
   const existing = await ProcessedEvent.findOne({ eventId });
   if (existing) return;
 
@@ -62,7 +54,7 @@ export const handleOrderCreated = async (
       });
     }
 
-    await ProcessedEvent.create({
+    await recordProcessedEventIdempotently({
       eventId,
       eventType: "order.created",
       aggregateId:

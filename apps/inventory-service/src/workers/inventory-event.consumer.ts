@@ -15,7 +15,7 @@ import {
 } from "@repo/types";
 import { invalidateInventoryCache } from "../cache/inventory-cache.js";
 import { inventoryMetrics, logger } from "../observability/metrics.js";
-import { consumer, producer } from "../utils/kafka.js";
+import { consumer } from "../utils/kafka.js";
 import { verifyEventAttestation } from "@repo/kafka";
 import { verifyPaidCheckoutSession } from "../utils/stripe-verify.js";
 import { redisStockGatekeeper } from "../gatekeeper/redis-stock-gatekeeper.js";
@@ -342,22 +342,23 @@ export async function startInventoryEventConsumer(): Promise<void> {
               );
               restockedCount++;
 
-              try {
-                await producer.send("inventory.restocked", {
-                  value: {
-                    productId: invItem.productId,
-                    variantId: invItem.variantId,
-                    warehouseId: invItem.warehouseId,
-                    quantity: item.quantity,
-                    returnId: payload.returnId,
-                    occurredAt: new Date().toISOString(),
-                  },
-                });
-              } catch (pubErr) {
-                logger.warn("Failed to publish inventory.restocked event", {
-                  error:
-                    pubErr instanceof Error ? pubErr.message : String(pubErr),
-                });
+              const restockOutcome = await publishInventoryEventDurably(
+                "inventory.restocked",
+                {
+                  eventId: `inv_restock:${payload.returnId}:${invItem.id}`,
+                  productId: invItem.productId,
+                  variantId: invItem.variantId,
+                  warehouseId: invItem.warehouseId,
+                  quantity: item.quantity,
+                  returnId: payload.returnId,
+                  occurredAt: new Date().toISOString(),
+                },
+                String(invItem.productId),
+              );
+              if (restockOutcome === "failed") {
+                throw new Error(
+                  `Failed to durably publish inventory.restocked for return ${payload.returnId}`,
+                );
               }
             }
           }

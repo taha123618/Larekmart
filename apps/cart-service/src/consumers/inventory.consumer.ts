@@ -1,10 +1,13 @@
-import crypto from "crypto";
 import { Cart, ProcessedEvent } from "@repo/cart-db";
 import { cacheSet } from "@repo/redis";
 import { type StockAvailabilityCache, buildStockCacheKey } from "@repo/types";
 import { redis } from "../utils/redis.js";
 import { logger } from "../observability/metrics.js";
 import { invalidateCartCache } from "../cache/cart-cache.js";
+import {
+  resolveCartEventId,
+  recordProcessedEventIdempotently,
+} from "./product.consumer.js";
 
 interface InventoryEventPayload {
   productId: string;
@@ -15,6 +18,7 @@ interface InventoryEventPayload {
 
 export const handleInventoryAdjusted = async (
   payload: InventoryEventPayload,
+  headerEventId?: string,
 ): Promise<void> => {
   const { productId, availableQuantity } = payload;
   if (!productId || typeof availableQuantity !== "number") return;
@@ -35,23 +39,12 @@ export const handleInventoryAdjusted = async (
   };
   await cacheSet(redis.client, cacheKey, stockPayload, 900).catch(() => {});
 
-  const payloadDigest = crypto
-    .createHash("sha256")
-    .update(
-      JSON.stringify({
-        productId,
-        variantId: payload.variantId ?? null,
-        availableQuantity,
-        eventId: payload.eventId ?? null,
-        timestamp: payload.timestamp ?? payload.updatedAt ?? null,
-      }),
-    )
-    .digest("hex")
-    .slice(0, 24);
-  const eventId =
-    typeof payload.eventId === "string" && payload.eventId
-      ? payload.eventId
-      : `inv_adj_${productId}_${payloadDigest}`;
+  const eventId = resolveCartEventId(
+    "inv_adj",
+    productId,
+    payload,
+    headerEventId,
+  );
   const existing = await ProcessedEvent.findOne({ eventId });
   if (existing) return;
 
@@ -123,7 +116,7 @@ export const handleInventoryAdjusted = async (
       );
     }
 
-    await ProcessedEvent.create({
+    await recordProcessedEventIdempotently({
       eventId,
       eventType: "inventory.adjusted",
       aggregateId: productId,

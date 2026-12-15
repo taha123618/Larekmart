@@ -535,3 +535,44 @@ groups:
           description: |
             A scheduled or manual retraining run on {{ $labels.service }} was rejected ({{ $labels.status }}).
             Remediation: Inspect MLflow experiment logs and dataset validation output before promoting any model.
+
+  # ══════════════════════════════════════════════════════
+  # CHECKOUT & INVENTORY BUSINESS CONSISTENCY SLOS
+  # ══════════════════════════════════════════════════════
+  - name: checkout_consistency
+    rules:
+      - alert: InventoryPaymentAttestationRejectedSpike
+        expr: increase(inventory_payment_verification_rejected_total[5m]) > 5
+        for: 1m
+        labels:
+          severity: critical
+          tier: checkout-integrity
+        annotations:
+          summary: "CRITICAL: Spike in rejected/unattested payment.successful events in inventory-service"
+          description: |
+            More than 5 payment.successful events failed HMAC attestation or lacked attestation over 5 minutes and were routed to payment.successful.unattested / rejected.
+            Remediation: Verify EVENT_ATTESTATION_SECRET parity between payment-service and inventory-service, inspect payment.successful.unattested topic, and check for spoofed producer traffic.
+
+      - alert: CoreCheckoutConsumerLagHigh
+        expr: kafka_consumergroup_lag_sum{consumergroup=~"order-group|inventory-service-group|payment-group"} > 500
+        for: 2m
+        labels:
+          severity: critical
+          tier: checkout-integrity
+        annotations:
+          summary: "CRITICAL: Core checkout consumer group {{ $labels.consumergroup }} lag exceeds 500 on {{ $labels.topic }}"
+          description: |
+            Consumer group {{ $labels.consumergroup }} is {{ $value }} messages behind on {{ $labels.topic }}.
+            Remediation: Verify KEDA ScaledObjects for order-service/inventory-service/payment-service are scaling up to the 16-partition ceiling and check PostgreSQL/MongoDB latency.
+
+      - alert: InventoryOutboxDeliveryFailure
+        expr: increase(inventory_outbox_events_total{outcome="failed"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          tier: checkout-integrity
+        annotations:
+          summary: "CRITICAL: Inventory transactional outbox delivery/persistence failures detected"
+          description: |
+            One or more inventory domain events failed durable outbox persistence over 5 minutes.
+            Remediation: Inspect inventory-service logs, inventory_db.outbox_events table health, and Debezium CDC / polling relay status.
