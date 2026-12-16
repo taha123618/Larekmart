@@ -2,6 +2,7 @@
  * fraud.service.ts — Admin service for managing fraud cases, analyst decisions, and risk scoring rules.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   FraudCase,
   FraudRule,
@@ -60,7 +61,7 @@ export async function fetchAdminFraudCases(
     ? `${ADMIN_FRAUD_BASE}/cases?${queryString}`
     : `${ADMIN_FRAUD_BASE}/cases`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -87,7 +88,7 @@ export async function fetchAdminFraudRules(
       ? `${ADMIN_FRAUD_BASE}/rules?workflow=${workflow}`
       : `${ADMIN_FRAUD_BASE}/rules`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -122,16 +123,19 @@ export async function reviewAdminFraudCase(
   notes: string;
   resolvedAt: string;
 }> {
-  const res = await fetch(`${ADMIN_FRAUD_BASE}/cases/${caseId}/review`, {
-    method: "POST",
-    headers: getHeaders(authToken),
-    body: JSON.stringify({
-      decision: payload.decision,
-      notes: payload.notes,
-      analystId: payload.analystId || "admin-analyst",
-      overridePrevious: payload.overridePrevious ?? false,
-    }),
-  });
+  const res = await fetchWithTimeout(
+    `${ADMIN_FRAUD_BASE}/cases/${caseId}/review`,
+    {
+      method: "POST",
+      headers: getHeaders(authToken),
+      body: JSON.stringify({
+        decision: payload.decision,
+        notes: payload.notes,
+        analystId: payload.analystId || "admin-analyst",
+        overridePrevious: payload.overridePrevious ?? false,
+      }),
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -150,7 +154,7 @@ export async function createAdminFraudRule(
   rule: CreateFraudRule,
   authToken?: string | null,
 ): Promise<FraudRule> {
-  const res = await fetch(`${ADMIN_FRAUD_BASE}/rules`, {
+  const res = await fetchWithTimeout(`${ADMIN_FRAUD_BASE}/rules`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(rule),
@@ -173,10 +177,13 @@ export async function fetchAdminFraudCaseDecisions(
   caseId: string,
   authToken?: string | null,
 ): Promise<FraudDecision[]> {
-  const res = await fetch(`${ADMIN_FRAUD_BASE}/cases/${caseId}/decisions`, {
-    headers: getHeaders(authToken),
-    cache: "no-store",
-  });
+  const res = await fetchWithTimeout(
+    `${ADMIN_FRAUD_BASE}/cases/${caseId}/decisions`,
+    {
+      headers: getHeaders(authToken),
+      cache: "no-store",
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -213,7 +220,7 @@ export interface FraudPerformanceMetrics {
 export async function fetchAdminFraudPerformance(
   authToken?: string | null,
 ): Promise<FraudPerformanceMetrics> {
-  const res = await fetch(`${ADMIN_FRAUD_BASE}/performance`, {
+  const res = await fetchWithTimeout(`${ADMIN_FRAUD_BASE}/performance`, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -235,7 +242,7 @@ export async function fetchAdminFraudPerformance(
 export async function fetchAdminFraudModels(
   authToken?: string | null,
 ): Promise<RiskModelVersion[]> {
-  const res = await fetch(`${ADMIN_FRAUD_BASE}/models`, {
+  const res = await fetchWithTimeout(`${ADMIN_FRAUD_BASE}/models`, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -262,7 +269,7 @@ export async function retrainAdminFraudModel(
   },
   authToken?: string | null,
 ): Promise<RiskModelVersion> {
-  const res = await fetch(`${ADMIN_FRAUD_BASE}/models/retrain`, {
+  const res = await fetchWithTimeout(`${ADMIN_FRAUD_BASE}/models/retrain`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify({

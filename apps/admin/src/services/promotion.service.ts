@@ -2,6 +2,7 @@
  * promotion.service.ts — Admin service for managing campaigns, coupons, and budgets via API Gateway.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   Promotion,
   CreatePromotionInput,
@@ -45,7 +46,7 @@ export interface AdminRedemptionsResponse {
 export async function fetchAdminPromotionOverview(
   authToken: string,
 ): Promise<PromotionOverviewResponse> {
-  const res = await fetch(`${BASE}/overview`, {
+  const res = await fetchWithTimeout(`${BASE}/overview`, {
     headers: {
       Authorization: `Bearer ${authToken}`,
       "Content-Type": "application/json",
@@ -80,7 +81,7 @@ export async function fetchAdminPromotions(
   if (params.search) query.set("search", params.search);
 
   const url = `${BASE}?${query.toString()}`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     headers: {
       Authorization: `Bearer ${authToken}`,
       "Content-Type": "application/json",
@@ -106,7 +107,7 @@ export async function fetchAdminPromotionDetails(
   authToken: string,
   id: string,
 ): Promise<Promotion> {
-  const res = await fetch(`${BASE}/${encodeURIComponent(id)}`, {
+  const res = await fetchWithTimeout(`${BASE}/${encodeURIComponent(id)}`, {
     headers: {
       Authorization: `Bearer ${authToken}`,
       "Content-Type": "application/json",
@@ -133,7 +134,7 @@ export async function createAdminPromotion(
   authToken: string,
   input: CreatePromotionInput,
 ): Promise<Promotion> {
-  const res = await fetch(BASE, {
+  const res = await fetchWithTimeout(BASE, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${authToken}`,
@@ -162,7 +163,7 @@ export async function updateAdminPromotion(
   id: string,
   input: UpdatePromotionInput,
 ): Promise<Promotion> {
-  const res = await fetch(`${BASE}/${encodeURIComponent(id)}`, {
+  const res = await fetchWithTimeout(`${BASE}/${encodeURIComponent(id)}`, {
     method: "PATCH",
     headers: {
       Authorization: `Bearer ${authToken}`,
@@ -190,14 +191,17 @@ export async function activateAdminPromotion(
   authToken: string,
   id: string,
 ): Promise<Promotion> {
-  const res = await fetch(`${BASE}/${encodeURIComponent(id)}/activate`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${authToken}`,
-      "Content-Type": "application/json",
+  const res = await fetchWithTimeout(
+    `${BASE}/${encodeURIComponent(id)}/activate`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${authToken}`,
+        "Content-Type": "application/json",
+      },
+      cache: "no-store",
     },
-    cache: "no-store",
-  });
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -217,14 +221,17 @@ export async function deactivateAdminPromotion(
   authToken: string,
   id: string,
 ): Promise<Promotion> {
-  const res = await fetch(`${BASE}/${encodeURIComponent(id)}/deactivate`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${authToken}`,
-      "Content-Type": "application/json",
+  const res = await fetchWithTimeout(
+    `${BASE}/${encodeURIComponent(id)}/deactivate`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${authToken}`,
+        "Content-Type": "application/json",
+      },
+      cache: "no-store",
     },
-    cache: "no-store",
-  });
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -246,7 +253,7 @@ export async function createAdminCoupon(
   promotionId: string,
   input: Omit<CreateCouponInput, "promotionId">,
 ): Promise<CouponCode> {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${BASE}/${encodeURIComponent(promotionId)}/coupons`,
     {
       method: "POST",
@@ -282,7 +289,7 @@ export async function fetchAdminRedemptions(
   if (params.page) query.set("page", params.page.toString());
   if (params.limit) query.set("limit", params.limit.toString());
 
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${BASE}/${encodeURIComponent(promotionId)}/redemptions?${query.toString()}`,
     {
       headers: {

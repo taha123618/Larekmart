@@ -3,6 +3,7 @@
  * full-text error inspection, and guarded replay.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import { getApiGatewayUrl } from "./gateway.service";
 
 const getAdminDlqBase = (): string => {
@@ -103,7 +104,7 @@ export interface ReplayDlqResponse {
 export async function fetchAdminDlqTopics(
   authToken?: string | null,
 ): Promise<DlqTopicSummary[]> {
-  const res = await fetch(`${getAdminDlqBase()}/topics`, {
+  const res = await fetchWithTimeout(`${getAdminDlqBase()}/topics`, {
     headers: getHeaders(authToken),
   });
 
@@ -137,7 +138,7 @@ export async function fetchAdminDlqRecords(
   if (params?.limit) searchParams.set("limit", String(params.limit));
 
   const url = `${getAdminDlqBase()}/records${searchParams.toString() ? `?${searchParams.toString()}` : ""}`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     headers: getHeaders(authToken),
   });
 
@@ -158,7 +159,7 @@ export async function replayAdminDlqRecord(
   payload: ReplayDlqPayload,
   authToken?: string | null,
 ): Promise<ReplayDlqResponse> {
-  const res = await fetch(`${getAdminDlqBase()}/replay`, {
+  const res = await fetchWithTimeout(`${getAdminDlqBase()}/replay`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(payload),

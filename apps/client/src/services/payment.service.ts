@@ -3,6 +3,7 @@
  * and Cash-on-Delivery (COD) status tracking via API Gateway.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   SupportedPaymentProvider,
   PaymentIntentResult,
@@ -36,7 +37,7 @@ export async function createProviderPaymentIntent(
   },
   authToken?: string,
 ): Promise<PaymentIntentResponse> {
-  const res = await fetch(`${PAYMENTS_BASE}/providers/intent`, {
+  const res = await fetchWithTimeout(`${PAYMENTS_BASE}/providers/intent`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(payload),
@@ -56,7 +57,7 @@ export async function fetchClientCodOrderStatus(
   orderId: string,
   authToken?: string,
 ): Promise<CodCollectionStatus | null> {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${PAYMENTS_BASE}/cod/${encodeURIComponent(orderId)}`,
     {
       headers: getHeaders(authToken),

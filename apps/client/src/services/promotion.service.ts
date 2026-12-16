@@ -2,6 +2,7 @@
  * promotion.service.ts — Storefront client for promotion-service (:8016) via API Gateway (:8090).
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   Promotion,
   PromotionQuoteInput,
@@ -34,7 +35,7 @@ function getHeaders(authToken?: string): Record<string, string> {
  */
 export async function fetchActivePromotions(): Promise<Promotion[]> {
   try {
-    const res = await fetch(`${BASE}/active`, {
+    const res = await fetchWithTimeout(`${BASE}/active`, {
       headers: getHeaders(),
       next: { revalidate: 60 },
     });
@@ -58,7 +59,7 @@ export async function getPromotionQuote(
   input: PromotionQuoteInput,
   authToken?: string,
 ): Promise<PromotionQuoteResponse> {
-  const res = await fetch(`${BASE}/quote`, {
+  const res = await fetchWithTimeout(`${BASE}/quote`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -84,7 +85,7 @@ export async function validateCouponCode(
   input: ValidateCouponInput,
   authToken?: string,
 ): Promise<ValidateCouponResponse> {
-  const res = await fetch(`${BASE}/validate`, {
+  const res = await fetchWithTimeout(`${BASE}/validate`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -117,7 +118,7 @@ export async function reservePromotion(
       ? crypto.randomUUID()
       : `promo_res_${Date.now()}`);
 
-  const res = await fetch(`${BASE}/reservations`, {
+  const res = await fetchWithTimeout(`${BASE}/reservations`, {
     method: "POST",
     headers,
     body: JSON.stringify(input),
@@ -143,7 +144,7 @@ export async function releasePromotionReservation(
   reason?: string,
   authToken?: string,
 ): Promise<void> {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${BASE}/reservations/${encodeURIComponent(reservationId)}/release`,
     {
       method: "POST",

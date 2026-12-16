@@ -2,6 +2,7 @@
  * vendor.service.ts — Admin client for vendor-service (:8020) via API Gateway (:8090).
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type { VendorBusinessProfile, VendorStatus } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
@@ -104,7 +105,7 @@ export async function fetchAdminVendors(
 
   const url = `${ADMIN_BASE}${query.toString() ? `?${query.toString()}` : ""}`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -122,7 +123,7 @@ export async function fetchAdminVendorDetails(
   id: string,
   authToken?: string,
 ): Promise<AdminVendorListItem> {
-  const res = await fetch(`${ADMIN_BASE}/${id}`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/${id}`, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -146,7 +147,7 @@ export async function verifyAdminVendor(
   },
   authToken?: string,
 ): Promise<AdminVendorListItem> {
-  const res = await fetch(`${ADMIN_BASE}/${id}/verify`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/${id}/verify`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -174,7 +175,7 @@ export async function updateAdminVendorStatus(
   },
   authToken?: string,
 ): Promise<AdminVendorListItem> {
-  const res = await fetch(`${ADMIN_BASE}/${id}/status`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/${id}/status`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -203,7 +204,7 @@ export async function verifyAdminDocument(
   },
   authToken?: string,
 ): Promise<AdminVendorDocument> {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${ADMIN_BASE}/${vendorId}/documents/${documentId}/verify`,
     {
       method: "POST",
@@ -228,7 +229,7 @@ export async function verifyAdminDocument(
 export async function fetchPendingVerifications(
   authToken?: string,
 ): Promise<AdminVendorVerification[]> {
-  const res = await fetch(`${ADMIN_BASE}/verifications/pending`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/verifications/pending`, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });

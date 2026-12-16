@@ -2,6 +2,7 @@
  * pricing.service.ts — Admin client for pricing-service (:8019) via API Gateway (:8090).
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   PriceList,
   ProductPrice,
@@ -33,7 +34,7 @@ function getHeaders(authToken?: string): Record<string, string> {
 export async function fetchAdminPriceLists(
   authToken?: string,
 ): Promise<PriceList[]> {
-  const res = await fetch(`${ADMIN_BASE}/price-lists`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/price-lists`, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -51,7 +52,7 @@ export async function createAdminPriceList(
   input: CreatePriceListInput,
   authToken?: string,
 ): Promise<PriceList> {
-  const res = await fetch(`${ADMIN_BASE}/price-lists`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/price-lists`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -78,7 +79,7 @@ export async function fetchAdminPrices(
   if (priceListId) {
     url.searchParams.set("priceListId", priceListId);
   }
-  const res = await fetch(url.toString(), {
+  const res = await fetchWithTimeout(url.toString(), {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -96,7 +97,7 @@ export async function upsertAdminProductPrice(
   input: UpsertProductPriceInput,
   authToken?: string,
 ): Promise<ProductPrice> {
-  const res = await fetch(`${ADMIN_BASE}/prices`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/prices`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -118,7 +119,7 @@ export async function patchAdminProductPrice(
   input: UpdateProductPriceInput,
   authToken?: string,
 ): Promise<ProductPrice> {
-  const res = await fetch(`${ADMIN_BASE}/prices/${priceId}`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/prices/${priceId}`, {
     method: "PATCH",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -139,10 +140,13 @@ export async function fetchAdminPriceHistory(
   priceId: string,
   authToken?: string,
 ): Promise<PriceHistory[]> {
-  const res = await fetch(`${ADMIN_BASE}/prices/${priceId}/history`, {
-    headers: getHeaders(authToken),
-    cache: "no-store",
-  });
+  const res = await fetchWithTimeout(
+    `${ADMIN_BASE}/prices/${priceId}/history`,
+    {
+      headers: getHeaders(authToken),
+      cache: "no-store",
+    },
+  );
   if (!res.ok) {
     throw new Error(`Failed to fetch price history (HTTP ${res.status})`);
   }
@@ -161,7 +165,7 @@ export async function fetchAdminPriceRules(
   if (priceListId) {
     url.searchParams.set("priceListId", priceListId);
   }
-  const res = await fetch(url.toString(), {
+  const res = await fetchWithTimeout(url.toString(), {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -192,7 +196,7 @@ export async function createAdminPriceRule(
   },
   authToken?: string,
 ): Promise<PriceRule> {
-  const res = await fetch(`${ADMIN_BASE}/prices/rules`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/prices/rules`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -212,7 +216,7 @@ export async function createAdminPriceRule(
 export async function fetchAdminCurrencyRates(
   authToken?: string,
 ): Promise<CurrencyRate[]> {
-  const res = await fetch(`${ADMIN_BASE}/prices/currencies`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/prices/currencies`, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -234,7 +238,7 @@ export async function upsertAdminCurrencyRate(
   },
   authToken?: string,
 ): Promise<CurrencyRate> {
-  const res = await fetch(`${ADMIN_BASE}/prices/currencies`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/prices/currencies`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -258,10 +262,13 @@ export async function refreshAdminCurrencyRates(authToken?: string): Promise<{
   rates: Record<string, number>;
   refreshedAt: string;
 }> {
-  const res = await fetch(`${ADMIN_BASE}/prices/currencies/refresh`, {
-    method: "POST",
-    headers: getHeaders(authToken),
-  });
+  const res = await fetchWithTimeout(
+    `${ADMIN_BASE}/prices/currencies/refresh`,
+    {
+      method: "POST",
+      headers: getHeaders(authToken),
+    },
+  );
   if (!res.ok) {
     const error = await res.json().catch(() => ({}));
     throw new Error(

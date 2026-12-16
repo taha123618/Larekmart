@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   Shipment,
   ShippingRate,
@@ -45,9 +46,12 @@ export async function fetchShipments(
     query.set("codStatus", params.codStatus);
 
   try {
-    const res = await fetch(`${BASE}/shipments?${query.toString()}`, {
-      cache: "no-store",
-    });
+    const res = await fetchWithTimeout(
+      `${BASE}/shipments?${query.toString()}`,
+      {
+        cache: "no-store",
+      },
+    );
     if (!res.ok) {
       return {
         shipments: [],
@@ -66,7 +70,7 @@ export async function fetchShipments(
 
 export async function fetchShipmentById(id: string): Promise<Shipment | null> {
   try {
-    const res = await fetch(`${BASE}/shipments/${id}`, {
+    const res = await fetchWithTimeout(`${BASE}/shipments/${id}`, {
       cache: "no-store",
     });
     if (!res.ok) return null;
@@ -80,7 +84,7 @@ export async function fetchShipmentTracking(
   id: string,
 ): Promise<TrackingResult | null> {
   try {
-    const res = await fetch(`${BASE}/shipments/${id}/tracking`, {
+    const res = await fetchWithTimeout(`${BASE}/shipments/${id}/tracking`, {
       cache: "no-store",
     });
     if (!res.ok) return null;
@@ -95,7 +99,7 @@ export async function cancelShipment(
   reason?: string,
 ): Promise<{ success: boolean; message?: string }> {
   try {
-    const res = await fetch(`${BASE}/shipments/${id}/cancel`, {
+    const res = await fetchWithTimeout(`${BASE}/shipments/${id}/cancel`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ reason }),
@@ -120,7 +124,7 @@ export async function generateShipmentLabel(
   format: "pdf" | "zpl" | "png" = "pdf",
 ): Promise<ShippingLabel | null> {
   try {
-    const res = await fetch(`${BASE}/shipments/${id}/label`, {
+    const res = await fetchWithTimeout(`${BASE}/shipments/${id}/label`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ format }),
@@ -134,7 +138,7 @@ export async function generateShipmentLabel(
 
 export async function fetchShippingMethods(): Promise<ShippingMethod[]> {
   try {
-    const res = await fetch(`${BASE}/shipping/methods`, {
+    const res = await fetchWithTimeout(`${BASE}/shipping/methods`, {
       cache: "no-store",
     });
     if (!res.ok) return [];
@@ -156,9 +160,12 @@ export async function calculateShippingRates(params: {
   if (params.weight) query.set("weight", String(params.weight));
 
   try {
-    const res = await fetch(`${BASE}/shipping/rates?${query.toString()}`, {
-      cache: "no-store",
-    });
+    const res = await fetchWithTimeout(
+      `${BASE}/shipping/rates?${query.toString()}`,
+      {
+        cache: "no-store",
+      },
+    );
     if (!res.ok) return [];
     const data = await res.json();
     return data.rates ?? [];
@@ -181,7 +188,7 @@ export async function updateShipmentLocation(
   },
 ): Promise<{ success: boolean; event?: unknown; message?: string }> {
   try {
-    const res = await fetch(`${BASE}/shipments/${id}/location`, {
+    const res = await fetchWithTimeout(`${BASE}/shipments/${id}/location`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),

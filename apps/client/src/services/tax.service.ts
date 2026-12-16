@@ -2,6 +2,7 @@
  * tax.service.ts — Storefront client for tax-service (:8017) via API Gateway (:8090).
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   TaxQuoteRequest,
   TaxCalculationResponse,
@@ -33,7 +34,7 @@ export async function getTaxQuote(
   input: TaxQuoteRequest,
   authToken?: string,
 ): Promise<TaxCalculationResponse> {
-  const res = await fetch(`${BASE}/quote`, {
+  const res = await fetchWithTimeout(`${BASE}/quote`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -55,7 +56,7 @@ export async function getTaxQuote(
  */
 export async function fetchTaxCategories(): Promise<TaxCategory[]> {
   try {
-    const res = await fetch(`${BASE}/categories`, {
+    const res = await fetchWithTimeout(`${BASE}/categories`, {
       headers: getHeaders(),
       next: { revalidate: 300 },
     });
@@ -76,7 +77,7 @@ export async function fetchTaxCategories(): Promise<TaxCategory[]> {
  */
 export async function fetchTaxJurisdictions(): Promise<TaxJurisdiction[]> {
   try {
-    const res = await fetch(`${BASE}/jurisdictions`, {
+    const res = await fetchWithTimeout(`${BASE}/jurisdictions`, {
       headers: getHeaders(),
       next: { revalidate: 300 },
     });

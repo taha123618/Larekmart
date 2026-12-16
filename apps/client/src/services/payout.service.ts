@@ -2,6 +2,7 @@
  * payout.service.ts — Client service for merchant double-entry ledger balance, automated payout history, and statements.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type { SellerBalanceResponse, PayoutExecutionStatus } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
@@ -57,10 +58,13 @@ export interface ClientSellerStatementListResponse {
 export async function fetchSellerBalance(
   authToken?: string,
 ): Promise<SellerBalanceResponse> {
-  const res = await fetch(`${getApiGatewayUrl()}/api/v1/sellers/me/balance`, {
-    headers: getHeaders(authToken),
-    cache: "no-store",
-  });
+  const res = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/sellers/me/balance`,
+    {
+      headers: getHeaders(authToken),
+      cache: "no-store",
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -79,10 +83,13 @@ export async function fetchSellerBalance(
 export async function fetchSellerPayouts(
   authToken?: string,
 ): Promise<ClientSellerPayoutListResponse> {
-  const res = await fetch(`${getApiGatewayUrl()}/api/v1/sellers/me/payouts`, {
-    headers: getHeaders(authToken),
-    cache: "no-store",
-  });
+  const res = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/sellers/me/payouts`,
+    {
+      headers: getHeaders(authToken),
+      cache: "no-store",
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -101,7 +108,7 @@ export async function fetchSellerPayouts(
 export async function fetchSellerStatements(
   authToken?: string,
 ): Promise<ClientSellerStatementListResponse> {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${getApiGatewayUrl()}/api/v1/sellers/me/statements`,
     {
       headers: getHeaders(authToken),

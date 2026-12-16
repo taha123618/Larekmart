@@ -2,6 +2,7 @@
  * dispute.service.ts — Admin client service for marketplace dispute arbitration.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   DisputeResponse,
   DisputesOverview,
@@ -32,7 +33,7 @@ export async function fetchAdminDisputesOverview(
   const params = new URLSearchParams();
   if (vendorId) params.append("vendorId", vendorId);
 
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${ADMIN_DISPUTES_BASE}/overview${params.toString() ? `?${params.toString()}` : ""}`,
     {
       headers: getHeaders(token),
@@ -73,7 +74,7 @@ export async function fetchAdminDisputes(
   if (filters.page) params.append("page", filters.page.toString());
   if (filters.limit) params.append("limit", filters.limit.toString());
 
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${ADMIN_DISPUTES_BASE}${params.toString() ? `?${params.toString()}` : ""}`,
     {
       headers: getHeaders(token),
@@ -98,7 +99,7 @@ export async function fetchAdminDisputeDetails(
   id: string,
   token?: string,
 ): Promise<DisputeResponse> {
-  const res = await fetch(`${ADMIN_DISPUTES_BASE}/${id}`, {
+  const res = await fetchWithTimeout(`${ADMIN_DISPUTES_BASE}/${id}`, {
     headers: getHeaders(token),
     cache: "no-store",
   });
@@ -122,7 +123,7 @@ export async function resolveAdminDispute(
   input: ResolveDisputeInput,
   token?: string,
 ): Promise<DisputeResponse> {
-  const res = await fetch(`${ADMIN_DISPUTES_BASE}/${id}/resolve`, {
+  const res = await fetchWithTimeout(`${ADMIN_DISPUTES_BASE}/${id}/resolve`, {
     method: "POST",
     headers: getHeaders(token),
     body: JSON.stringify(input),

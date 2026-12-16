@@ -2,6 +2,7 @@
  * return.service.ts — Admin service for managing customer returns, inspections, approvals, rejections, and refund retries.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import { ReturnStatus, ReturnStatusEnum } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
@@ -166,7 +167,7 @@ export async function fetchAdminReturns(
   if (params?.offset) query.set("offset", String(params.offset));
 
   const url = `${ADMIN_RETURN_BASE}${query.toString() ? `?${query.toString()}` : ""}`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     headers: getAuthHeaders(authToken),
     cache: "no-store",
   });
@@ -189,7 +190,7 @@ export async function fetchAdminReturnDetails(
   returnId: string,
   authToken?: string,
 ): Promise<AdminReturnRecord> {
-  const res = await fetch(`${ADMIN_RETURN_BASE}/${returnId}`, {
+  const res = await fetchWithTimeout(`${ADMIN_RETURN_BASE}/${returnId}`, {
     headers: getAuthHeaders(authToken),
     cache: "no-store",
   });
@@ -214,11 +215,14 @@ export async function approveReturn(
   options: { providePrepaidLabel?: boolean; notes?: string },
   authToken?: string,
 ): Promise<{ success: boolean; returnId: string; status: ReturnStatus }> {
-  const res = await fetch(`${ADMIN_RETURN_BASE}/${returnId}/approve`, {
-    method: "POST",
-    headers: getAuthHeaders(authToken),
-    body: JSON.stringify(options),
-  });
+  const res = await fetchWithTimeout(
+    `${ADMIN_RETURN_BASE}/${returnId}/approve`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(authToken),
+      body: JSON.stringify(options),
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -238,11 +242,14 @@ export async function rejectReturn(
   rejectionReason: string,
   authToken?: string,
 ): Promise<{ success: boolean; returnId: string; status: ReturnStatus }> {
-  const res = await fetch(`${ADMIN_RETURN_BASE}/${returnId}/reject`, {
-    method: "POST",
-    headers: getAuthHeaders(authToken),
-    body: JSON.stringify({ rejectionReason }),
-  });
+  const res = await fetchWithTimeout(
+    `${ADMIN_RETURN_BASE}/${returnId}/reject`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(authToken),
+      body: JSON.stringify({ rejectionReason }),
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -276,11 +283,14 @@ export async function recordReturnInspection(
   inspectionId: string;
   status: ReturnStatus;
 }> {
-  const res = await fetch(`${ADMIN_RETURN_BASE}/${returnId}/inspect`, {
-    method: "POST",
-    headers: getAuthHeaders(authToken),
-    body: JSON.stringify(payload),
-  });
+  const res = await fetchWithTimeout(
+    `${ADMIN_RETURN_BASE}/${returnId}/inspect`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(authToken),
+      body: JSON.stringify(payload),
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -299,10 +309,13 @@ export async function retryReturnRefund(
   returnId: string,
   authToken?: string,
 ): Promise<{ success: boolean; returnId: string; status: ReturnStatus }> {
-  const res = await fetch(`${ADMIN_RETURN_BASE}/${returnId}/refund/retry`, {
-    method: "POST",
-    headers: getAuthHeaders(authToken),
-  });
+  const res = await fetchWithTimeout(
+    `${ADMIN_RETURN_BASE}/${returnId}/refund/retry`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(authToken),
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));

@@ -2,6 +2,7 @@
  * wishlist.service.ts — Admin service for managing and monitoring customer wishlists via API Gateway.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type { Wishlist } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
@@ -37,7 +38,7 @@ export interface AdminWishlistQueryParams {
 export async function fetchAdminWishlistOverview(
   authToken: string,
 ): Promise<WishlistOverviewStats> {
-  const res = await fetch(`${BASE}/overview`, {
+  const res = await fetchWithTimeout(`${BASE}/overview`, {
     headers: {
       Authorization: `Bearer ${authToken}`,
       "Content-Type": "application/json",
@@ -66,7 +67,7 @@ export async function fetchAdminWishlists(
   if (params.search) query.set("search", params.search);
 
   const qs = query.toString() ? `?${query.toString()}` : "";
-  const res = await fetch(`${BASE}${qs}`, {
+  const res = await fetchWithTimeout(`${BASE}${qs}`, {
     headers: {
       Authorization: `Bearer ${authToken}`,
       "Content-Type": "application/json",

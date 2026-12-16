@@ -298,6 +298,21 @@ services:
       - larekmart-network
 
   # ────────────────────────────────────────────────────────────────────────────
+  # PgBouncer Exporter — Connection Pooler saturation & client wait → Prometheus
+  # ────────────────────────────────────────────────────────────────────────────
+  pgbouncer-exporter:
+    image: prometheuscommunity/pgbouncer-exporter:v0.7.0
+    container_name: larekmart-pgbouncer-exporter
+    deploy: *obs-light-deploy
+    restart: unless-stopped
+    command:
+      - "--pgBouncer.connectionString=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/pgbouncer?sslmode=disable"
+    ports:
+      - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:9127:9127"
+    networks:
+      - larekmart-network
+
+  # ────────────────────────────────────────────────────────────────────────────
   # MongoDB Exporter — MongoDB metrics → Prometheus
   # ────────────────────────────────────────────────────────────────────────────
   mongodb-exporter:

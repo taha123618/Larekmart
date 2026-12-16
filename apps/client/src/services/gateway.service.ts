@@ -5,6 +5,7 @@
  * Provides read aggregation (such as /api/v1/home), telemetry, and unified error handling.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   GatewayHomeAggregationResponse,
   GatewayHealthResponse,
@@ -148,7 +149,7 @@ export async function fetchRuntimeConfig(): Promise<RuntimeConfigData | null> {
   }
 
   try {
-    const res = await fetch("/api/config", {
+    const res = await fetchWithTimeout("/api/config", {
       cache: "no-store",
       signal: AbortSignal.timeout(5_000),
     });
@@ -200,7 +201,7 @@ export async function getGatewayHomeAggregation(
       headers["x-user-id"] = userId;
     }
 
-    const res = await fetch(fullUrl, {
+    const res = await fetchWithTimeout(fullUrl, {
       headers,
       next: { revalidate: 60 },
       signal: AbortSignal.timeout(8_000),
@@ -225,7 +226,7 @@ export async function checkGatewayHealth(): Promise<GatewayHealthResponse | null
     const gatewayUrl = getApiGatewayUrl();
     const endpoint = "/health";
     const fullUrl = gatewayUrl ? `${gatewayUrl}${endpoint}` : endpoint;
-    const res = await fetch(fullUrl, {
+    const res = await fetchWithTimeout(fullUrl, {
       cache: "no-store",
       signal: AbortSignal.timeout(5_000),
     });
@@ -264,7 +265,7 @@ export async function fetchViaGateway<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     ...options,
     headers,
     signal: options.signal ?? AbortSignal.timeout(15_000),

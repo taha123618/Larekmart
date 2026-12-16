@@ -7,9 +7,9 @@ import {
 import { Logger } from "@nestjs/common";
 import type { FastifyInstance } from "fastify";
 import { GATEWAY_HEADERS, resolveCorsOrigins } from "@repo/types";
-import { prisma } from "@repo/support-db";
 import { AppModule } from "./app.module.js";
 import { env } from "./config/env.js";
+import { PrismaService } from "./database/prisma.service.js";
 import { RealtimeService } from "./realtime/realtime.service.js";
 
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -19,7 +19,10 @@ const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  * API Gateway can cache a per-session LSN for Read-Your-Writes replica lag
  * detection downstream.
  */
-function registerWalLsnEmission(instance: FastifyInstance): void {
+function registerWalLsnEmission(
+  instance: FastifyInstance,
+  prismaService: PrismaService,
+): void {
   instance.addHook("onSend", async (request, reply, payload) => {
     if (
       MUTATION_METHODS.has(request.method) &&
@@ -27,7 +30,7 @@ function registerWalLsnEmission(instance: FastifyInstance): void {
       reply.statusCode < 300
     ) {
       try {
-        const rows = await prisma.$queryRaw<
+        const rows = await prismaService.$queryRaw<
           Array<{ lsn: string | null }>
         >`SELECT pg_current_wal_lsn()::text AS lsn`;
         const lsn = rows[0]?.lsn;
@@ -98,8 +101,8 @@ async function bootstrap() {
     return payload;
   });
 
-  // 3. Register WAL LSN emission hook for RYW consistency
-  registerWalLsnEmission(fastifyInstance);
+  // 3. Register WAL LSN emission hook for RYW consistency using DI-managed PrismaService
+  registerWalLsnEmission(fastifyInstance, app.get(PrismaService));
 
   // Initialize Socket.IO with underlying HTTP server
   const realtimeService = app.get(RealtimeService);

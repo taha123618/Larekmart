@@ -2,6 +2,7 @@
  * settlement.service.ts — Admin client service for marketplace escrow balances, batch generation & automated payout execution.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type { VendorSettlementOverview, PayoutBatch } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
@@ -23,7 +24,7 @@ function getHeaders(token?: string): Record<string, string> {
 export async function fetchSettlementOverview(
   token?: string,
 ): Promise<VendorSettlementOverview> {
-  const res = await fetch(`${ADMIN_SETTLEMENTS_BASE}/overview`, {
+  const res = await fetchWithTimeout(`${ADMIN_SETTLEMENTS_BASE}/overview`, {
     headers: getHeaders(token),
     cache: "no-store",
   });
@@ -50,7 +51,7 @@ export interface AdminPayoutBatchListItem extends PayoutBatch {
 export async function fetchPayoutBatches(
   token?: string,
 ): Promise<AdminPayoutBatchListItem[]> {
-  const res = await fetch(`${ADMIN_SETTLEMENTS_BASE}/batches`, {
+  const res = await fetchWithTimeout(`${ADMIN_SETTLEMENTS_BASE}/batches`, {
     headers: getHeaders(token),
     cache: "no-store",
   });
@@ -73,10 +74,13 @@ export async function fetchPayoutBatches(
 export async function generatePayoutBatch(
   token?: string,
 ): Promise<PayoutBatch> {
-  const res = await fetch(`${ADMIN_SETTLEMENTS_BASE}/batches/generate`, {
-    method: "POST",
-    headers: getHeaders(token),
-  });
+  const res = await fetchWithTimeout(
+    `${ADMIN_SETTLEMENTS_BASE}/batches/generate`,
+    {
+      method: "POST",
+      headers: getHeaders(token),
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -98,7 +102,7 @@ export async function approvePayoutBatch(
   transactionReference?: string,
   token?: string,
 ): Promise<{ success: boolean; batchId: string; disbursedCount: number }> {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${ADMIN_SETTLEMENTS_BASE}/batches/${batchId}/approve`,
     {
       method: "POST",
@@ -126,7 +130,7 @@ export async function freezeEscrow(
   reason: string,
   token?: string,
 ): Promise<{ success: boolean }> {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${ADMIN_SETTLEMENTS_BASE}/escrow/${escrowId}/freeze`,
     {
       method: "POST",
@@ -152,7 +156,7 @@ export async function unfreezeEscrow(
   escrowId: string,
   token?: string,
 ): Promise<{ success: boolean }> {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${ADMIN_SETTLEMENTS_BASE}/escrow/${escrowId}/unfreeze`,
     {
       method: "POST",
@@ -176,10 +180,13 @@ export async function unfreezeEscrow(
 export async function sweepMaturedEscrow(
   token?: string,
 ): Promise<{ releasedCount: number }> {
-  const res = await fetch(`${ADMIN_SETTLEMENTS_BASE}/escrow/sweep-matured`, {
-    method: "POST",
-    headers: getHeaders(token),
-  });
+  const res = await fetchWithTimeout(
+    `${ADMIN_SETTLEMENTS_BASE}/escrow/sweep-matured`,
+    {
+      method: "POST",
+      headers: getHeaders(token),
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));

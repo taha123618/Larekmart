@@ -124,7 +124,11 @@ app.use(clerkMiddleware());
 
 // HTTP Request Monitoring Middleware
 app.use((req: Request, res: Response, next: NextFunction) => {
-  if (req.path === "/health" || req.path === "/metrics") {
+  if (
+    req.path === "/health" ||
+    req.path === "/health/ready" ||
+    req.path === "/metrics"
+  ) {
     return next();
   }
   const hook = httpMonitor.onRequestStart({
@@ -137,11 +141,20 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
-// Health check endpoint
+// Health & Readiness check endpoints
 app.get("/health", async (req: Request, res: Response) => {
   const report = await health.runChecks();
   const statusCode = report.status === "unhealthy" ? 503 : 200;
   return res.status(statusCode).json(report);
+});
+
+app.get("/health/ready", async (req: Request, res: Response) => {
+  const report = await health.runChecks();
+  const ready = report.status !== "unhealthy";
+  return res.status(ready ? 200 : 503).json({
+    ...report,
+    status: ready ? "ready" : "not_ready",
+  });
 });
 
 // Prometheus Metrics endpoint

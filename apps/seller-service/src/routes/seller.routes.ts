@@ -281,60 +281,70 @@ export const sellerRoutes: FastifyPluginAsync = async (app) => {
       const staffId = `stf_${uuidv4()}`;
       const perfId = `prf_${uuidv4()}`;
 
-      // Insert seller record
-      await db.insert(sellers).values({
-        id: sellerId,
-        vendorId: body.vendorId,
-        primaryUserId: userId,
-        status: "ACTIVE", // Created & ready
-      });
+      // Atomically persist seller, store, default settings, primary owner staff, and performance snapshot
+      try {
+        await db.transaction(async (tx) => {
+          await tx.insert(sellers).values({
+            id: sellerId,
+            vendorId: body.vendorId,
+            primaryUserId: userId,
+            status: "ACTIVE", // Created & ready
+          });
 
-      // Insert store record
-      await db.insert(sellerStores).values({
-        id: storeId,
-        sellerId,
-        name: body.storeName,
-        slug: computedSlug,
-        headline: body.headline || null,
-        description: body.description || null,
-        logoMediaId: body.logoMediaId || null,
-        bannerMediaId: body.bannerMediaId || null,
-        status: "ACTIVE",
-        vacationMode: false,
-      });
+          await tx.insert(sellerStores).values({
+            id: storeId,
+            sellerId,
+            name: body.storeName,
+            slug: computedSlug,
+            headline: body.headline || null,
+            description: body.description || null,
+            logoMediaId: body.logoMediaId || null,
+            bannerMediaId: body.bannerMediaId || null,
+            status: "ACTIVE",
+            vacationMode: false,
+          });
 
-      // Insert default settings
-      await db.insert(sellerSettings).values({
-        id: settingsId,
-        sellerId,
-        defaultCurrency: "USD",
-        autoAcceptOrders: true,
-        lowStockThreshold: 5,
-      });
+          await tx.insert(sellerSettings).values({
+            id: settingsId,
+            sellerId,
+            defaultCurrency: "USD",
+            autoAcceptOrders: true,
+            lowStockThreshold: 5,
+          });
 
-      // Insert primary owner as staff with OWNER role
-      await db.insert(sellerStaff).values({
-        id: staffId,
-        sellerId,
-        userId,
-        email: `${userId}@marketplace.seller`,
-        name: "Store Owner",
-        role: "OWNER",
-        status: "ACTIVE",
-        permissions: ["*"],
-      });
+          await tx.insert(sellerStaff).values({
+            id: staffId,
+            sellerId,
+            userId,
+            email: `${userId}@marketplace.seller`,
+            name: "Store Owner",
+            role: "OWNER",
+            status: "ACTIVE",
+            permissions: ["*"],
+          });
 
-      // Initialize performance snapshot
-      await db.insert(sellerPerformanceSnapshots).values({
-        id: perfId,
-        sellerId,
-        rating: "5.00",
-        totalReviews: 0,
-        orderFulfillmentRate: "100.00",
-        cancellationRate: "0.00",
-        totalOrdersCompleted: 0,
-        responseTimeHours: "2.00",
-      });
+          await tx.insert(sellerPerformanceSnapshots).values({
+            id: perfId,
+            sellerId,
+            rating: "5.00",
+            totalReviews: 0,
+            orderFulfillmentRate: "100.00",
+            cancellationRate: "0.00",
+            totalOrdersCompleted: 0,
+            responseTimeHours: "2.00",
+          });
+        });
+      } catch (err: unknown) {
+        const pgCode =
+          (err as { code?: string; cause?: { code?: string } })?.code ??
+          (err as { cause?: { code?: string } })?.cause?.code;
+        if (pgCode === "23505") {
+          return reply
+            .status(409)
+            .send({ message: "Store slug or seller profile already exists" });
+        }
+        throw err;
+      }
 
       // Publish Kafka seller.created event
       await sellerEventProducer.publishSellerCreated({

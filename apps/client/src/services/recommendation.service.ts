@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   RecommendationResponseType,
   HomeRecommendationsResponseType,
@@ -18,7 +19,7 @@ export async function getHomeRecommendations(
     }
     url.searchParams.set("limit", limit.toString());
 
-    const res = await fetch(url.toString(), {
+    const res = await fetchWithTimeout(url.toString(), {
       next: { revalidate: 60 },
     });
     if (!res.ok) return null;
@@ -38,7 +39,7 @@ export async function getCategoryRecommendations(
     );
     url.searchParams.set("limit", limit.toString());
 
-    const res = await fetch(url.toString(), {
+    const res = await fetchWithTimeout(url.toString(), {
       next: { revalidate: 120 },
     });
     if (!res.ok) return null;
@@ -59,7 +60,7 @@ export async function getRecentlyViewedRecommendations(
     url.searchParams.set("userId", userId);
     url.searchParams.set("limit", limit.toString());
 
-    const res = await fetch(url.toString(), {
+    const res = await fetchWithTimeout(url.toString(), {
       next: { revalidate: 30 },
     });
     if (!res.ok) return null;
@@ -82,7 +83,7 @@ export async function getTrendingRecommendations(
       url.searchParams.set("categorySlug", categorySlug);
     }
 
-    const res = await fetch(url.toString(), {
+    const res = await fetchWithTimeout(url.toString(), {
       next: { revalidate: 120 },
     });
     if (!res.ok) return null;
@@ -103,7 +104,7 @@ export async function getPersonalizedRecommendations(
     url.searchParams.set("userId", userId);
     url.searchParams.set("limit", limit.toString());
 
-    const res = await fetch(url.toString(), {
+    const res = await fetchWithTimeout(url.toString(), {
       next: { revalidate: 60 },
     });
     if (!res.ok) return null;
@@ -118,7 +119,7 @@ export async function getSimilarProducts(
   limit: number = 6,
 ): Promise<RecommendationResponseType | null> {
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `${getApiGatewayUrl()}/api/v1/recommendations/similar/${productId}?limit=${limit}`,
       { next: { revalidate: 300 } },
     );
@@ -134,7 +135,7 @@ export async function getFrequentlyBoughtTogether(
   limit: number = 4,
 ): Promise<RecommendationResponseType | null> {
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `${getApiGatewayUrl()}/api/v1/recommendations/frequently-bought-together/${productId}?limit=${limit}`,
       { next: { revalidate: 300 } },
     );
@@ -149,7 +150,7 @@ export async function sendInteraction(
   payload: InteractionCreateType,
 ): Promise<void> {
   try {
-    await fetch(`${getApiGatewayUrl()}/api/v1/interactions`, {
+    await fetchWithTimeout(`${getApiGatewayUrl()}/api/v1/interactions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -190,7 +191,7 @@ export async function sendAnalyticsEvent(
   recommendation_id?: string,
 ): Promise<void> {
   try {
-    await fetch(`${getApiGatewayUrl()}/api/v1/analytics/events`, {
+    await fetchWithTimeout(`${getApiGatewayUrl()}/api/v1/analytics/events`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

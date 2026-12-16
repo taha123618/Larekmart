@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type { ReviewStatus } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
@@ -94,7 +95,7 @@ export async function fetchAdminReviews(
   if (query?.limit) params.set("limit", String(query.limit));
 
   try {
-    const res = await fetch(`${BASE}?${params.toString()}`, {
+    const res = await fetchWithTimeout(`${BASE}?${params.toString()}`, {
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
@@ -119,7 +120,7 @@ export async function moderateReview(
   token: string,
 ): Promise<{ success: boolean; review?: AdminReviewItem; message?: string }> {
   try {
-    const res = await fetch(`${BASE}/${reviewId}/moderation`, {
+    const res = await fetchWithTimeout(`${BASE}/${reviewId}/moderation`, {
       method: "PATCH",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -159,7 +160,7 @@ export async function fetchReviewReports(
   if (query?.limit) params.set("limit", String(query.limit));
 
   try {
-    const res = await fetch(`${BASE}/reports?${params.toString()}`, {
+    const res = await fetchWithTimeout(`${BASE}/reports?${params.toString()}`, {
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
@@ -186,13 +187,16 @@ export async function fetchReviewSummaries(
   if (query?.limit) params.set("limit", String(query.limit));
 
   try {
-    const res = await fetch(`${BASE}/summaries?${params.toString()}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
+    const res = await fetchWithTimeout(
+      `${BASE}/summaries?${params.toString()}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        cache: "no-store",
       },
-      cache: "no-store",
-    });
+    );
     if (!res.ok) return null;
     return (await res.json()) as AdminSummariesListResponse;
   } catch (err) {
@@ -209,7 +213,7 @@ export async function recalculateReviewSummaries(
   productId?: string,
 ): Promise<{ success: boolean; recalculatedCount?: number; message?: string }> {
   try {
-    const res = await fetch(`${BASE}/summaries/recalculate`, {
+    const res = await fetchWithTimeout(`${BASE}/summaries/recalculate`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,

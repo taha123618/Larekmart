@@ -3,6 +3,7 @@
  * Routes through API Gateway admin endpoints (`/api/v1/admin/orders/reconciliation/*`).
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import { getApiGatewayUrl } from "./gateway.service";
 
 export interface ReconciliationStatusSnapshot {
@@ -42,7 +43,7 @@ function getHeaders(authToken?: string | null): Record<string, string> {
 export async function fetchReconciliationStatus(
   authToken?: string | null,
 ): Promise<ReconciliationStatusSnapshot> {
-  const res = await fetch(`${getAdminReconciliationBase()}/status`, {
+  const res = await fetchWithTimeout(`${getAdminReconciliationBase()}/status`, {
     method: "GET",
     headers: getHeaders(authToken),
   });
@@ -61,7 +62,7 @@ export async function fetchReconciliationStatus(
 export async function triggerReconciliationSweep(
   authToken?: string | null,
 ): Promise<ReconciliationSweepReport> {
-  const res = await fetch(`${getAdminReconciliationBase()}/sweep`, {
+  const res = await fetchWithTimeout(`${getAdminReconciliationBase()}/sweep`, {
     method: "POST",
     headers: getHeaders(authToken),
   });

@@ -2,6 +2,7 @@
  * commission.service.ts — Admin service for marketplace commission plans, tiered rules, versioning, and fee analytics.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type { CommissionRuleType, CommissionScope } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
@@ -108,7 +109,7 @@ export interface UpdateRuleInput {
 export async function fetchCommissionPlans(
   authToken?: string,
 ): Promise<AdminCommissionPlan[]> {
-  const res = await fetch(`${ADMIN_COMMISSIONS_BASE}/plans`, {
+  const res = await fetchWithTimeout(`${ADMIN_COMMISSIONS_BASE}/plans`, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -131,7 +132,7 @@ export async function createCommissionPlan(
   input: CreatePlanInput,
   authToken?: string,
 ): Promise<AdminCommissionPlan> {
-  const res = await fetch(`${ADMIN_COMMISSIONS_BASE}/plans`, {
+  const res = await fetchWithTimeout(`${ADMIN_COMMISSIONS_BASE}/plans`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -154,7 +155,7 @@ export async function createCommissionPlan(
 export async function fetchCommissionRules(
   authToken?: string,
 ): Promise<AdminCommissionRule[]> {
-  const res = await fetch(`${ADMIN_COMMISSIONS_BASE}/rules`, {
+  const res = await fetchWithTimeout(`${ADMIN_COMMISSIONS_BASE}/rules`, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -177,7 +178,7 @@ export async function createCommissionRule(
   input: CreateRuleInput,
   authToken?: string,
 ): Promise<AdminCommissionRule> {
-  const res = await fetch(`${ADMIN_COMMISSIONS_BASE}/rules`, {
+  const res = await fetchWithTimeout(`${ADMIN_COMMISSIONS_BASE}/rules`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -202,11 +203,14 @@ export async function updateCommissionRule(
   input: UpdateRuleInput,
   authToken?: string,
 ): Promise<{ ruleId: string; versionArchived: number; status: string }> {
-  const res = await fetch(`${ADMIN_COMMISSIONS_BASE}/rules/${ruleId}`, {
-    method: "PATCH",
-    headers: getHeaders(authToken),
-    body: JSON.stringify(input),
-  });
+  const res = await fetchWithTimeout(
+    `${ADMIN_COMMISSIONS_BASE}/rules/${ruleId}`,
+    {
+      method: "PATCH",
+      headers: getHeaders(authToken),
+      body: JSON.stringify(input),
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -225,10 +229,13 @@ export async function updateCommissionRule(
 export async function fetchCommissionRuleVersions(
   authToken?: string,
 ): Promise<AdminCommissionRuleVersion[]> {
-  const res = await fetch(`${ADMIN_COMMISSIONS_BASE}/rule-versions`, {
-    headers: getHeaders(authToken),
-    cache: "no-store",
-  });
+  const res = await fetchWithTimeout(
+    `${ADMIN_COMMISSIONS_BASE}/rule-versions`,
+    {
+      headers: getHeaders(authToken),
+      cache: "no-store",
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -246,7 +253,7 @@ export async function fetchCommissionRuleVersions(
 export async function fetchCommissionReports(
   authToken?: string,
 ): Promise<AdminCommissionReport> {
-  const res = await fetch(`${ADMIN_COMMISSIONS_BASE}/reports`, {
+  const res = await fetchWithTimeout(`${ADMIN_COMMISSIONS_BASE}/reports`, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });

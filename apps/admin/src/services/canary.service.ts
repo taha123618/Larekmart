@@ -4,6 +4,7 @@
  * and trigger on-demand synthetic checks.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import { getApiGatewayUrl } from "./gateway.service";
 import type {
   CanaryScenarioType,
@@ -46,7 +47,7 @@ export async function fetchCanaryRuns(
   if (options?.limit) params.set("limit", String(options.limit));
 
   const url = `${base}/runs${params.toString() ? `?${params.toString()}` : ""}`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: "GET",
     headers: getHeaders(authToken),
   });
@@ -66,7 +67,7 @@ export async function fetchCanarySla(
   authToken?: string | null,
 ): Promise<CanarySlaResponse> {
   const base = getAdminCanaryBase();
-  const res = await fetch(`${base}/sla`, {
+  const res = await fetchWithTimeout(`${base}/sla`, {
     method: "GET",
     headers: getHeaders(authToken),
   });
@@ -87,7 +88,7 @@ export async function triggerCanaryProbe(
   scenario: CanaryScenarioType,
 ): Promise<CanaryProbeRun> {
   const base = getAdminCanaryBase();
-  const res = await fetch(`${base}/trigger`, {
+  const res = await fetchWithTimeout(`${base}/trigger`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify({ scenario }),

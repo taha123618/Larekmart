@@ -2,6 +2,7 @@
  * chat.service.ts — Storefront Client Service for Real-Time Buyer-to-Seller & Live Support Chat
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   Conversation,
   Message,
@@ -46,7 +47,7 @@ export async function fetchMyConversations(
   const qs = params.toString();
   const url = `${CHAT_BASE}/conversations${qs ? `?${qs}` : ""}`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: "GET",
     headers: getHeaders(authToken),
     cache: "no-store",
@@ -69,11 +70,14 @@ export async function fetchConversationById(
   conversationId: string,
   authToken?: string | null,
 ): Promise<Conversation> {
-  const res = await fetch(`${CHAT_BASE}/conversations/${conversationId}`, {
-    method: "GET",
-    headers: getHeaders(authToken),
-    cache: "no-store",
-  });
+  const res = await fetchWithTimeout(
+    `${CHAT_BASE}/conversations/${conversationId}`,
+    {
+      method: "GET",
+      headers: getHeaders(authToken),
+      cache: "no-store",
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -92,7 +96,7 @@ export async function createConversation(
   payload: CreateConversationInput,
   authToken?: string | null,
 ): Promise<Conversation> {
-  const res = await fetch(`${CHAT_BASE}/conversations`, {
+  const res = await fetchWithTimeout(`${CHAT_BASE}/conversations`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(payload),
@@ -126,7 +130,7 @@ export async function fetchConversationMessages(
   const qs = params.toString();
   const url = `${CHAT_BASE}/conversations/${conversationId}/messages${qs ? `?${qs}` : ""}`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: "GET",
     headers: getHeaders(authToken),
     cache: "no-store",
@@ -150,7 +154,7 @@ export async function sendMessage(
   payload: Omit<SendMessageInput, "conversationId">,
   authToken?: string | null,
 ): Promise<Message> {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${CHAT_BASE}/conversations/${conversationId}/messages`,
     {
       method: "POST",
@@ -177,7 +181,7 @@ export async function markConversationRead(
   messageId?: string,
   authToken?: string | null,
 ): Promise<{ success: boolean; unreadCount: number }> {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${CHAT_BASE}/conversations/${conversationId}/messages/read`,
     {
       method: "POST",
@@ -202,11 +206,14 @@ export async function reportMessage(
   payload: ReportMessageInput,
   authToken?: string | null,
 ): Promise<{ success: boolean; message: string }> {
-  const res = await fetch(`${CHAT_BASE}/messages/${messageId}/report`, {
-    method: "POST",
-    headers: getHeaders(authToken),
-    body: JSON.stringify(payload),
-  });
+  const res = await fetchWithTimeout(
+    `${CHAT_BASE}/messages/${messageId}/report`,
+    {
+      method: "POST",
+      headers: getHeaders(authToken),
+      body: JSON.stringify(payload),
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -226,11 +233,14 @@ export async function blockUser(
   payload: BlockUserInput,
   authToken?: string | null,
 ): Promise<{ success: boolean; block: unknown }> {
-  const res = await fetch(`${CHAT_BASE}/users/${targetUserId}/block`, {
-    method: "POST",
-    headers: getHeaders(authToken),
-    body: JSON.stringify(payload),
-  });
+  const res = await fetchWithTimeout(
+    `${CHAT_BASE}/users/${targetUserId}/block`,
+    {
+      method: "POST",
+      headers: getHeaders(authToken),
+      body: JSON.stringify(payload),
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));

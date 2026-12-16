@@ -7,9 +7,9 @@ import {
 import { Logger } from "@nestjs/common";
 import type { FastifyInstance } from "fastify";
 import { GATEWAY_HEADERS } from "@repo/types";
-import { prisma } from "@repo/vendor-db";
 import { AppModule } from "./app.module.js";
 import { env } from "./config/env.js";
+import { PrismaService } from "./database/prisma.service.js";
 
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -19,7 +19,10 @@ const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  * detection downstream. WAL is monotonic, so the position read here (after the
  * handler committed) always covers the mutation that was executed.
  */
-function registerWalLsnEmission(instance: FastifyInstance): void {
+function registerWalLsnEmission(
+  instance: FastifyInstance,
+  prismaService: PrismaService,
+): void {
   instance.addHook("onSend", async (request, reply, payload) => {
     if (
       MUTATION_METHODS.has(request.method) &&
@@ -27,7 +30,7 @@ function registerWalLsnEmission(instance: FastifyInstance): void {
       reply.statusCode < 300
     ) {
       try {
-        const rows = await prisma.$queryRaw<
+        const rows = await prismaService.$queryRaw<
           Array<{ lsn: string | null }>
         >`SELECT pg_current_wal_lsn()::text AS lsn`;
         const lsn = rows[0]?.lsn;
@@ -77,8 +80,10 @@ async function bootstrap() {
 
   // Register the WAL LSN emission hook on the underlying Fastify instance
   // before routes boot (Fastify rejects hooks added after ready()).
+  // Reuse the DI-managed PrismaService so each pod keeps a single connection pool.
   registerWalLsnEmission(
     app.getHttpAdapter().getInstance() as unknown as FastifyInstance,
+    app.get(PrismaService),
   );
 
   app.enableShutdownHooks();

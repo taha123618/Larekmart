@@ -2,6 +2,7 @@
  * chat.service.ts — Admin Management Service for Live Support Monitoring & Chat Moderation
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   Conversation,
   Message,
@@ -42,7 +43,7 @@ export async function fetchAdminConversations(
   const qs = params.toString();
   const url = `${CHAT_BASE}/conversations${qs ? `?${qs}` : ""}`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: "GET",
     headers: getHeaders(authToken),
     cache: "no-store",
@@ -66,11 +67,14 @@ export async function fetchAdminConversationById(
   conversationId: string,
   authToken?: string | null,
 ): Promise<Conversation> {
-  const res = await fetch(`${CHAT_BASE}/conversations/${conversationId}`, {
-    method: "GET",
-    headers: getHeaders(authToken),
-    cache: "no-store",
-  });
+  const res = await fetchWithTimeout(
+    `${CHAT_BASE}/conversations/${conversationId}`,
+    {
+      method: "GET",
+      headers: getHeaders(authToken),
+      cache: "no-store",
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -100,7 +104,7 @@ export async function fetchAdminConversationMessages(
   const qs = params.toString();
   const url = `${CHAT_BASE}/conversations/${conversationId}/messages${qs ? `?${qs}` : ""}`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: "GET",
     headers: getHeaders(authToken),
     cache: "no-store",
@@ -125,7 +129,7 @@ export async function sendAdminMessage(
   content: string,
   authToken?: string | null,
 ): Promise<Message> {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${CHAT_BASE}/conversations/${conversationId}/messages`,
     {
       method: "POST",
@@ -155,11 +159,14 @@ export async function blockAbusiveUser(
   reason: string,
   authToken?: string | null,
 ): Promise<{ success: boolean }> {
-  const res = await fetch(`${CHAT_BASE}/users/${targetUserId}/block`, {
-    method: "POST",
-    headers: getHeaders(authToken),
-    body: JSON.stringify({ blockedUserId: targetUserId, reason }),
-  });
+  const res = await fetchWithTimeout(
+    `${CHAT_BASE}/users/${targetUserId}/block`,
+    {
+      method: "POST",
+      headers: getHeaders(authToken),
+      body: JSON.stringify({ blockedUserId: targetUserId, reason }),
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));

@@ -51,6 +51,12 @@ scrape_configs:
     static_configs:
       - targets: ["postgres-exporter:9187"]
 
+  - job_name: pgbouncer
+    static_configs:
+      - targets: ["pgbouncer-exporter:9127"]
+        labels:
+          component: connection-pooler
+
   - job_name: mongodb
     static_configs:
       - targets: ["mongodb-exporter:9216"]

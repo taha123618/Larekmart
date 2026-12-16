@@ -2,6 +2,7 @@
  * review.service.ts — Storefront client for review-service (:8014) via API Gateway (:8090).
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   Review,
   ProductRatingSummary,
@@ -45,7 +46,7 @@ export async function fetchProductReviews(
   if (params.hasMedia) query.set("hasMedia", "true");
 
   const qs = query.toString() ? `?${query.toString()}` : "";
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${getApiGatewayUrl()}/api/v1/products/${encodeURIComponent(productId)}/reviews${qs}`,
     {
       cache: "no-store",
@@ -69,7 +70,7 @@ export async function fetchProductRatingSummary(
   productId: string,
 ): Promise<ProductRatingSummary | null> {
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `${getApiGatewayUrl()}/api/v1/products/${encodeURIComponent(productId)}/rating-summary`,
       { cache: "no-store" },
     );
@@ -104,7 +105,7 @@ export async function submitProductReview(
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${getApiGatewayUrl()}/api/v1/products/${encodeURIComponent(productId)}/reviews`,
     {
       method: "POST",
@@ -140,7 +141,7 @@ export async function voteProductReview(
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${getApiGatewayUrl()}/api/v1/reviews/${encodeURIComponent(reviewId)}/votes`,
     {
       method: "POST",
@@ -177,7 +178,7 @@ export async function reportProductReview(
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${getApiGatewayUrl()}/api/v1/reviews/${encodeURIComponent(reviewId)}/reports`,
     {
       method: "POST",

@@ -2,6 +2,7 @@
  * seller.service.ts — Admin client for seller-service (:8021) via API Gateway (:8090).
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   SellerStatus,
   SellerStore,
@@ -62,7 +63,7 @@ export async function fetchAdminSellers(
 
   const url = `${ADMIN_BASE}${query.toString() ? `?${query.toString()}` : ""}`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -84,7 +85,7 @@ export async function fetchAdminSellerDetails(
   id: string,
   authToken?: string,
 ): Promise<AdminSellerListItem> {
-  const res = await fetch(`${ADMIN_BASE}/${id}`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/${id}`, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -107,7 +108,7 @@ export async function updateAdminSellerStatus(
   },
   authToken?: string,
 ): Promise<AdminSellerListItem> {
-  const res = await fetch(`${ADMIN_BASE}/${id}/status`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/${id}/status`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -132,10 +133,13 @@ export async function fetchAdminSellerPerformance(
   limit = 10,
   authToken?: string,
 ): Promise<SellerPerformanceSnapshot[]> {
-  const res = await fetch(`${ADMIN_BASE}/${id}/performance?limit=${limit}`, {
-    headers: getHeaders(authToken),
-    cache: "no-store",
-  });
+  const res = await fetchWithTimeout(
+    `${ADMIN_BASE}/${id}/performance?limit=${limit}`,
+    {
+      headers: getHeaders(authToken),
+      cache: "no-store",
+    },
+  );
 
   if (!res.ok) {
     throw new Error(`Failed to fetch seller performance (HTTP ${res.status})`);
@@ -166,7 +170,7 @@ export async function recordAdminSellerPerformance(
   },
   authToken?: string,
 ): Promise<SellerPerformanceSnapshot> {
-  const res = await fetch(`${ADMIN_BASE}/${id}/performance`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/${id}/performance`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -206,7 +210,7 @@ export async function fetchSystemSettings(
   authToken?: string,
 ): Promise<AdminSystemSettings> {
   const url = `${getApiGatewayUrl()}/api/v1/system-settings`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -229,7 +233,7 @@ export async function updateSystemSettings(
   const payload =
     typeof input === "boolean" ? { isSellerEnabled: input } : input;
   const url = `${getApiGatewayUrl()}/api/v1/admin/system-settings`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: "PATCH",
     headers: getHeaders(authToken),
     body: JSON.stringify(payload),
@@ -257,7 +261,7 @@ export async function fetchAdminDelegations(authToken?: string): Promise<
   }>
 > {
   const url = `${getApiGatewayUrl()}/api/v1/admin/delegations`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -285,7 +289,7 @@ export async function grantAdminDelegation(
   };
 }> {
   const url = `${getApiGatewayUrl()}/api/v1/admin/delegations`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify({ adminUserId }),
@@ -307,7 +311,7 @@ export async function revokeAdminDelegation(
   authToken?: string,
 ): Promise<{ message: string; adminUserId: string }> {
   const url = `${getApiGatewayUrl()}/api/v1/admin/delegations/${adminUserId}`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: "DELETE",
     headers: getHeaders(authToken),
   });

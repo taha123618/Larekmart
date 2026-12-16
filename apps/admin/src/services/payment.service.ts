@@ -2,6 +2,7 @@
  * payment.service.ts — Admin service for payment reconciliation batches and COD collection/remittance lifecycle.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   ReconciliationInputRecord,
   ReconciliationResultItem,
@@ -32,10 +33,13 @@ function getHeaders(authToken?: string): Record<string, string> {
 export async function fetchReconciliationSummary(
   authToken?: string,
 ): Promise<ReconciliationSummaryResponse> {
-  const res = await fetch(`${ADMIN_PAYMENTS_BASE}/reconcile/summary`, {
-    headers: getHeaders(authToken),
-    cache: "no-store",
-  });
+  const res = await fetchWithTimeout(
+    `${ADMIN_PAYMENTS_BASE}/reconcile/summary`,
+    {
+      headers: getHeaders(authToken),
+      cache: "no-store",
+    },
+  );
   if (!res.ok) {
     throw new Error("Failed to fetch payment reconciliation summary");
   }
@@ -56,7 +60,7 @@ export async function runPaymentReconciliation(
     totalDiscrepancy: number;
   };
 }> {
-  const res = await fetch(`${ADMIN_PAYMENTS_BASE}/reconcile`, {
+  const res = await fetchWithTimeout(`${ADMIN_PAYMENTS_BASE}/reconcile`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify({ records }),
@@ -82,7 +86,7 @@ export async function recordAdminCodCollection(
   },
   authToken?: string,
 ): Promise<CodCollectionRecord> {
-  const res = await fetch(`${ADMIN_PAYMENTS_BASE}/cod/collect`, {
+  const res = await fetchWithTimeout(`${ADMIN_PAYMENTS_BASE}/cod/collect`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(payload),
@@ -106,7 +110,7 @@ export async function remitAdminCodCollection(
   },
   authToken?: string,
 ): Promise<CodCollectionRecord> {
-  const res = await fetch(`${ADMIN_PAYMENTS_BASE}/cod/remit`, {
+  const res = await fetchWithTimeout(`${ADMIN_PAYMENTS_BASE}/cod/remit`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(payload),
@@ -125,7 +129,7 @@ export async function fetchAdminCodOrderStatus(
   orderId: string,
   authToken?: string,
 ): Promise<CodCollectionRecord | null> {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${ADMIN_PAYMENTS_BASE}/cod/${encodeURIComponent(orderId)}`,
     {
       headers: getHeaders(authToken),

@@ -6,6 +6,7 @@ For event payloads see [`EVENT-DRIVEN-ARCHITECTURE.md`](./EVENT-DRIVEN-ARCHITECT
 for the package graph see [`DEPENDENCIES.md`](./DEPENDENCIES.md);
 for API endpoints see [`API.md`](./API.md);
 for security policies see [`SECURITY.md`](./SECURITY.md);
+for the zero-rescan context index, audit findings, and progressive scalability roadmap see [`CODEBASE-CONTEXT-INDEX.md`](./CODEBASE-CONTEXT-INDEX.md), [`ARCHITECTURE-FINDINGS-REPORT.md`](./ARCHITECTURE-FINDINGS-REPORT.md), and [`SCALABILITY-ROADMAP.md`](./SCALABILITY-ROADMAP.md);
 for business & product requirements see [`BRD.md`](./BRD.md), [`PRD.md`](./PRD.md), [`FRD.md`](./FRD.md), [`TRD.md`](./TRD.md), [`MRD.md`](./MRD.md), [`DATA-STRATEGY.md`](./DATA-STRATEGY.md), and [`AI-EVALUATION-FRAMEWORK.md`](./AI-EVALUATION-FRAMEWORK.md).
 
 ## Principles

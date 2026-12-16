@@ -66,16 +66,66 @@ export class SummaryRepository {
   }
 
   async recalculateAll() {
-    const distinctProducts = await db
-      .selectDistinct({ productId: reviews.productId })
-      .from(reviews);
+    // Single GROUP BY aggregate across all products (eliminating N+1 per-product queries).
+    // Conditional CASE filters ensure products with only non-approved reviews still reset to 0.
+    const aggregated = await db
+      .select({
+        productId: reviews.productId,
+        reviewCount: sql<number>`count(case when ${reviews.status} = 'APPROVED' then 1 end)::int`,
+        averageRating: sql<number>`coalesce(round(avg(case when ${reviews.status} = 'APPROVED' then ${reviews.rating} end), 2), 0)::float`,
+        fiveStarCount: sql<number>`count(case when ${reviews.status} = 'APPROVED' and ${reviews.rating} = 5 then 1 end)::int`,
+        fourStarCount: sql<number>`count(case when ${reviews.status} = 'APPROVED' and ${reviews.rating} = 4 then 1 end)::int`,
+        threeStarCount: sql<number>`count(case when ${reviews.status} = 'APPROVED' and ${reviews.rating} = 3 then 1 end)::int`,
+        twoStarCount: sql<number>`count(case when ${reviews.status} = 'APPROVED' and ${reviews.rating} = 2 then 1 end)::int`,
+        oneStarCount: sql<number>`count(case when ${reviews.status} = 'APPROVED' and ${reviews.rating} = 1 then 1 end)::int`,
+        verifiedCount: sql<number>`count(case when ${reviews.status} = 'APPROVED' and ${reviews.isVerifiedPurchase} = true then 1 end)::int`,
+      })
+      .from(reviews)
+      .groupBy(reviews.productId);
 
-    const results = [];
-    for (const p of distinctProducts) {
-      const summary = await this.recalculateSummary(p.productId);
-      results.push(summary);
+    const now = new Date();
+    const upsertRows = aggregated.map((row) => ({
+      productId: row.productId,
+      averageRating: (row.averageRating ?? 0).toFixed(2),
+      reviewCount: row.reviewCount ?? 0,
+      fiveStarCount: row.fiveStarCount ?? 0,
+      fourStarCount: row.fourStarCount ?? 0,
+      threeStarCount: row.threeStarCount ?? 0,
+      twoStarCount: row.twoStarCount ?? 0,
+      oneStarCount: row.oneStarCount ?? 0,
+      verifiedCount: row.verifiedCount ?? 0,
+      lastCalculatedAt: now,
+    }));
+
+    // Batched multi-row upserts (500 rows/chunk) stay well under PostgreSQL's parameter ceiling
+    const BATCH_SIZE = 500;
+    for (let i = 0; i < upsertRows.length; i += BATCH_SIZE) {
+      const batch = upsertRows.slice(i, i + BATCH_SIZE);
+      await db
+        .insert(productRatingSummaries)
+        .values(batch)
+        .onConflictDoUpdate({
+          target: productRatingSummaries.productId,
+          set: {
+            averageRating: sql`excluded.average_rating`,
+            reviewCount: sql`excluded.review_count`,
+            fiveStarCount: sql`excluded.five_star_count`,
+            fourStarCount: sql`excluded.four_star_count`,
+            threeStarCount: sql`excluded.three_star_count`,
+            twoStarCount: sql`excluded.two_star_count`,
+            oneStarCount: sql`excluded.one_star_count`,
+            verifiedCount: sql`excluded.verified_count`,
+            lastCalculatedAt: sql`excluded.last_calculated_at`,
+          },
+        });
     }
-    return { recalculatedCount: results.length, summaries: results };
+
+    const summaries = upsertRows.map((row) => ({
+      ...row,
+      averageRating: parseFloat(row.averageRating),
+    }));
+
+    return { recalculatedCount: summaries.length, summaries };
   }
 
   async recalculateSummary(productId: string) {

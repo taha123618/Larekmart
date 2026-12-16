@@ -2,6 +2,7 @@
  * tax.service.ts — Admin service for managing tax rules, jurisdictions, categories, exemptions, and audit logs.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   TaxOverviewResponse,
   TaxRule,
@@ -35,7 +36,7 @@ function getAuthHeaders(authToken?: string): Record<string, string> {
 export async function fetchAdminTaxOverview(
   authToken?: string,
 ): Promise<TaxOverviewResponse> {
-  const res = await fetch(`${ADMIN_BASE}/overview`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/overview`, {
     headers: getAuthHeaders(authToken),
     cache: "no-store",
   });
@@ -56,7 +57,7 @@ export async function fetchAdminTaxOverview(
 export async function fetchAdminTaxRules(
   authToken?: string,
 ): Promise<TaxRule[]> {
-  const res = await fetch(`${ADMIN_BASE}/rules`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/rules`, {
     headers: getAuthHeaders(authToken),
     cache: "no-store",
   });
@@ -78,7 +79,7 @@ export async function createAdminTaxRule(
   input: CreateTaxRuleInput,
   authToken?: string,
 ): Promise<TaxRule> {
-  const res = await fetch(`${ADMIN_BASE}/rules`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/rules`, {
     method: "POST",
     headers: getAuthHeaders(authToken),
     body: JSON.stringify(input),
@@ -103,7 +104,7 @@ export async function updateAdminTaxRule(
   input: UpdateTaxRuleInput,
   authToken?: string,
 ): Promise<TaxRule> {
-  const res = await fetch(`${ADMIN_BASE}/rules/${ruleId}`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/rules/${ruleId}`, {
     method: "PATCH",
     headers: getAuthHeaders(authToken),
     body: JSON.stringify(input),
@@ -127,7 +128,7 @@ export async function activateAdminTaxRule(
   ruleId: string,
   authToken?: string,
 ): Promise<TaxRule> {
-  const res = await fetch(`${ADMIN_BASE}/rules/${ruleId}/activate`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/rules/${ruleId}/activate`, {
     method: "POST",
     headers: getAuthHeaders(authToken),
     cache: "no-store",
@@ -150,7 +151,7 @@ export async function deactivateAdminTaxRule(
   ruleId: string,
   authToken?: string,
 ): Promise<void> {
-  const res = await fetch(`${ADMIN_BASE}/rules/${ruleId}`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/rules/${ruleId}`, {
     method: "DELETE",
     headers: getAuthHeaders(authToken),
     cache: "no-store",
@@ -170,7 +171,7 @@ export async function deactivateAdminTaxRule(
 export async function fetchAdminTaxJurisdictions(
   authToken?: string,
 ): Promise<TaxJurisdiction[]> {
-  const res = await fetch(`${PUBLIC_BASE}/jurisdictions`, {
+  const res = await fetchWithTimeout(`${PUBLIC_BASE}/jurisdictions`, {
     headers: getAuthHeaders(authToken),
     cache: "no-store",
   });
@@ -192,7 +193,7 @@ export async function createAdminTaxJurisdiction(
   input: CreateTaxJurisdictionInput,
   authToken?: string,
 ): Promise<TaxJurisdiction> {
-  const res = await fetch(`${ADMIN_BASE}/jurisdictions`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/jurisdictions`, {
     method: "POST",
     headers: getAuthHeaders(authToken),
     body: JSON.stringify(input),
@@ -215,7 +216,7 @@ export async function createAdminTaxJurisdiction(
 export async function fetchAdminTaxCategories(
   authToken?: string,
 ): Promise<TaxCategory[]> {
-  const res = await fetch(`${PUBLIC_BASE}/categories`, {
+  const res = await fetchWithTimeout(`${PUBLIC_BASE}/categories`, {
     headers: getAuthHeaders(authToken),
     cache: "no-store",
   });
@@ -237,7 +238,7 @@ export async function createAdminTaxCategory(
   input: CreateTaxCategoryInput,
   authToken?: string,
 ): Promise<TaxCategory> {
-  const res = await fetch(`${ADMIN_BASE}/categories`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/categories`, {
     method: "POST",
     headers: getAuthHeaders(authToken),
     body: JSON.stringify(input),
@@ -260,7 +261,7 @@ export async function createAdminTaxCategory(
 export async function fetchAdminTaxExemptions(
   authToken?: string,
 ): Promise<TaxExemption[]> {
-  const res = await fetch(`${ADMIN_BASE}/exemptions`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/exemptions`, {
     headers: getAuthHeaders(authToken),
     cache: "no-store",
   });
@@ -282,7 +283,7 @@ export async function createAdminTaxExemption(
   input: CreateTaxExemptionInput,
   authToken?: string,
 ): Promise<TaxExemption> {
-  const res = await fetch(`${ADMIN_BASE}/exemptions`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/exemptions`, {
     method: "POST",
     headers: getAuthHeaders(authToken),
     body: JSON.stringify(input),
@@ -319,7 +320,7 @@ export interface TaxCalculationSummary {
 export async function fetchAdminTaxCalculations(
   authToken?: string,
 ): Promise<TaxCalculationSummary[]> {
-  const res = await fetch(`${ADMIN_BASE}/calculations`, {
+  const res = await fetchWithTimeout(`${ADMIN_BASE}/calculations`, {
     headers: getAuthHeaders(authToken),
     cache: "no-store",
   });

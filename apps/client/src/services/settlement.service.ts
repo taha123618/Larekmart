@@ -2,6 +2,7 @@
  * settlement.service.ts — Client service for merchant escrow balance, earnings ledger, and payout requests.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   VendorBalance,
   VendorEscrowTransaction,
@@ -43,7 +44,7 @@ export async function fetchVendorBalance(
   vendorId: string,
   authToken?: string,
 ): Promise<VendorBalance> {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${getApiGatewayUrl()}/api/v1/vendors/${vendorId}/settlements/balance`,
     {
       headers: getHeaders(authToken),
@@ -79,7 +80,7 @@ export async function fetchEscrowTransactions(
     query.toString() ? `?${query.toString()}` : ""
   }`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -112,7 +113,7 @@ export async function fetchPayoutRequests(
     query.toString() ? `?${query.toString()}` : ""
   }`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -135,7 +136,7 @@ export async function requestVendorPayout(
   input: RequestPayoutInput,
   authToken?: string,
 ): Promise<VendorPayoutRequest> {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${getApiGatewayUrl()}/api/v1/vendors/${vendorId}/settlements/payouts/request`,
     {
       method: "POST",

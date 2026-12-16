@@ -18,6 +18,7 @@
  *   - Storefront overview (full homepage layout)
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import { getApiGatewayUrl } from "./gateway.service";
 
 const BASE = `${getApiGatewayUrl()}/api/v1/catalog`;
@@ -143,7 +144,7 @@ export interface CatalogProductQuery {
 
 async function safeFetch<T>(url: string, fallback: T): Promise<T> {
   try {
-    const res = await fetch(url, {
+    const res = await fetchWithTimeout(url, {
       next: { revalidate: 60 }, // 1-minute ISR cache
       signal: AbortSignal.timeout(3000),
     });
@@ -204,7 +205,7 @@ export async function fetchCatalogProductById(
   idOrSlug: string,
 ): Promise<CatalogProductCard | null> {
   try {
-    const res = await fetch(`${BASE}/products/${idOrSlug}`, {
+    const res = await fetchWithTimeout(`${BASE}/products/${idOrSlug}`, {
       next: { revalidate: 60 },
     });
     if (!res.ok) return null;
@@ -283,7 +284,7 @@ export async function fetchCatalogCollection(
   slugOrId: string,
 ): Promise<CatalogCollection | null> {
   try {
-    const res = await fetch(`${BASE}/collections/${slugOrId}`, {
+    const res = await fetchWithTimeout(`${BASE}/collections/${slugOrId}`, {
       next: { revalidate: 60 },
     });
     if (!res.ok) return null;
@@ -299,7 +300,7 @@ export async function fetchCatalogCollection(
  */
 export async function fetchStorefrontOverview(): Promise<StorefrontOverview | null> {
   try {
-    const res = await fetch(`${BASE}/storefront`, {
+    const res = await fetchWithTimeout(`${BASE}/storefront`, {
       next: { revalidate: 60 },
     });
     if (!res.ok) return null;

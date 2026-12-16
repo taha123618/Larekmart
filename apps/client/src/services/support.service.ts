@@ -2,6 +2,7 @@
  * support.service.ts — Storefront Client Service for Customer Support Tickets
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   Ticket,
   TicketMessage,
@@ -43,7 +44,7 @@ export async function fetchMyTickets(
   const qs = params.toString();
   const url = `${SUPPORT_BASE}/tickets${qs ? `?${qs}` : ""}`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: "GET",
     headers: getHeaders(authToken),
     cache: "no-store",
@@ -70,7 +71,7 @@ export async function fetchMyTicketById(
   id: string,
   authToken?: string | null,
 ): Promise<Ticket> {
-  const res = await fetch(`${SUPPORT_BASE}/tickets/${id}`, {
+  const res = await fetchWithTimeout(`${SUPPORT_BASE}/tickets/${id}`, {
     method: "GET",
     headers: getHeaders(authToken),
     cache: "no-store",
@@ -94,7 +95,7 @@ export async function createSupportTicket(
   input: CreateTicketInput,
   authToken?: string | null,
 ): Promise<Ticket> {
-  const res = await fetch(`${SUPPORT_BASE}/tickets`, {
+  const res = await fetchWithTimeout(`${SUPPORT_BASE}/tickets`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -119,7 +120,7 @@ export async function addTicketReply(
   input: AddTicketMessageInput,
   authToken?: string | null,
 ): Promise<TicketMessage> {
-  const res = await fetch(`${SUPPORT_BASE}/tickets/${id}/messages`, {
+  const res = await fetchWithTimeout(`${SUPPORT_BASE}/tickets/${id}/messages`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -142,7 +143,7 @@ export async function addTicketReply(
 export async function fetchSupportCategories(
   authToken?: string | null,
 ): Promise<TicketCategory[]> {
-  const res = await fetch(`${SUPPORT_BASE}/categories`, {
+  const res = await fetchWithTimeout(`${SUPPORT_BASE}/categories`, {
     method: "GET",
     headers: getHeaders(authToken),
     cache: "no-store",
@@ -166,11 +167,14 @@ export async function askAiSupportAssistant(
   message: string,
   context?: { orderId?: string; productId?: string; category?: string },
 ): Promise<AiSupportResponse> {
-  const res = await fetch(`${getApiGatewayUrl()}/api/v1/support/ai/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, context }),
-  });
+  const res = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/support/ai/chat`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, context }),
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));

@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import { getApiGatewayUrl } from "./gateway.service";
 import type { VendorStatus } from "@repo/types";
 
@@ -85,7 +86,7 @@ export async function getPendingVendors(
   if (options?.search) params.set("search", options.search);
 
   const url = `${base}?${params.toString()}`;
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: "GET",
     headers: getHeaders(authToken),
   });
@@ -118,7 +119,7 @@ export async function getVendorDocuments(
   // Attempt /:id/documents endpoint first
   const docUrl = `${base}/${vendorId}/documents`;
   try {
-    const res = await fetch(docUrl, {
+    const res = await fetchWithTimeout(docUrl, {
       method: "GET",
       headers: getHeaders(authToken),
     });
@@ -133,7 +134,7 @@ export async function getVendorDocuments(
 
   // Fallback: fetch vendor details which includes documents
   const detailUrl = `${base}/${vendorId}`;
-  const resDetail = await fetch(detailUrl, {
+  const resDetail = await fetchWithTimeout(detailUrl, {
     method: "GET",
     headers: getHeaders(authToken),
   });
@@ -163,7 +164,7 @@ export async function verifyVendor(
     notes: input.reason,
   };
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: "PATCH",
     headers: getHeaders(authToken),
     body: JSON.stringify(body),
@@ -172,7 +173,7 @@ export async function verifyVendor(
   if (!res.ok) {
     // If /verify is not mapped or returned 404, fall back to /approve endpoint
     if (res.status === 404 || res.status === 405) {
-      const approveRes = await fetch(`${base}/${vendorId}/approve`, {
+      const approveRes = await fetchWithTimeout(`${base}/${vendorId}/approve`, {
         method: "POST",
         headers: getHeaders(authToken),
         body: JSON.stringify({ reviewNotes: input.reason }),
@@ -209,7 +210,7 @@ export async function rejectVendor(
     rejectionReason: input.reason,
   };
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: "PATCH",
     headers: getHeaders(authToken),
     body: JSON.stringify(body),
@@ -218,7 +219,7 @@ export async function rejectVendor(
   if (!res.ok) {
     // If /verify is not mapped or returned 404, fall back to /reject endpoint
     if (res.status === 404 || res.status === 405) {
-      const rejectRes = await fetch(`${base}/${vendorId}/reject`, {
+      const rejectRes = await fetchWithTimeout(`${base}/${vendorId}/reject`, {
         method: "POST",
         headers: getHeaders(authToken),
         body: JSON.stringify({ rejectionReason: input.reason }),
@@ -248,13 +249,13 @@ export async function fetchVerificationStats(
   const base = getVendorVerificationBase();
   try {
     const [pendingRes, verifiedRes, rejectedRes] = await Promise.all([
-      fetch(`${base}?status=PENDING_VERIFICATION&limit=1`, {
+      fetchWithTimeout(`${base}?status=PENDING_VERIFICATION&limit=1`, {
         headers: getHeaders(authToken),
       }),
-      fetch(`${base}?status=VERIFIED&limit=100`, {
+      fetchWithTimeout(`${base}?status=VERIFIED&limit=100`, {
         headers: getHeaders(authToken),
       }),
-      fetch(`${base}?status=REJECTED&limit=100`, {
+      fetchWithTimeout(`${base}?status=REJECTED&limit=100`, {
         headers: getHeaders(authToken),
       }),
     ]);

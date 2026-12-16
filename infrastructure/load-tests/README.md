@@ -66,6 +66,18 @@ sequenceDiagram
 
 ---
 
+## Available k6 Benchmark Suites
+
+| Script                              | Workload & Purpose                                                                                                                                                                                                                                         |
+| :---------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `marketplace-mixed-benchmark-k6.js` | **Unified Milestone-1 Progressive Benchmark** — mixed browsing (1k rps), search (500 rps), cart (200 rps), checkout (100 rps), hot-SKU (1k rps) + teardown reconciliation checks (see [`docs/SCALABILITY-ROADMAP.md`](../../docs/SCALABILITY-ROADMAP.md)). |
+| `flash-sale-k6.js`                  | Isolated hot-SKU flash-sale contention & Redis Lua gatekeeper oversell stress test.                                                                                                                                                                        |
+| `gateway-and-home-k6.js`            | API Gateway + `/api/v1/home` aggregation latency & circuit-breaker degradation benchmark.                                                                                                                                                                  |
+| `checkout-and-db-saturation-k6.js`  | End-to-end checkout & PgBouncer/MongoDB connection saturation benchmark.                                                                                                                                                                                   |
+| `websocket-concurrency-k6.js`       | Real-time WebSocket connection fan-out & Redis Pub/Sub broadcast benchmark.                                                                                                                                                                                |
+
+---
+
 ## Quick Start
 
 ### Prerequisites

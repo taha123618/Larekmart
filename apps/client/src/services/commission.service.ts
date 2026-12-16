@@ -2,6 +2,7 @@
  * commission.service.ts — Client service for order commission breakdowns, quotes, and rate transparencies.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   CommissionQuoteRequest,
   CommissionQuoteResponse,
@@ -35,7 +36,7 @@ export async function fetchCommissionQuote(
     items,
   };
 
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${getApiGatewayUrl()}/api/v1/internal/commissions/quote`,
     {
       method: "POST",
@@ -63,7 +64,7 @@ export async function fetchOrderCommission(
   orderId: string,
   authToken?: string,
 ): Promise<{ calculation: CommissionCalculationType | null }> {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${getApiGatewayUrl()}/api/v1/internal/commissions/orders/${orderId}`,
     {
       headers: getHeaders(authToken),

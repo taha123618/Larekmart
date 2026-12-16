@@ -9,6 +9,7 @@
  * storage — binaries never traverse media-service's API).
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import { getApiGatewayUrl } from "./gateway.service";
 
 const MAX_MEDIA_CACHE_ENTRIES = 2_000;
@@ -43,7 +44,7 @@ function scheduleBatchFlush(): Promise<void> {
 
       if (idsToFetch.length > 0) {
         try {
-          const res = await fetch(
+          const res = await fetchWithTimeout(
             `${getApiGatewayUrl()}/api/v1/media/resolve`,
             {
               method: "POST",
@@ -114,22 +115,25 @@ export async function uploadAvatar(
 ): Promise<AvatarUploadResult> {
   const token = await getToken();
 
-  const createRes = await fetch(`${getApiGatewayUrl()}/api/v1/media/uploads`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+  const createRes = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/media/uploads`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        ownerType: "user",
+        ownerId,
+        filename: file.name,
+        contentType: file.type,
+        size: file.size,
+        category: "avatar",
+        visibility: "PUBLIC",
+      }),
     },
-    body: JSON.stringify({
-      ownerType: "user",
-      ownerId,
-      filename: file.name,
-      contentType: file.type,
-      size: file.size,
-      category: "avatar",
-      visibility: "PUBLIC",
-    }),
-  });
+  );
 
   if (!createRes.ok) {
     const detail = await createRes.json().catch(() => null);
@@ -141,7 +145,7 @@ export async function uploadAvatar(
     uploadUrl: string;
   };
 
-  const putRes = await fetch(session.uploadUrl, {
+  const putRes = await fetchWithTimeout(session.uploadUrl, {
     method: "PUT",
     body: file,
     headers: { "Content-Type": file.type },
@@ -150,7 +154,7 @@ export async function uploadAvatar(
     throw new Error("Direct upload to storage failed");
   }
 
-  const completeRes = await fetch(
+  const completeRes = await fetchWithTimeout(
     `${getApiGatewayUrl()}/api/v1/media/${session.mediaId}/complete`,
     { method: "POST", headers: { Authorization: `Bearer ${token}` } },
   );
@@ -178,22 +182,25 @@ export async function uploadReviewPhoto(
 ): Promise<ReviewMediaUploadResult> {
   const token = await getToken();
 
-  const createRes = await fetch(`${getApiGatewayUrl()}/api/v1/media/uploads`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+  const createRes = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/media/uploads`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        ownerType: "review",
+        ownerId: productId,
+        filename: file.name,
+        contentType: file.type,
+        size: file.size,
+        category: "review_attachment",
+        visibility: "PUBLIC",
+      }),
     },
-    body: JSON.stringify({
-      ownerType: "review",
-      ownerId: productId,
-      filename: file.name,
-      contentType: file.type,
-      size: file.size,
-      category: "review_attachment",
-      visibility: "PUBLIC",
-    }),
-  });
+  );
 
   if (!createRes.ok) {
     const detail = await createRes.json().catch(() => null);
@@ -205,7 +212,7 @@ export async function uploadReviewPhoto(
     uploadUrl: string;
   };
 
-  const putRes = await fetch(session.uploadUrl, {
+  const putRes = await fetchWithTimeout(session.uploadUrl, {
     method: "PUT",
     body: file,
     headers: { "Content-Type": file.type },
@@ -214,7 +221,7 @@ export async function uploadReviewPhoto(
     throw new Error("Direct upload to storage failed");
   }
 
-  const completeRes = await fetch(
+  const completeRes = await fetchWithTimeout(
     `${getApiGatewayUrl()}/api/v1/media/${session.mediaId}/complete`,
     { method: "POST", headers: { Authorization: `Bearer ${token}` } },
   );
