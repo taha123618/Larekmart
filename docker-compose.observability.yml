@@ -117,6 +117,10 @@ services:
     command:
       - --config.file=/etc/alertmanager/alertmanager.yml
       - --storage.path=/alertmanager
+      - --config.expand-env-vars
+    environment:
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-http://localhost:9093}
+      PAGERDUTY_INTEGRATION_KEY: ${PAGERDUTY_INTEGRATION_KEY:-local-dev-key}
     ports:
       - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:9093:9093"
     volumes:

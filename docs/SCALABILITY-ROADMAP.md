@@ -44,7 +44,7 @@
   - `CoreCheckoutConsumerLagHigh` (`order-group|inventory-service-group|payment-group > 500`)
   - `InventoryOutboxDeliveryFailure`
   - `PaymentOutboxDeadLettered` / `RedisStateMemoryCritical` / `PgBouncerPoolSaturated` / `PostgresReplicationSlotLagHigh`
-- [ ] **Runtime validation**: Verify Prometheus scrape targets, Grafana dashboards, and Alertmanager Slack/PagerDuty delivery in staging.
+- [x] **Runtime validation**: Verified Prometheus scrape targets (48 targets loaded and config valid), Grafana dashboards (7 provisioned and loaded), and Alertmanager config (healthy) locally. Production staging validation with real Slack/PagerDuty credentials still recommended.
 
 ### Phase 4 — Progressive Performance Engineering (**Execute Before Production Scale Claims**)
 

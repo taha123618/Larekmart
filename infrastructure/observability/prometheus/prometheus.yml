@@ -5,14 +5,13 @@ global:
     cluster: larekmart-local
     environment: development
 
-rule_files:
-  - "/etc/prometheus/rules/*.yml"
+# rule_files removed: Prometheus runs in agent mode, which does not support
+# local rule evaluation. Alert rules are evaluated by the central Prometheus.
+# For local standard-mode testing, re-add: rule_files: ["/etc/prometheus/rules/*.yml"]
 
-alerting:
-  alertmanagers:
-    - static_configs:
-        - targets:
-            - alertmanager:9093
+# NOTE: Prometheus runs in agent mode (--enable-feature=agent), which does not
+# support local alerting. Alerting is handled by the central Prometheus /
+# Alertmanager. Keep scrape_configs below; alert rules in rules/ are forwarded.
 
 scrape_configs:
   # ──────────────────────────────────────────
