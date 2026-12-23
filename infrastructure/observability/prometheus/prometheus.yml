@@ -370,3 +370,6 @@ scrape_configs:
       - targets: ["debezium-inventory:8080", "debezium-payout:8080"]
         labels:
           component: cdc-outbox
+
+remote_write:
+  - url: "http://central-prometheus:9090/api/v1/write"

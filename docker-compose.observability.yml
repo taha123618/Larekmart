@@ -14,7 +14,7 @@ name: larekmart-observability
 #       * Observability Stack: Full-spectrum metrics, health dashboards, and alert triggers.
 #
 # Provides:
-#   - Prometheus: Metrics scraper & TSDB storage (port 9090)
+#   - Prometheus: Agent mode scraper & remote_write forwarder (port 9090)
 #   - Grafana: Unified dashboards & visualization (port 3001)
 #   - Alertmanager: Alert routing & deduplication (port 9093)
 #   - Loki + Promtail: LogQL stream aggregation (port 3100)
@@ -77,7 +77,8 @@ x-obs-light-deploy: &obs-light-deploy
 
 services:
   # ────────────────────────────────────────────────────────────────────────────
-  # Prometheus — Metrics collection and alerting engine
+  # Prometheus — Agent mode: scrapes targets and forwards via remote_write
+  # (no local TSDB storage; central Prometheus handles retention/alerting)
   # ────────────────────────────────────────────────────────────────────────────
   prometheus:
     image: prom/prometheus:v2.53.0
@@ -86,8 +87,7 @@ services:
     restart: unless-stopped
     command:
       - --config.file=/etc/prometheus/prometheus.yml
-      - --storage.tsdb.path=/prometheus
-      - --storage.tsdb.retention.time=15d
+      - --enable-feature=agent
       - --web.console.libraries=/etc/prometheus/console_libraries
       - --web.console.templates=/etc/prometheus/consoles
       - --web.enable-lifecycle
@@ -96,7 +96,6 @@ services:
     volumes:
       - ./infrastructure/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./infrastructure/observability/prometheus/rules:/etc/prometheus/rules:ro
-      - prometheus_data:/prometheus
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:
