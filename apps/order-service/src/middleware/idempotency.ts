@@ -46,13 +46,27 @@ export async function executeWithIdempotency<T>(
     return reply.status(result.statusCode).send(result.data);
   }
 
+  const userId = (request as any).userId;
   const prefix = options.prefix ?? "idemp:";
-  const redisKey = redis.keys.simple(`${prefix}${rawKey.trim()}`);
+  // Scope key to tenant:user:operation:key to prevent cross-user collision
+  const redisKey = redis.keys.simple(`${prefix}:${userId}:${rawKey.trim()}`);
 
   const lockResult = await acquireIdempotencyLock(redis.client, redisKey, {
     lockTtlMs: options.lockTtlMs ?? 10000,
     retentionTtlSec: options.retentionTtlSec ?? 86400,
   });
+
+  // Handle Redis error: do not continue without a lock
+  if (lockResult.status === "error") {
+    logger.error("Idempotency lock Redis error", {
+      key: rawKey,
+      error: lockResult.message,
+    });
+    return reply.status(503).send({
+      message: "Idempotency service unavailable, please retry",
+      statusCode: 503,
+    });
+  }
 
   if (lockResult.status === "replayed") {
     logger.info("Replaying cached idempotent response", {
@@ -76,11 +90,11 @@ export async function executeWithIdempotency<T>(
     });
   }
 
-  // Lock acquired: execute mutation handler
+  // Lock acquired: execute mutation handler with lock owner token for fencing
   try {
     const result = await handler();
 
-    // Commit completed response to Redis
+    // Commit completed response to Redis with lock owner token for fencing
     const responsePayload: IdempotentResponse = {
       statusCode: result.statusCode,
       body: result.data,

@@ -7,7 +7,12 @@ export async function publish(
   value: Record<string, unknown>,
   key?: string,
 ): Promise<void> {
-  await publishInventoryEventDurably(topic, value, key);
+  const status = await publishInventoryEventDurably(topic, value, key);
+  if (status === "failed") {
+    throw new Error(
+      `Failed to durably publish inventory event to topic ${topic}: both Kafka and outbox failed`,
+    );
+  }
 }
 
 export function itemPayload(item: {

@@ -403,10 +403,14 @@ inventoryRoute.post("/reservations", shouldBeUser, async (c) => {
     };
 
     // 1. Fast-Path Precheck via Redis Stock Gatekeeper (Lua Script)
+    // Pass bucketCount to distribute hot-SKU traffic across Redis sub-buckets,
+    // preventing single-key CPU saturation under flash-sale load.
+    const bucketCount = Number(process.env.INVENTORY_BUCKET_COUNT ?? 4);
     const precheck = await redisStockGatekeeper.precheckAndClaim({
-      itemKey,
+      itemKey: itemKey as any,
       quantity: parsed.data.quantity,
       referenceId: parsed.data.referenceId,
+      bucketCount,
     });
 
     if (!precheck.success) {
