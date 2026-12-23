@@ -881,6 +881,7 @@ services:
       - "DIRECT_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password123}@postgres-inventory:5432/inventory_db?schema=public"
       - "REDIS_URL=redis://redis:6379"
       - "REDIS_STATE_URL=redis://redis-state:6380"
+      - "KAFKA_BROKERS=kafka-broker-1:9092,kafka-broker-2:9092,kafka-broker-3:9092"
     healthcheck:
       test:
         [
@@ -1381,6 +1382,7 @@ services:
       - "DIRECT_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password123}@postgres-pricing:5432/pricing_db?schema=public"
       - "REDIS_URL=redis://redis:6379"
       - "REDIS_STATE_URL=redis://redis-state:6380"
+      - "KAFKA_BROKERS=kafka-broker-1:9092,kafka-broker-2:9092,kafka-broker-3:9092"
     healthcheck:
       test:
         [

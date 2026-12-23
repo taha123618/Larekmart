@@ -23,7 +23,7 @@ COPY --from=builder /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
 RUN pnpm install --frozen-lockfile
 
 COPY --from=builder /app/out/full/ .
-# Ensure production compilation completes and exits successfully
+RUN pnpm db:generate
 RUN pnpm turbo run build --filter=order-service...
 
 # Stage 4: Minimal hardened production runner (clean runtime, no corepack/pnpm)

@@ -23,6 +23,7 @@ COPY --from=builder /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 
 COPY --from=builder /app/out/full/ .
+RUN pnpm db:generate
 RUN pnpm turbo run build --filter=api-gateway...
 
 # Stage 4: Minimal hardened production runner (clean runtime, no corepack/pnpm)
