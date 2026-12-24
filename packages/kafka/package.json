@@ -8,7 +8,7 @@
     "schemas:init": "tsx src/init-schemas.ts",
     "dlq": "tsx src/dlq/cli.ts",
     "check-types": "tsc --noEmit",
-    "test": "tsx tests/attestation.test.ts && tsx tests/partitioning.test.ts && tsx tests/partition-keda-alignment.test.ts && tsx tests/cross-language-contracts.test.ts && tsx tests/outbox-cdc-consistency.test.ts && tsx tests/architecture-governance.test.ts && tsx tests/consumer-dlq.test.ts && tsx tests/consumer-batch.test.ts && tsx tests/dlq-replayer.test.ts && tsx tests/schema-registry.test.ts"
+    "test": "tsx tests/attestation.test.ts && tsx tests/partitioning.test.ts && tsx tests/retention-policy.test.ts && tsx tests/partition-keda-alignment.test.ts && tsx tests/cross-language-contracts.test.ts && tsx tests/outbox-cdc-consistency.test.ts && tsx tests/architecture-governance.test.ts && tsx tests/consumer-dlq.test.ts && tsx tests/consumer-batch.test.ts && tsx tests/dlq-replayer.test.ts && tsx tests/schema-registry.test.ts"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

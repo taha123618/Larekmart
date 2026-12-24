@@ -53,6 +53,33 @@ Use `workspace:*` (e.g. `"@repo/types": "workspace:*"`). Beware direction: packa
 not depend on apps. Run `pnpm check-types` from the root afterwards — Turbo will check
 dependents in the correct order.
 
+## Environment files & sync
+
+- Every app/package ships `.env.example`; root `.env.example` documents shared infra, M1–M6 toggles, benchmark/evidence settings, and Redis Sentinel (`REDIS_STATE_SENTINELS`, `REDIS_STATE_SENTINEL_NAME`, `REDIS_STATE_SENTINEL_PASSWORD`).
+- `node scripts/setup-env.js` creates missing `.env` files from `.env.example` but does **not** merge new keys into existing ones.
+- When adding a key, append it to the owning `.env.example` with its code default. Secret/optional overrides stay commented (`# KEY=`) so local `.env` sync does not activate them.
+- Syncing existing `.env` files must be append-only: append only keys absent from the file and never print or overwrite existing values. Never read `.env` contents into logs or agent output.
+- `node scripts/sync-skills.js` (or `pnpm skills:sync`) mirrors `.agents/skills` into `.cursor/skills`, `.claude/skills`, `.gemini/skills`, and `.github/skills`. Edit only `.agents/skills` and sync.
+
+## Hyperscale verification gates
+
+Run the static verification gates after infrastructure, docs, or CI changes (full list in `docs/HYPERSCALE-VALIDATION-EVIDENCE.md`):
+
+```bash
+bash scripts/verify-karpenter.sh
+node scripts/verify-capacity-budgets.mjs
+node scripts/verify-scaling-policies.mjs
+node scripts/verify-slo-and-chaos.mjs
+node scripts/verify-progressive-delivery.mjs
+node scripts/verify-benchmark-harness.mjs
+node scripts/verify-cells.mjs
+node scripts/verify-multi-region.mjs
+node scripts/verify-hyperscale-evidence.mjs
+node scripts/verify-ci-governance.mjs
+```
+
+These scripts assert required tokens in docs, manifests, and CI workflows. Keep docs additive and in sync; never remove tokens they expect. Runtime measurements (load tests, failover, restore drills) must be recorded honestly — mark `runtime-validation-required` when they were not executed.
+
 ## Troubleshooting
 
 - **Types missing for a generated Prisma client:** run

@@ -103,3 +103,7 @@ pnpm --filter seller-service check-types
 # Database migrations
 pnpm --filter seller-service db:migrate
 ```
+
+## Environment Variables
+
+See `.env.example` for defaults. New/updated keys: `CORS_ORIGIN` (optional `ALLOWED_ORIGINS` alias, commented), `AUTO_MIGRATE` (default `false`), `ALLOW_DEV_SELLER_LOGIN` (default `false`; development-only opt-in), and commented `SELLER_DEV_LOGIN_PASSWORD`, `CLERK_JWT_KEY`, `CLERK_JWT_HMAC_KEY` overrides.

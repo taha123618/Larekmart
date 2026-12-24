@@ -1,0 +1,234 @@
+# =============================================================================
+# MongoDB Sharded Cluster Bootstrap & Shard Key Assignment
+#
+# Runs once after data/mongodb-sharded.yaml is healthy. Idempotent:
+#   - initiates rs-config, rs-shard-0, rs-shard-1 if not yet initialized
+#   - registers both shards with mongos
+#   - enables sharding on `larekmart_orders`
+#   - shards orders -> { userId: "hashed" }
+#   - shards seller_order_projections -> { sellerId: "hashed" }
+#   - leaves order_idempotencies / saga_early_acks unsharded to preserve
+#     single-document unique guards across the order plane
+#   - creates the durable indexes the order service expects
+#
+# Validate with: scripts/verify-mongodb-sharding.sh
+# =============================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mongodb-sharding-init-script
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: mongodb-sharding-init
+    app.kubernetes.io/part-of: larekmart
+data:
+  init.js: |
+    const user = process.env.MONGO_ROOT_USERNAME || "root";
+    const pwd = process.env.MONGO_ROOT_PASSWORD || "";
+    const suffix = "larekmart.svc.cluster.local:27017";
+    const enc = encodeURIComponent(pwd);
+
+    function sleepMs(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
+
+    function connect(host) {
+      return new Mongo(`mongodb://${user}:${enc}@${host}/admin?directConnection=true&authSource=admin&serverSelectionTimeoutMS=5000`);
+    }
+
+    function tryConnect(host, timeoutMs) {
+      const deadline = Date.now() + timeoutMs;
+      let lastErr = null;
+      while (Date.now() < deadline) {
+        try {
+          const c = connect(host);
+          const ok = c.getDB("admin").runCommand({ ping: 1 });
+          if (ok && ok.ok) return c;
+        } catch (e) { lastErr = e; }
+        sleepMs(2000);
+      }
+      throw new Error(`Unable to connect to ${host}: ${lastErr && lastErr.message}`);
+    }
+
+    function initReplicaSet(rsName, hosts) {
+      print(`\n== Replica set ${rsName} ==`);
+      const primary = tryConnect(hosts[0], 180000);
+      const admin = primary.getDB("admin");
+      let status = null;
+      try { status = admin.runCommand({ replSetGetStatus: 1 }); } catch (e) { status = null; }
+      if (!status || status.ok !== 1) {
+        const res = admin.runCommand({
+          replSetInitiate: {
+            _id: rsName,
+            members: hosts.map((h, i) => ({ _id: i, host: h })),
+          },
+        });
+        print(`replSetInitiate ${rsName}: ${JSON.stringify(res)}`);
+      } else {
+        print(`${rsName} already initialized (state=${status.myState})`);
+      }
+
+      const deadline = Date.now() + 300000;
+      while (Date.now() < deadline) {
+        try {
+          const hello = primary.getDB("admin").runCommand({ hello: 1 });
+          if (hello.isWritablePrimary) {
+            print(`${rsName} primary elected on ${hosts[0]}`);
+            return;
+          }
+        } catch (e) {}
+        sleepMs(3000);
+      }
+      throw new Error(`Timed out waiting for ${rsName} primary`);
+    }
+
+    const configHosts = [
+      `mongodb-config-0.mongodb-config-headless.${suffix}`,
+      `mongodb-config-1.mongodb-config-headless.${suffix}`,
+      `mongodb-config-2.mongodb-config-headless.${suffix}`,
+    ];
+    const shard0Hosts = [
+      `mongodb-shard-0-0.mongodb-shard-0-headless.${suffix}`,
+      `mongodb-shard-0-1.mongodb-shard-0-headless.${suffix}`,
+      `mongodb-shard-0-2.mongodb-shard-0-headless.${suffix}`,
+    ];
+    const shard1Hosts = [
+      `mongodb-shard-1-0.mongodb-shard-1-headless.${suffix}`,
+      `mongodb-shard-1-1.mongodb-shard-1-headless.${suffix}`,
+      `mongodb-shard-1-2.mongodb-shard-1-headless.${suffix}`,
+    ];
+
+    initReplicaSet("rs-config", configHosts);
+    initReplicaSet("rs-shard-0", shard0Hosts);
+    initReplicaSet("rs-shard-1", shard1Hosts);
+
+    print("\n== Registering shards with mongos ==");
+    const mongos = tryConnect("mongodb-router.larekmart.svc.cluster.local:27017", 120000);
+    const mAdmin = mongos.getDB("admin");
+    const shardSpecs = [
+      { id: "rs-shard-0", hosts: shard0Hosts },
+      { id: "rs-shard-1", hosts: shard1Hosts },
+    ];
+    for (const s of shardSpecs) {
+      try {
+        const res = mAdmin.runCommand({ addShard: `${s.id}/${s.hosts.join(",")}` });
+        print(`addShard ${s.id}: ${JSON.stringify(res)}`);
+      } catch (e) {
+        print(`addShard ${s.id} skipped: ${e.message}`);
+      }
+    }
+
+    print("\n== Shard key assignment ==");
+    const appDb = mongos.getDB("larekmart_orders");
+    try { mAdmin.runCommand({ enableSharding: "larekmart_orders" }); }
+    catch (e) { print(`enableSharding skipped: ${e.message}`); }
+
+    function ensureCollection(name) {
+      const exists = appDb.getCollectionInfos({ name })[0];
+      if (!exists) appDb.createCollection(name);
+    }
+    function safeIndex(coll, keys, opts) {
+      try { appDb.getCollection(coll).createIndex(keys, opts || {}); }
+      catch (e) { print(`index ${coll} ${JSON.stringify(keys)} skipped: ${e.message}`); }
+    }
+    function shardCollection(ns, key) {
+      try {
+        const res = mAdmin.runCommand({ shardCollection: ns, key });
+        print(`shardCollection ${ns} ${JSON.stringify(key)}: ${JSON.stringify(res)}`);
+      } catch (e) {
+        print(`shardCollection ${ns} skipped: ${e.message}`);
+      }
+    }
+
+    // Customer-facing order reads/writes route to a single shard by userId.
+    ensureCollection("orders");
+    shardCollection("larekmart_orders.orders", { userId: "hashed" });
+    safeIndex("orders", { userId: 1, createdAt: -1 });
+    safeIndex("orders", { createdAt: -1 });
+    safeIndex("orders", { status: 1, createdAt: -1 });
+    safeIndex("orders", { sellerId: 1, createdAt: -1 }, { sparse: true });
+
+    // Seller-facing order list reads route to a single shard by sellerId.
+    ensureCollection("seller_order_projections");
+    shardCollection("larekmart_orders.seller_order_projections", { sellerId: "hashed" });
+    safeIndex("seller_order_projections", { sellerId: 1, orderCreatedAt: -1 });
+    safeIndex("seller_order_projections", { updatedAt: 1 });
+
+    // Unsharded durability guards & outbox (single primary shard).
+    ensureCollection("order_idempotencies");
+    safeIndex("order_idempotencies", { createdAt: 1 }, { expireAfterSeconds: 2592000 });
+
+    ensureCollection("outbox_events");
+    safeIndex("outbox_events", { status: 1, lockedUntil: 1, lockedBy: 1, fencingToken: 1, createdAt: 1 });
+    safeIndex("outbox_events", { publishedAt: 1 }, { expireAfterSeconds: 604800, partialFilterExpression: { status: "PUBLISHED" } });
+    safeIndex("outbox_events", { topic: 1 });
+
+    ensureCollection("saga_early_acks");
+    safeIndex("saga_early_acks", { refKey: 1, ackType: 1 }, { unique: true });
+
+    print("\nMongoDB sharding bootstrap complete.");
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mongodb-sharding-init
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: mongodb-sharding-init
+    app.kubernetes.io/part-of: larekmart
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mongodb-sharding-init
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mongosh
+          image: mongo:7.0.14
+          command: ["mongosh", "--nodb", "--quiet", "--file", "/scripts/init.js"]
+          env:
+            - name: MONGO_ROOT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-sharded-auth
+                  key: rootUsername
+            - name: MONGO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-sharded-auth
+                  key: rootPassword
+          securityContext:
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: scripts
+          configMap:
+            name: mongodb-sharding-init-script
+        - name: tmp
+          emptyDir:
+            sizeLimit: 32Mi

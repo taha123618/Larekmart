@@ -62,3 +62,9 @@ pnpm --filter @repo/inventory-db db:generate
 ```
 
 A running PostgreSQL and Redis are required for live service verification. Automated test suites run via `pnpm --filter inventory-service test` covering Stripe verification, auth guards, Zod schemas, and Redis Stock Gatekeeper concurrency and stress tests.
+
+## Hyperscale Notes
+
+- The Redis stock gatekeeper supports sharding via `REDIS_STOCK_SHARD_URLS` and `REDIS_STOCK_SHARD_WEIGHTS`; when unset it uses the single Redis URL. See `docs/DATA-PLANE-SCALING.md`.
+- Asynchronous reservations are controlled by `ASYNC_INVENTORY_RESERVATIONS` with claim TTLs (`INVENTORY_CLAIM_TTL_SECONDS`, `INVENTORY_CLAIM_TTL_GRACE_SECONDS`, `INVENTORY_QUOTA_CLAIM_TTL_SECONDS`) and a batch worker group (`KAFKA_RESERVATION_BATCH_GROUP_ID`).
+- Never add new variables to code without adding them to `.env.example` (commented for secret/optional overrides) and syncing local `.env` files append-only.

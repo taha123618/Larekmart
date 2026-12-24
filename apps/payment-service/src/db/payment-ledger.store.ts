@@ -39,6 +39,41 @@ export interface RemitCodCollectionInput {
   idempotencyKey?: string;
 }
 
+export interface WebhookInboxClaim {
+  outcome: "ACQUIRED" | "DUPLICATE" | "IN_FLIGHT";
+  claimToken?: string;
+  status?: "PROCESSING" | "COMPLETED";
+}
+
+export type PaymentOutboxStatus = "PENDING" | "PUBLISHED" | "DEAD_LETTERED";
+
+export interface PaymentOutboxRecord {
+  id: string;
+  eventKey: string;
+  topic: string;
+  messageKey?: string;
+  payload: Record<string, unknown>;
+  attempts: number;
+  maxAttempts: number;
+  status: PaymentOutboxStatus;
+  createdAt: string;
+  publishedAt?: string;
+  lastError?: string;
+}
+
+export interface EnqueuePaymentOutboxInput {
+  eventKey: string;
+  topic: string;
+  messageKey?: string;
+  payload: Record<string, unknown>;
+  maxAttempts?: number;
+}
+
+export interface PaymentOutboxClaimOptions {
+  limit?: number;
+  leaseTtlMs?: number;
+}
+
 export interface PaymentLedgerStore {
   readonly kind: "postgres" | "memory";
   init(): Promise<void>;
@@ -56,6 +91,45 @@ export interface PaymentLedgerStore {
     input: RemitCodCollectionInput,
   ): Promise<CodCollectionRecord>;
   getCodCollection(orderId: string): Promise<CodCollectionRecord | null>;
+  claimWebhookEvent(
+    provider: string,
+    providerEventId: string,
+    claimToken: string,
+    options?: { leaseTtlMs?: number },
+  ): Promise<WebhookInboxClaim>;
+  completeWebhookEvent(
+    provider: string,
+    providerEventId: string,
+    claimToken: string,
+  ): Promise<boolean>;
+  releaseWebhookEventClaim(
+    provider: string,
+    providerEventId: string,
+    claimToken: string,
+    lastError?: string,
+  ): Promise<boolean>;
+  enqueuePaymentOutboxEvent(
+    input: EnqueuePaymentOutboxInput,
+  ): Promise<PaymentOutboxRecord>;
+  claimPaymentOutboxEvent(
+    id: string,
+    claimToken: string,
+    options?: { leaseTtlMs?: number },
+  ): Promise<PaymentOutboxRecord | null>;
+  claimDuePaymentOutboxEvents(
+    claimToken: string,
+    options?: PaymentOutboxClaimOptions,
+  ): Promise<PaymentOutboxRecord[]>;
+  markPaymentOutboxPublished(
+    id: string,
+    claimToken: string,
+  ): Promise<boolean>;
+  markPaymentOutboxFailed(
+    id: string,
+    claimToken: string,
+    errorMessage: string,
+    options?: { retryDelayMs?: number },
+  ): Promise<"retried" | "dead_lettered" | "lost_claim">;
 }
 
 /**
@@ -161,6 +235,31 @@ function mapReconciliationRow(row: any): ReconciliationResultItem {
   };
 }
 
+function mapOutboxRow(row: any): PaymentOutboxRecord {
+  const payload =
+    typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload;
+  return {
+    id: String(row.id),
+    eventKey: String(row.event_key),
+    topic: String(row.topic),
+    messageKey: row.message_key ?? undefined,
+    payload: (payload ?? {}) as Record<string, unknown>,
+    attempts: Number(row.attempts ?? 0),
+    maxAttempts: Number(row.max_attempts ?? 10),
+    status: row.status as PaymentOutboxStatus,
+    createdAt:
+      row.created_at instanceof Date
+        ? row.created_at.toISOString()
+        : String(row.created_at),
+    publishedAt: row.published_at
+      ? row.published_at instanceof Date
+        ? row.published_at.toISOString()
+        : String(row.published_at)
+      : undefined,
+    lastError: row.last_error ?? undefined,
+  };
+}
+
 function mapCodRow(row: any): CodCollectionRecord {
   return {
     orderId: String(row.order_id),
@@ -230,6 +329,44 @@ CREATE INDEX IF NOT EXISTS idx_cod_collections_status
 
 CREATE INDEX IF NOT EXISTS idx_cod_collections_courier_id
   ON cod_collections (courier_id);
+
+CREATE TABLE IF NOT EXISTS payment_webhook_inbox (
+  provider TEXT NOT NULL,
+  provider_event_id TEXT NOT NULL,
+  event_type TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL CHECK (status IN ('PROCESSING', 'COMPLETED')),
+  claim_token TEXT,
+  claimed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  completed_at TIMESTAMPTZ,
+  last_error TEXT,
+  payload JSONB,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (provider, provider_event_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_payment_webhook_inbox_status
+  ON payment_webhook_inbox (status, claimed_at);
+
+CREATE TABLE IF NOT EXISTS payment_event_outbox (
+  id TEXT PRIMARY KEY,
+  event_key TEXT NOT NULL UNIQUE,
+  topic TEXT NOT NULL,
+  message_key TEXT,
+  payload JSONB NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('PENDING', 'PUBLISHED', 'DEAD_LETTERED')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 10,
+  locked_by TEXT,
+  locked_until TIMESTAMPTZ,
+  next_attempt_at TIMESTAMPTZ,
+  last_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  published_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_payment_event_outbox_pending
+  ON payment_event_outbox (status, next_attempt_at, created_at);
 `;
 
 export interface PgQueryable {
@@ -560,6 +697,230 @@ export class PostgresPaymentLedgerStore implements PaymentLedgerStore {
     );
     return res.rows.length > 0 ? mapCodRow(res.rows[0]) : null;
   }
+
+  public async claimWebhookEvent(
+    provider: string,
+    providerEventId: string,
+    claimToken: string,
+    options: { leaseTtlMs?: number } = {},
+  ): Promise<WebhookInboxClaim> {
+    await this.init();
+    const leaseTtlMs = Math.max(1000, Math.floor(options.leaseTtlMs ?? 60_000));
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const claimed = await this.pool.query(
+        `INSERT INTO payment_webhook_inbox (
+           provider, provider_event_id, status, claim_token, claimed_at, updated_at
+         )
+         VALUES ($1, $2, 'PROCESSING', $3, NOW(), NOW())
+         ON CONFLICT (provider, provider_event_id) DO UPDATE
+           SET status = 'PROCESSING',
+               claim_token = EXCLUDED.claim_token,
+               claimed_at = NOW(),
+               last_error = NULL,
+               updated_at = NOW()
+         WHERE payment_webhook_inbox.status = 'PROCESSING'
+           AND payment_webhook_inbox.claimed_at < NOW() - ($4::bigint * INTERVAL '1 millisecond')
+         RETURNING provider_event_id`,
+        [provider, providerEventId, claimToken, leaseTtlMs],
+      );
+      if (claimed.rows.length > 0) {
+        return { outcome: "ACQUIRED", claimToken, status: "PROCESSING" };
+      }
+
+      const existing = await this.pool.query(
+        `SELECT status FROM payment_webhook_inbox
+         WHERE provider = $1 AND provider_event_id = $2`,
+        [provider, providerEventId],
+      );
+      const status = existing.rows[0]?.status;
+      if (status === "COMPLETED") {
+        return { outcome: "DUPLICATE", status: "COMPLETED" };
+      }
+      if (status === "PROCESSING") {
+        return { outcome: "IN_FLIGHT", status: "PROCESSING" };
+      }
+    }
+
+    return { outcome: "IN_FLIGHT", status: "PROCESSING" };
+  }
+
+  public async completeWebhookEvent(
+    provider: string,
+    providerEventId: string,
+    claimToken: string,
+  ): Promise<boolean> {
+    await this.init();
+    const res = await this.pool.query(
+      `UPDATE payment_webhook_inbox
+       SET status = 'COMPLETED',
+           completed_at = NOW(),
+           claim_token = NULL,
+           last_error = NULL,
+           updated_at = NOW()
+       WHERE provider = $1
+         AND provider_event_id = $2
+         AND status = 'PROCESSING'
+         AND claim_token = $3
+       RETURNING provider_event_id`,
+      [provider, providerEventId, claimToken],
+    );
+    return res.rows.length > 0;
+  }
+
+  public async releaseWebhookEventClaim(
+    provider: string,
+    providerEventId: string,
+    claimToken: string,
+    _lastError?: string,
+  ): Promise<boolean> {
+    await this.init();
+    const res = await this.pool.query(
+      `DELETE FROM payment_webhook_inbox
+       WHERE provider = $1
+         AND provider_event_id = $2
+         AND status = 'PROCESSING'
+         AND claim_token = $3
+       RETURNING provider_event_id`,
+      [provider, providerEventId, claimToken],
+    );
+    return res.rows.length > 0;
+  }
+
+  public async enqueuePaymentOutboxEvent(
+    input: EnqueuePaymentOutboxInput,
+  ): Promise<PaymentOutboxRecord> {
+    await this.init();
+    const id = crypto.randomUUID();
+    const maxAttempts = Math.max(1, Math.floor(input.maxAttempts ?? 10));
+    const res = await this.pool.query(
+      `INSERT INTO payment_event_outbox (
+         id, event_key, topic, message_key, payload, max_attempts
+       )
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+       ON CONFLICT (event_key) DO UPDATE
+         SET event_key = EXCLUDED.event_key
+       RETURNING *`,
+      [
+        id,
+        input.eventKey,
+        input.topic,
+        input.messageKey ?? null,
+        JSON.stringify(input.payload),
+        maxAttempts,
+      ],
+    );
+    return mapOutboxRow(res.rows[0]);
+  }
+
+  public async claimPaymentOutboxEvent(
+    id: string,
+    claimToken: string,
+    options: { leaseTtlMs?: number } = {},
+  ): Promise<PaymentOutboxRecord | null> {
+    await this.init();
+    const leaseTtlMs = Math.max(1000, Math.floor(options.leaseTtlMs ?? 30_000));
+    const res = await this.pool.query(
+      `UPDATE payment_event_outbox
+       SET locked_by = $2,
+           locked_until = NOW() + ($3::bigint * INTERVAL '1 millisecond'),
+           updated_at = NOW()
+       WHERE id = $1
+         AND status = 'PENDING'
+         AND (locked_until IS NULL OR locked_until < NOW())
+       RETURNING *`,
+      [id, claimToken, leaseTtlMs],
+    );
+    return res.rows.length > 0 ? mapOutboxRow(res.rows[0]) : null;
+  }
+
+  public async claimDuePaymentOutboxEvents(
+    claimToken: string,
+    options: PaymentOutboxClaimOptions = {},
+  ): Promise<PaymentOutboxRecord[]> {
+    const limit = Math.max(1, Math.min(200, Math.floor(options.limit ?? 50)));
+    const leaseTtlMs = Math.max(1000, Math.floor(options.leaseTtlMs ?? 30_000));
+    return await this.withTransaction(async (client) => {
+      const res = await client.query(
+        `UPDATE payment_event_outbox
+         SET locked_by = $1,
+             locked_until = NOW() + ($2::bigint * INTERVAL '1 millisecond'),
+             updated_at = NOW()
+         WHERE status = 'PENDING'
+           AND id IN (
+             SELECT id FROM payment_event_outbox
+             WHERE status = 'PENDING'
+               AND (next_attempt_at IS NULL OR next_attempt_at <= NOW())
+               AND (locked_until IS NULL OR locked_until < NOW())
+             ORDER BY created_at ASC, id ASC
+             LIMIT $3
+             FOR UPDATE SKIP LOCKED
+           )
+         RETURNING *`,
+        [claimToken, leaseTtlMs, limit],
+      );
+      return res.rows.map(mapOutboxRow);
+    });
+  }
+
+  public async markPaymentOutboxPublished(
+    id: string,
+    claimToken: string,
+  ): Promise<boolean> {
+    await this.init();
+    const res = await this.pool.query(
+      `UPDATE payment_event_outbox
+       SET status = 'PUBLISHED',
+           published_at = NOW(),
+           locked_by = NULL,
+           locked_until = NULL,
+           last_error = NULL,
+           updated_at = NOW()
+       WHERE id = $1
+         AND locked_by = $2
+         AND status = 'PENDING'
+       RETURNING id`,
+      [id, claimToken],
+    );
+    return res.rows.length > 0;
+  }
+
+  public async markPaymentOutboxFailed(
+    id: string,
+    claimToken: string,
+    errorMessage: string,
+    options: { retryDelayMs?: number } = {},
+  ): Promise<"retried" | "dead_lettered" | "lost_claim"> {
+    await this.init();
+    const retryDelayMs = Math.max(0, Math.floor(options.retryDelayMs ?? 2000));
+    const res = await this.pool.query(
+      `UPDATE payment_event_outbox
+       SET attempts = attempts + 1,
+           last_error = $3,
+           locked_by = NULL,
+           locked_until = NULL,
+           status = CASE
+             WHEN attempts + 1 >= max_attempts THEN 'DEAD_LETTERED'
+             ELSE 'PENDING'
+           END,
+           next_attempt_at = CASE
+             WHEN attempts + 1 >= max_attempts THEN NULL
+             ELSE NOW() + ($4::bigint * INTERVAL '1 millisecond')
+           END,
+           updated_at = NOW()
+       WHERE id = $1
+         AND locked_by = $2
+         AND status = 'PENDING'
+       RETURNING status`,
+      [id, claimToken, errorMessage, retryDelayMs],
+    );
+    if (res.rows.length === 0) {
+      return "lost_claim";
+    }
+    return res.rows[0]?.status === "DEAD_LETTERED"
+      ? "dead_lettered"
+      : "retried";
+  }
 }
 
 /**
@@ -567,6 +928,12 @@ export class PostgresPaymentLedgerStore implements PaymentLedgerStore {
  * is unset. Production (`NODE_ENV=production`) ALWAYS fails closed if `DATABASE_URL`
  * is missing. Mirrors the exact same idempotency-key semantics as PostgreSQL.
  */
+interface InMemoryOutboxRecord extends PaymentOutboxRecord {
+  lockedBy?: string;
+  lockedUntil?: number;
+  nextAttemptAt?: number;
+}
+
 export class InMemoryPaymentLedgerStore implements PaymentLedgerStore {
   public readonly kind = "memory" as const;
   private readonly reconByKey = new Map<string, ReconciliationResultItem>();
@@ -581,6 +948,20 @@ export class InMemoryPaymentLedgerStore implements PaymentLedgerStore {
   >();
   private readonly codOrderByCollectKey = new Map<string, string>();
   private readonly codOrderByRemitKey = new Map<string, string>();
+  private readonly webhookInbox = new Map<
+    string,
+    {
+      provider: string;
+      providerEventId: string;
+      status: "PROCESSING" | "COMPLETED";
+      claimToken?: string;
+      claimedAt: number;
+      completedAt?: number;
+      lastError?: string;
+    }
+  >();
+  private readonly outboxById = new Map<string, InMemoryOutboxRecord>();
+  private readonly outboxIdByEventKey = new Map<string, string>();
 
   public async init(): Promise<void> {}
   public async ping(): Promise<boolean> {
@@ -704,6 +1085,206 @@ export class InMemoryPaymentLedgerStore implements PaymentLedgerStore {
   ): Promise<CodCollectionRecord | null> {
     const row = this.codByOrder.get(orderId);
     return row ? this.stripInternal(row) : null;
+  }
+
+  public async claimWebhookEvent(
+    provider: string,
+    providerEventId: string,
+    claimToken: string,
+    options: { leaseTtlMs?: number } = {},
+  ): Promise<WebhookInboxClaim> {
+    const key = `${provider}:${providerEventId}`;
+    const leaseTtlMs = Math.max(1000, Math.floor(options.leaseTtlMs ?? 60_000));
+    const now = Date.now();
+    const existing = this.webhookInbox.get(key);
+    if (existing) {
+      if (existing.status === "COMPLETED") {
+        return { outcome: "DUPLICATE", status: "COMPLETED" };
+      }
+      if (now - existing.claimedAt < leaseTtlMs) {
+        return { outcome: "IN_FLIGHT", status: "PROCESSING" };
+      }
+    }
+    this.webhookInbox.set(key, {
+      provider,
+      providerEventId,
+      status: "PROCESSING",
+      claimToken,
+      claimedAt: now,
+    });
+    return { outcome: "ACQUIRED", claimToken, status: "PROCESSING" };
+  }
+
+  public async completeWebhookEvent(
+    provider: string,
+    providerEventId: string,
+    claimToken: string,
+  ): Promise<boolean> {
+    const key = `${provider}:${providerEventId}`;
+    const existing = this.webhookInbox.get(key);
+    if (
+      !existing ||
+      existing.status !== "PROCESSING" ||
+      existing.claimToken !== claimToken
+    ) {
+      return false;
+    }
+    existing.status = "COMPLETED";
+    existing.completedAt = Date.now();
+    existing.claimToken = undefined;
+    existing.lastError = undefined;
+    return true;
+  }
+
+  public async releaseWebhookEventClaim(
+    provider: string,
+    providerEventId: string,
+    claimToken: string,
+    _lastError?: string,
+  ): Promise<boolean> {
+    const key = `${provider}:${providerEventId}`;
+    const existing = this.webhookInbox.get(key);
+    if (
+      !existing ||
+      existing.status !== "PROCESSING" ||
+      existing.claimToken !== claimToken
+    ) {
+      return false;
+    }
+    this.webhookInbox.delete(key);
+    return true;
+  }
+
+  public async enqueuePaymentOutboxEvent(
+    input: EnqueuePaymentOutboxInput,
+  ): Promise<PaymentOutboxRecord> {
+    const existingId = this.outboxIdByEventKey.get(input.eventKey);
+    if (existingId) {
+      const existing = this.outboxById.get(existingId);
+      if (existing) return this.cloneOutboxRecord(existing);
+    }
+
+    const record: InMemoryOutboxRecord = {
+      id: crypto.randomUUID(),
+      eventKey: input.eventKey,
+      topic: input.topic,
+      messageKey: input.messageKey,
+      payload: { ...input.payload },
+      attempts: 0,
+      maxAttempts: Math.max(1, Math.floor(input.maxAttempts ?? 10)),
+      status: "PENDING",
+      createdAt: new Date().toISOString(),
+    };
+    this.outboxById.set(record.id, record);
+    this.outboxIdByEventKey.set(record.eventKey, record.id);
+    return this.cloneOutboxRecord(record);
+  }
+
+  public async claimPaymentOutboxEvent(
+    id: string,
+    claimToken: string,
+    options: { leaseTtlMs?: number } = {},
+  ): Promise<PaymentOutboxRecord | null> {
+    const record = this.outboxById.get(id);
+    const now = Date.now();
+    const leaseTtlMs = Math.max(1000, Math.floor(options.leaseTtlMs ?? 30_000));
+    if (!record || record.status !== "PENDING") return null;
+    if (record.lockedBy && (record.lockedUntil ?? 0) >= now) return null;
+    record.lockedBy = claimToken;
+    record.lockedUntil = now + leaseTtlMs;
+    return this.cloneOutboxRecord(record);
+  }
+
+  public async claimDuePaymentOutboxEvents(
+    claimToken: string,
+    options: PaymentOutboxClaimOptions = {},
+  ): Promise<PaymentOutboxRecord[]> {
+    const limit = Math.max(1, Math.min(200, Math.floor(options.limit ?? 50)));
+    const leaseTtlMs = Math.max(1000, Math.floor(options.leaseTtlMs ?? 30_000));
+    const now = Date.now();
+    const due = [...this.outboxById.values()]
+      .filter((record) => record.status === "PENDING")
+      .filter((record) => !record.lockedBy || (record.lockedUntil ?? 0) < now)
+      .filter(
+        (record) => !record.nextAttemptAt || record.nextAttemptAt <= now,
+      )
+      .sort(
+        (a, b) =>
+          a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+      )
+      .slice(0, limit);
+
+    for (const record of due) {
+      record.lockedBy = claimToken;
+      record.lockedUntil = now + leaseTtlMs;
+    }
+    return due.map((record) => this.cloneOutboxRecord(record));
+  }
+
+  public async markPaymentOutboxPublished(
+    id: string,
+    claimToken: string,
+  ): Promise<boolean> {
+    const record = this.outboxById.get(id);
+    if (
+      !record ||
+      record.status !== "PENDING" ||
+      record.lockedBy !== claimToken
+    ) {
+      return false;
+    }
+    record.status = "PUBLISHED";
+    record.publishedAt = new Date().toISOString();
+    record.lockedBy = undefined;
+    record.lockedUntil = undefined;
+    record.lastError = undefined;
+    return true;
+  }
+
+  public async markPaymentOutboxFailed(
+    id: string,
+    claimToken: string,
+    errorMessage: string,
+    options: { retryDelayMs?: number } = {},
+  ): Promise<"retried" | "dead_lettered" | "lost_claim"> {
+    const record = this.outboxById.get(id);
+    if (
+      !record ||
+      record.status !== "PENDING" ||
+      record.lockedBy !== claimToken
+    ) {
+      return "lost_claim";
+    }
+    record.attempts += 1;
+    record.lastError = errorMessage;
+    record.lockedBy = undefined;
+    record.lockedUntil = undefined;
+    if (record.attempts >= record.maxAttempts) {
+      record.status = "DEAD_LETTERED";
+      record.nextAttemptAt = undefined;
+      return "dead_lettered";
+    }
+    const retryDelayMs = Math.max(0, Math.floor(options.retryDelayMs ?? 2000));
+    record.nextAttemptAt = Date.now() + retryDelayMs;
+    return "retried";
+  }
+
+  private cloneOutboxRecord(
+    record: InMemoryOutboxRecord,
+  ): PaymentOutboxRecord {
+    return {
+      id: record.id,
+      eventKey: record.eventKey,
+      topic: record.topic,
+      messageKey: record.messageKey,
+      payload: { ...record.payload },
+      attempts: record.attempts,
+      maxAttempts: record.maxAttempts,
+      status: record.status,
+      createdAt: record.createdAt,
+      publishedAt: record.publishedAt,
+      lastError: record.lastError,
+    };
   }
 
   private stripInternal(

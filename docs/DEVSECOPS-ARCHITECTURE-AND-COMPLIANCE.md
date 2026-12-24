@@ -212,3 +212,11 @@ pnpm db:status
 ```
 
 All backups are encrypted at rest with AES-256 via customer-managed KMS keys and replicated cross-region to secondary disaster recovery cloud buckets.
+
+## Hyperscale Security & Governance Evidence (M1–M6)
+
+- **Perimeter**: `api-gateway` strips client-supplied `x-cell-id` and `x-region` alongside identity headers and injects them only from trusted routing configuration (`docs/SECURITY.md § 12`).
+- **Progressive delivery**: canary promotion is gated and rollback uses immutable image tags (`docs/PROGRESSIVE-DELIVERY.md`); CI governance gates are enforced by `node scripts/verify-ci-governance.mjs`.
+- **Backup & DR**: per-cell backups, `scripts/backup-restore-drill.sh`, and `scripts/region-failover.sh` back the multi-region DR runbook (`docs/MULTI-REGION-DR.md`).
+- **Environment hygiene**: secrets stay out of repo; new variables are declared in `.env.example` (sensitive/optional keys commented) and local `.env` files are synced append-only without printing values (`docs/DEVELOPMENT.md`).
+- **Evidence**: static verification gates run in CI; runtime-only drills and measurements are recorded under `infrastructure/evidence/` and marked `runtime-validation-required` until executed (`docs/HYPERSCALE-VALIDATION-EVIDENCE.md`).

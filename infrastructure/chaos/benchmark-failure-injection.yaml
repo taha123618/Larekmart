@@ -1,0 +1,23 @@
+# One-shot failure injection applied by the staged benchmark harness during
+# the sustained load stage. Injects a single api-gateway pod kill mid-load to
+# prove zero-downtime resilience and drain/recovery behavior under traffic.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: benchmark-failure-injection
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: larekmart
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: benchmark-failure-injection
+spec:
+  action: pod-kill
+  mode: fixed
+  value: "1"
+  duration: "2m"
+  selector:
+    namespaces:
+      - larekmart
+    labelSelectors:
+      app.kubernetes.io/name: larekmart
+      app.kubernetes.io/component: api-gateway

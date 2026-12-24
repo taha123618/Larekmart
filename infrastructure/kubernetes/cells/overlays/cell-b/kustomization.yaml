@@ -1,0 +1,32 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Cell B overlay: full isolated workload slice in namespace `larekmart-cell-b`.
+namespace: larekmart-cell-b
+
+resources:
+  - namespace.yaml
+  - ../../base
+
+patches:
+  - path: routing-table-patch.yaml
+    target:
+      kind: ConfigMap
+      name: cell-routing-table
+  - path: common-config-patch.yaml
+    target:
+      kind: ConfigMap
+      name: larekmart-common-config
+  - path: pgbouncer-patch.yaml
+    target:
+      kind: Deployment
+      name: cell-pgbouncer
+  - path: gateway-cell-patch.yaml
+    target:
+      kind: Deployment
+      name: larekmart-api-gateway
+
+labels:
+  - pairs:
+      larekmart.io/cell: cell-b
+      larekmart.io/region: eu-west-1

@@ -114,3 +114,9 @@ It consumes `payment.successful` to create orders and publishes `order.created` 
 - `pnpm --filter order-service check-types`
 - `pnpm --filter order-service test` (runs `order-security`, `checkout-saga`, `transactional-outbox`, `sharding`, `idempotency`, and `chaos-saga-resilience` test suites)
 - Manual flows against running MongoDB + Kafka.
+
+## Hyperscale Notes
+
+- Seller-order projection is controlled by `ORDER_SELLER_PROJECTION_ENABLED`; HTTP idempotency and claim freshness use `ORDER_CLAIM_STALE_MS` and `ORDER_HTTP_IDEMPOTENCY_STALE_MS`; early-ack lease uses `EARLY_ACK_CLAIM_LEASE_MS`.
+- Outbox relay batching uses `OUTBOX_BATCH_SIZE`; MongoDB pool/index tuning uses `MONGO_MAX_POOL_SIZE`, `MONGO_MIN_POOL_SIZE`, `MONGO_READ_PREFERENCE`, and `MONGO_SYNC_INDEXES`.
+- Redis keys use the versioned `REDIS_KEY_PREFIX` (`order:v1:` by default). See `docs/DATA-PLANE-SCALING.md` and `docs/EVENT-DRIVEN-ARCHITECTURE.md`.

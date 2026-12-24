@@ -131,3 +131,24 @@ To introduce tests to a workspace that has none yet:
    ```
 3. The `test` task is already registered in `turbo.json`, so `pnpm test` picks it up
    automatically; ensure `tsx` is a devDependency of the workspace.
+
+## Hyperscale & reliability verification gates
+
+In addition to `pnpm test`, `pnpm test:dast`, and `pnpm check-types`, the M1–M6 hyperscale surfaces are verified by static gates that run in CI and should be run locally after infrastructure, delivery, or hyperscale doc changes:
+
+```bash
+bash scripts/verify-karpenter.sh
+node scripts/verify-capacity-budgets.mjs
+node scripts/verify-scaling-policies.mjs
+node scripts/verify-slo-and-chaos.mjs
+node scripts/verify-progressive-delivery.mjs
+node scripts/verify-benchmark-harness.mjs
+node scripts/verify-cells.mjs
+node scripts/verify-multi-region.mjs
+node scripts/verify-hyperscale-evidence.mjs
+node scripts/verify-ci-governance.mjs
+```
+
+- Unit suites cover gateway cell and region routing (`apps/api-gateway`), placement/allocation/reconciliation, and the inventory outbox migration.
+- `scripts/rollback-deployment.sh --dry-run`, `scripts/region-failover.sh promote|revert --dry-run`, and `scripts/backup-restore-drill.sh --dry-run` validate manifests and plans without touching a cluster.
+- Runtime benchmarks, failover timing, and restore drills require a live cluster (see `docs/BENCHMARK-HARNESS.md`, `docs/MULTI-REGION-DR.md`). Record real results under `infrastructure/evidence/`; mark unexecuted checks as `runtime-validation-required` per `docs/HYPERSCALE-VALIDATION-EVIDENCE.md`. Never fabricate measurements.

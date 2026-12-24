@@ -3,7 +3,7 @@ import {
   ReturnStatus,
   ReturnInspectionDispositionEnum,
 } from "@repo/types";
-import { withClusterLock } from "@repo/redis";
+import { withClusterLock, isRedisClientUsable } from "@repo/redis";
 import { v4 as uuidv4 } from "uuid";
 import { returnRepository } from "../repositories/return.repository.js";
 import {
@@ -284,10 +284,7 @@ export class AdminReturnService {
       };
     };
 
-    if (
-      stateRedis.client.status !== "ready" &&
-      stateRedis.client.status !== "connect"
-    ) {
+    if (!isRedisClientUsable(stateRedis.client)) {
       return executeInspection();
     }
 
@@ -382,10 +379,7 @@ export class AdminReturnService {
       };
     };
 
-    if (
-      stateRedis.client.status !== "ready" &&
-      stateRedis.client.status !== "connect"
-    ) {
+    if (!isRedisClientUsable(stateRedis.client)) {
       return executeRetry();
     }
 

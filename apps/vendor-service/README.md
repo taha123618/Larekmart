@@ -92,3 +92,7 @@ pnpm --filter vendor-service check-types
 pnpm --filter @repo/vendor-db db:generate
 pnpm --filter @repo/vendor-db db:migrate
 ```
+
+## Environment Variables
+
+See `.env.example` for defaults. New/updated keys (commented): optional `ALLOWED_ORIGINS` CORS alias and optional `INTERNAL_SERVICE_SECRET` alias for `GATEWAY_INTERNAL_SECRET`.

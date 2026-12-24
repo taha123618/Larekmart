@@ -57,6 +57,72 @@ async function runIdempotencyUnitTests() {
     return { context, reply };
   }
 
+  // Minimal in-memory Redis double covering the idempotency Lua scripts.
+  function createInMemoryRedisClient(store = new Map<string, string>()) {
+    return {
+      status: "ready",
+      store,
+      async set(key: string, val: string, ...args: unknown[]) {
+        if (args.includes("NX") && store.has(key)) return null;
+        store.set(key, String(val));
+        return "OK";
+      },
+      async get(key: string) {
+        return store.get(key) ?? null;
+      },
+      async del(key: string) {
+        return store.delete(key) ? 1 : 0;
+      },
+      async pttl(key: string) {
+        return store.has(key) ? 9999 : -2;
+      },
+      async eval(
+        script: string,
+        _numKeys: number,
+        key: string,
+        ...args: string[]
+      ) {
+        const raw = store.get(key);
+
+        // Owner-fenced release: DEL when rec.token == ARGV[1].
+        if (script.includes("redis.call('DEL', KEYS[1])")) {
+          if (!raw) return 0;
+          const rec = JSON.parse(raw);
+          if (rec.token === args[0]) {
+            store.delete(key);
+            return 1;
+          }
+          return 0;
+        }
+
+        // Owner-fenced commit: SET COMPLETED when token matches and IN_PROGRESS.
+        if (script.includes("redis.call('SET', KEYS[1], ARGV[1], 'EX'")) {
+          if (!raw) return 0;
+          const rec = JSON.parse(raw);
+          if (rec.state !== "IN_PROGRESS" || rec.token !== args[1]) return 0;
+          store.set(key, args[0]);
+          return 1;
+        }
+
+        // Stale/corrupt reclaim: only reclaim non-JSON records.
+        if (script.includes("pcall(cjson.decode, raw)")) {
+          if (raw) {
+            try {
+              JSON.parse(raw);
+              return 0;
+            } catch {
+              // Unparseable record can be reclaimed.
+            }
+          }
+          store.set(key, args[0]);
+          return 1;
+        }
+
+        return 0;
+      },
+    };
+  }
+
   console.log("[1. Passthrough Scenarios]");
 
   await test("Request without Idempotency-Key passes through without Redis locking", async () => {
@@ -113,24 +179,7 @@ async function runIdempotencyUnitTests() {
 
   await test("First request acquires lock, calls handler, and caches result", async () => {
     let handlerExecutions = 0;
-    const inMemoryCache = new Map<string, any>();
-
-    const mockClient: any = {
-      status: "ready",
-      set: async (key: string, val: string, ...args: any[]) => {
-        if (args.includes("NX") && inMemoryCache.has(key)) {
-          return null; // lock not acquired
-        }
-        inMemoryCache.set(key, val);
-        return "OK";
-      },
-      get: async (key: string) => inMemoryCache.get(key) || null,
-      del: async (key: string) => {
-        inMemoryCache.delete(key);
-        return 1;
-      },
-      eval: async () => 1,
-    };
+    const mockClient = createInMemoryRedisClient();
 
     const mockRedis: any = {
       getClient: () => mockClient,
@@ -239,24 +288,7 @@ async function runIdempotencyUnitTests() {
 
   await test("User isolation: identical idempotency key from different users executes separately without collision", async () => {
     let handlerExecutions = 0;
-    const inMemoryCache = new Map<string, any>();
-
-    const mockClient: any = {
-      status: "ready",
-      set: async (key: string, val: string, ...args: any[]) => {
-        if (args.includes("NX") && inMemoryCache.has(key)) {
-          return null;
-        }
-        inMemoryCache.set(key, val);
-        return "OK";
-      },
-      get: async (key: string) => inMemoryCache.get(key) || null,
-      del: async (key: string) => {
-        inMemoryCache.delete(key);
-        return 1;
-      },
-      eval: async () => 1,
-    };
+    const mockClient = createInMemoryRedisClient();
 
     const mockRedis: any = {
       getClient: () => mockClient,
@@ -312,20 +344,7 @@ async function runIdempotencyUnitTests() {
       },
     };
 
-    const mockStateClient: any = {
-      status: "ready",
-      set: async (key: string, val: string, ...args: any[]) => {
-        if (args.includes("NX") && stateStore.has(key)) return null;
-        stateStore.set(key, val);
-        return "OK";
-      },
-      get: async (key: string) => stateStore.get(key) || null,
-      del: async (key: string) => {
-        stateStore.delete(key);
-        return 1;
-      },
-      eval: async () => 1,
-    };
+    const mockStateClient = createInMemoryRedisClient(stateStore);
 
     const mockRedis: any = {
       getClient: () => mockCacheClient,

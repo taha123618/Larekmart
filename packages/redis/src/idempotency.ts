@@ -18,6 +18,30 @@ export interface StoredIdempotencyRecord {
   token?: string;
   /** SHA-256 hash of the request payload bound to this key. */
   requestHash?: string;
+  /** Wall-clock time (epoch ms) of the most recent owner-fenced lease renewal. */
+  renewedAt?: number;
+  /** Wall-clock lease expiry (epoch ms) implied by the last renewal. */
+  leaseExpiresAt?: number;
+}
+
+/**
+ * Thrown (or surfaced via callbacks) when an in-progress idempotency lease is
+ * lost before the mutation finishes. Callers must treat the exclusive ownership
+ * guarantee as invalid and stop assuming the lock still protects the operation.
+ */
+export class IdempotencyLeaseLostError extends Error {
+  public readonly key: string;
+  public readonly ownerToken: string;
+
+  constructor(key: string, ownerToken: string, message?: string) {
+    super(
+      message ??
+        `Idempotency lease lost for key "${key}" (owner token no longer valid)`,
+    );
+    this.name = "IdempotencyLeaseLostError";
+    this.key = key;
+    this.ownerToken = ownerToken;
+  }
 }
 
 export type AcquireLockResult =
@@ -86,14 +110,20 @@ return 0
 `;
 
 /**
- * Atomically reclaims an in-progress lock only if it is still stale at the
- * moment of execution. Prevents two concurrent callers from both reclaiming
- * the same stale lock (TOCTOU race).
+ * Atomically reclaims an in-progress lock only if its Redis lease has actually
+ * lapsed at the moment of execution. Prevents two concurrent callers from both
+ * reclaiming the same stale lock (TOCTOU race).
+ *
+ * The Redis `PTTL` is the single source of truth for lease validity. A positive
+ * PTTL means the lease is still live — including when a long-running owner has
+ * renewed it with `RENEW_LEASE_LUA`, which extends the TTL without touching
+ * `createdAt`. Only a missing/expired (<= 0) or non-expiring (-1) lease may be
+ * reclaimed.
  *
  * KEYS[1]: lock key
  * ARGV[1]: new in-progress payload JSON
  * ARGV[2]: lock TTL in ms
- * ARGV[3]: current epoch ms
+ * ARGV[3]: current epoch ms (retained for script compatibility)
  *
  * Returns 1 if reclaimed/acquired, 0 if another live lock or completed record exists.
  */
@@ -111,11 +141,10 @@ end
 if rec.state == 'COMPLETED' then
   return 0
 end
-local ttl = tonumber(ARGV[2])
 local pttl = redis.call('PTTL', KEYS[1])
-local now = tonumber(ARGV[3])
-local elapsed = now - (tonumber(rec.createdAt) or now)
-if pttl == -1 or pttl <= 0 or elapsed >= ttl then
+-- PTTL > 0 => live (possibly renewed) lease. PTTL == -1 => key without expiry.
+-- PTTL <= 0 covers -1 and -2 (key vanished between GET and PTTL).
+if pttl <= 0 then
   redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
   return 1
 end
@@ -311,11 +340,9 @@ export async function acquireIdempotencyLock(
     }
 
     // Fallback for lightweight test doubles without EVAL support.
+    // Same rule as the Lua script: a positive PTTL is a live (possibly renewed) lease.
     const pttl = await client.pttl(key);
-    const elapsedMs = parsed.createdAt
-      ? Date.now() - parsed.createdAt
-      : lockTtlMs;
-    const isStale = pttl === -1 || pttl <= 0 || elapsedMs >= lockTtlMs;
+    const isStale = pttl <= 0;
     if (isStale) {
       const reclaimed = await client.set(
         key,
@@ -418,12 +445,17 @@ export async function releaseIdempotencyLock(
 }
 
 /**
- * Renews the TTL of an in-progress idempotency lock, but only when the caller
+ * Renews the lease of an in-progress idempotency lock, but only when the caller
  * still owns it. Prevents a long-running mutation from losing its lease.
+ *
+ * Atomically extends the Redis TTL and records `renewedAt` / `leaseExpiresAt`
+ * on the stored record so operators can audit lease age without relying on the
+ * immutable `createdAt` acquisition timestamp.
  *
  * KEYS[1]: lock key
  * ARGV[1]: owner token
  * ARGV[2]: new lock TTL in ms
+ * ARGV[3]: current epoch ms
  *
  * Returns 1 if renewed, 0 otherwise.
  */
@@ -442,7 +474,11 @@ end
 if rec.token ~= ARGV[1] then
   return 0
 end
-redis.call('PEXPIRE', KEYS[1], ARGV[2])
+local ttlMs = tonumber(ARGV[2])
+local now = tonumber(ARGV[3]) or 0
+rec.renewedAt = now
+rec.leaseExpiresAt = now + ttlMs
+redis.call('SET', KEYS[1], cjson.encode(rec), 'PX', ARGV[2])
 return 1
 `;
 
@@ -465,24 +501,121 @@ export async function renewIdempotencyLease(
           key,
           ownerToken,
           String(lockTtlMs),
+          String(Date.now()),
         ),
       );
       return renewed === 1;
     }
-    // Fallback: only renew if the key still exists (best-effort, no ownership check).
+    // Fallback: owner-fenced renewal for lightweight test doubles without EVAL.
     const raw = await client.get(key);
     if (!raw) return false;
+    let parsed: StoredIdempotencyRecord;
     try {
-      const parsed = JSON.parse(raw) as StoredIdempotencyRecord;
-      if (parsed.token !== ownerToken) return false;
+      parsed = JSON.parse(raw) as StoredIdempotencyRecord;
     } catch {
       return false;
     }
-    const res = await client.pexpire(key, lockTtlMs);
-    return res === 1;
+    if (parsed.state !== "IN_PROGRESS" || parsed.token !== ownerToken) {
+      return false;
+    }
+    const now = Date.now();
+    const updated: StoredIdempotencyRecord = {
+      ...parsed,
+      renewedAt: now,
+      leaseExpiresAt: now + lockTtlMs,
+    };
+    const res = await client.set(
+      key,
+      JSON.stringify(updated),
+      "PX",
+      lockTtlMs,
+    );
+    return res === "OK";
   } catch {
     return false;
   }
+}
+
+export interface LeaseRenewalOptions {
+  /** Lock TTL in ms applied on each renewal (default: 10,000ms). */
+  lockTtlMs?: number;
+  /** Renewal interval in ms (default: max(1000, floor(lockTtlMs / 2))). */
+  intervalMs?: number;
+  /** Invoked once when the lease can no longer be renewed. */
+  onLeaseLost?: (error: IdempotencyLeaseLostError) => void;
+}
+
+export interface LeaseRenewalHandle {
+  /** Stops the renewal timer (safe to call multiple times). */
+  stop(): void;
+  /** Whether the caller still believes it holds the lease. */
+  hasLease(): boolean;
+  /** Number of successive renewal failures observed. */
+  failureCount(): number;
+}
+
+/**
+ * Starts a background, owner-fenced lease renewal loop for an in-progress
+ * idempotency lock. When renewal fails (ownership lost, key expired, or Redis
+ * unreachable) the lease is marked lost exactly once and `onLeaseLost` fires so
+ * the request handler can stop treating its exclusivity guarantee as valid.
+ */
+export function startIdempotencyLeaseRenewal(
+  client: Redis,
+  key: string,
+  ownerToken: string,
+  options: LeaseRenewalOptions = {},
+): LeaseRenewalHandle {
+  const lockTtlMs = options.lockTtlMs ?? DEFAULT_LOCK_TTL_MS;
+  const intervalMs =
+    options.intervalMs ?? Math.max(1000, Math.floor(lockTtlMs / 2));
+  let stopped = false;
+  let leaseLost = false;
+  let renewing = false;
+  let failures = 0;
+
+  const markLost = () => {
+    if (leaseLost) return;
+    leaseLost = true;
+    failures += 1;
+    try {
+      options.onLeaseLost?.(new IdempotencyLeaseLostError(key, ownerToken));
+    } catch {
+      // Callback observers must never break the renewal loop cleanup.
+    }
+    stop();
+  };
+
+  const timer = setInterval(() => {
+    if (stopped || renewing) return;
+    renewing = true;
+    void renewIdempotencyLease(client, key, ownerToken, lockTtlMs)
+      .then((renewed) => {
+        if (!renewed) {
+          markLost();
+        }
+      })
+      .finally(() => {
+        renewing = false;
+      });
+  }, intervalMs);
+
+  // Never keep the event loop alive solely for a lease heartbeat.
+  if (typeof (timer as { unref?: () => void }).unref === "function") {
+    (timer as { unref: () => void }).unref();
+  }
+
+  function stop(): void {
+    if (stopped) return;
+    stopped = true;
+    clearInterval(timer);
+  }
+
+  return {
+    stop,
+    hasLease: () => !leaseLost,
+    failureCount: () => failures,
+  };
 }
 
 /**

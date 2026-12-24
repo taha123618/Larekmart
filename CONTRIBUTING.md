@@ -115,3 +115,9 @@ We follow the [Conventional Commits](https://www.conventionalcommits.org/) speci
 4. Open a Pull Request against the `development` branch of the upstream repository.
 5. Fill out the PR template describing the problem, your solution, and how it was tested.
 6. Address review comments constructively.
+
+## Environment Files, Skills & Hyperscale Gates
+
+- Declare new environment variables in the owning `.env.example` (commented for secret or optional overrides) with safe defaults. Sync local `.env` files append-only without printing or overwriting existing values — `scripts/setup-env.js` only creates missing `.env` files.
+- Canonical AI skills live under `.agents/skills/`; after editing them run `pnpm skills:sync` to update the `.cursor`, `.claude`, `.gemini`, and `.github` mirrors.
+- After changing infrastructure, delivery, or hyperscale docs, run the M1–M6 static verification gates listed in `AGENTS.md § 4.7` and `docs/TESTING.md`.

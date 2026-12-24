@@ -4,6 +4,7 @@ import {
   commitIdempotencyResponse,
   releaseIdempotencyLock,
   computeRequestHash,
+  isRedisClientUsable,
   type IdempotentResponse,
 } from "@repo/redis";
 import { stateRedis } from "../utils/redis.js";
@@ -33,10 +34,7 @@ export async function executeWithIdempotency<T>(
   }
 
   // Gracefully pass through if State Redis is disconnected
-  if (
-    stateRedis.client.status !== "ready" &&
-    stateRedis.client.status !== "connect"
-  ) {
+  if (!isRedisClientUsable(stateRedis.client)) {
     const result = await handler();
     return reply.status(result.statusCode).send(result.data);
   }

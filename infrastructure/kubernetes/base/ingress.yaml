@@ -20,7 +20,6 @@ spec:
         - larekmart.com
         - admin.larekmart.com
         - seller.larekmart.com
-        - api.larekmart.com
       secretName: larekmart-tls
   rules:
     - host: larekmart.com
@@ -62,11 +61,35 @@ spec:
                 name: seller
                 port:
                   number: 3004
-
-    # Zero-Trust Perimeter: ALL public API & WebSocket traffic routes strictly
-    # through larekmart-api-gateway:8080 (enforcing header sanitization, Clerk JWT
-    # verification, rate limiting, bulkheads, and circuit breakers; never exposing
-    # backend pods or /api/v1/internal/* directly to Ingress).
+---
+# Zero-Trust Perimeter: ALL public API traffic routes strictly through
+# larekmart-api-gateway:8080 (enforcing header sanitization, Clerk JWT
+# verification, rate limiting, bulkheads, and circuit breakers; never exposing
+# backend pods or /api/v1/internal/* directly to Ingress).
+# Kept as a dedicated Ingress so Argo Rollouts can attach NGINX canary routing
+# (`stableIngress: larekmart-api-ingress`) without affecting storefront/admin/seller hosts.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: larekmart-api-ingress
+  namespace: larekmart
+  annotations:
+    kubernetes.io/ingress.class: "nginx"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/websocket-services: "larekmart-api-gateway"
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-methods: "GET, PUT, POST, DELETE, PATCH, OPTIONS"
+    nginx.ingress.kubernetes.io/cors-allow-headers: "DNT,X-CustomHeader,Keep-Alive,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Authorization,X-Guest-Id,Idempotency-Key"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - api.larekmart.com
+      secretName: larekmart-tls
+  rules:
     - host: api.larekmart.com
       http:
         paths:

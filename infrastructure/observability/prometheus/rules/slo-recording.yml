@@ -1,0 +1,167 @@
+# ==============================================================================
+# SLO recording rules — browsing, search, inventory, checkout
+#
+# Metric source: @repo/monitoring Node services emit
+#   - http_requests_total{service,method,route,status,status_class}
+#   - http_request_duration_ms{service,route,quantile="0.5|0.9|0.99"} (summary)
+#
+# Availability SLI = non-5xx request ratio (4xx client errors are excluded).
+# Error-budget burn rate = error ratio / (1 - objective).
+# Multi-window burn-rate alerting follows the Google SRE workbook:
+#   - Fast burn : 5m and 1h windows both > 14.4  (2% budget in 1h) -> critical
+#   - Slow burn : 30m and 6h windows both > 6     (5% budget in 6h) -> warning
+#   - Medium burn: 1h and 6h windows both > 3    (10% budget in 3d) -> warning
+#   - Ticket burn: 6h and 24h? kept to 6h/1h per recorded windows -> warning
+# ==============================================================================
+groups:
+  # ────────────────────────────────────────────────────────────────────────────
+  # BROWSING — storefront browse/product/catalog/cart/auth, objective 99.9%
+  # ────────────────────────────────────────────────────────────────────────────
+  - name: larekmart_slo_browsing
+    interval: 30s
+    rules:
+      - record: slo:browsing_availability:ratio_5m
+        expr: |
+          sum(rate(http_requests_total{service=~"api-gateway|product-service|catalog-service|cart-service|auth-service",status!~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_requests_total{service=~"api-gateway|product-service|catalog-service|cart-service|auth-service"}[5m])), 1e-9)
+      - record: slo:browsing_availability:ratio_30m
+        expr: |
+          sum(rate(http_requests_total{service=~"api-gateway|product-service|catalog-service|cart-service|auth-service",status!~"5.."}[30m]))
+          /
+          clamp_min(sum(rate(http_requests_total{service=~"api-gateway|product-service|catalog-service|cart-service|auth-service"}[30m])), 1e-9)
+      - record: slo:browsing_availability:ratio_1h
+        expr: |
+          sum(rate(http_requests_total{service=~"api-gateway|product-service|catalog-service|cart-service|auth-service",status!~"5.."}[1h]))
+          /
+          clamp_min(sum(rate(http_requests_total{service=~"api-gateway|product-service|catalog-service|cart-service|auth-service"}[1h])), 1e-9)
+      - record: slo:browsing_availability:ratio_6h
+        expr: |
+          sum(rate(http_requests_total{service=~"api-gateway|product-service|catalog-service|cart-service|auth-service",status!~"5.."}[6h]))
+          /
+          clamp_min(sum(rate(http_requests_total{service=~"api-gateway|product-service|catalog-service|cart-service|auth-service"}[6h])), 1e-9)
+      - record: slo:browsing_error_budget_burn_rate:ratio_5m
+        expr: (1 - slo:browsing_availability:ratio_5m) / (1 - 0.999)
+      - record: slo:browsing_error_budget_burn_rate:ratio_30m
+        expr: (1 - slo:browsing_availability:ratio_30m) / (1 - 0.999)
+      - record: slo:browsing_error_budget_burn_rate:ratio_1h
+        expr: (1 - slo:browsing_availability:ratio_1h) / (1 - 0.999)
+      - record: slo:browsing_error_budget_burn_rate:ratio_6h
+        expr: (1 - slo:browsing_availability:ratio_6h) / (1 - 0.999)
+      - record: slo:browsing_latency:p99_ms
+        expr: max by (service) (http_request_duration_ms{service=~"api-gateway|product-service|catalog-service|cart-service|auth-service",quantile="0.99"})
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # SEARCH — storefront search, objective 99.5%
+  # ────────────────────────────────────────────────────────────────────────────
+  - name: larekmart_slo_search
+    interval: 30s
+    rules:
+      - record: slo:search_availability:ratio_5m
+        expr: |
+          sum(rate(http_requests_total{service=~"api-gateway|search-service",status!~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_requests_total{service=~"api-gateway|search-service"}[5m])), 1e-9)
+      - record: slo:search_availability:ratio_30m
+        expr: |
+          sum(rate(http_requests_total{service=~"api-gateway|search-service",status!~"5.."}[30m]))
+          /
+          clamp_min(sum(rate(http_requests_total{service=~"api-gateway|search-service"}[30m])), 1e-9)
+      - record: slo:search_availability:ratio_1h
+        expr: |
+          sum(rate(http_requests_total{service=~"api-gateway|search-service",status!~"5.."}[1h]))
+          /
+          clamp_min(sum(rate(http_requests_total{service=~"api-gateway|search-service"}[1h])), 1e-9)
+      - record: slo:search_availability:ratio_6h
+        expr: |
+          sum(rate(http_requests_total{service=~"api-gateway|search-service",status!~"5.."}[6h]))
+          /
+          clamp_min(sum(rate(http_requests_total{service=~"api-gateway|search-service"}[6h])), 1e-9)
+      - record: slo:search_error_budget_burn_rate:ratio_5m
+        expr: (1 - slo:search_availability:ratio_5m) / (1 - 0.995)
+      - record: slo:search_error_budget_burn_rate:ratio_30m
+        expr: (1 - slo:search_availability:ratio_30m) / (1 - 0.995)
+      - record: slo:search_error_budget_burn_rate:ratio_1h
+        expr: (1 - slo:search_availability:ratio_1h) / (1 - 0.995)
+      - record: slo:search_error_budget_burn_rate:ratio_6h
+        expr: (1 - slo:search_availability:ratio_6h) / (1 - 0.995)
+      - record: slo:search_latency:p99_ms
+        expr: max by (service) (http_request_duration_ms{service=~"api-gateway|search-service",quantile="0.99"})
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # INVENTORY — stock checks/reservations, objective 99.9%
+  # ────────────────────────────────────────────────────────────────────────────
+  - name: larekmart_slo_inventory
+    interval: 30s
+    rules:
+      - record: slo:inventory_availability:ratio_5m
+        expr: |
+          sum(rate(http_requests_total{service="inventory-service",status!~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="inventory-service"}[5m])), 1e-9)
+      - record: slo:inventory_availability:ratio_30m
+        expr: |
+          sum(rate(http_requests_total{service="inventory-service",status!~"5.."}[30m]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="inventory-service"}[30m])), 1e-9)
+      - record: slo:inventory_availability:ratio_1h
+        expr: |
+          sum(rate(http_requests_total{service="inventory-service",status!~"5.."}[1h]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="inventory-service"}[1h])), 1e-9)
+      - record: slo:inventory_availability:ratio_6h
+        expr: |
+          sum(rate(http_requests_total{service="inventory-service",status!~"5.."}[6h]))
+          /
+          clamp_min(sum(rate(http_requests_total{service="inventory-service"}[6h])), 1e-9)
+      - record: slo:inventory_error_budget_burn_rate:ratio_5m
+        expr: (1 - slo:inventory_availability:ratio_5m) / (1 - 0.999)
+      - record: slo:inventory_error_budget_burn_rate:ratio_30m
+        expr: (1 - slo:inventory_availability:ratio_30m) / (1 - 0.999)
+      - record: slo:inventory_error_budget_burn_rate:ratio_1h
+        expr: (1 - slo:inventory_availability:ratio_1h) / (1 - 0.999)
+      - record: slo:inventory_error_budget_burn_rate:ratio_6h
+        expr: (1 - slo:inventory_availability:ratio_6h) / (1 - 0.999)
+      - record: slo:inventory_latency:p99_ms
+        expr: max by (service) (http_request_duration_ms{service="inventory-service",quantile="0.99"})
+      - record: slo:inventory_reservation_rate:ratio_5m
+        expr: sum(rate(inventory_reservations_created_total{service="inventory-service"}[5m]))
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # CHECKOUT — order/payment/checkout APIs, objective 99.95%
+  # ────────────────────────────────────────────────────────────────────────────
+  - name: larekmart_slo_checkout
+    interval: 30s
+    rules:
+      - record: slo:checkout_availability:ratio_5m
+        expr: |
+          sum(rate(http_requests_total{service=~"api-gateway|order-service|payment-service",status!~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_requests_total{service=~"api-gateway|order-service|payment-service"}[5m])), 1e-9)
+      - record: slo:checkout_availability:ratio_30m
+        expr: |
+          sum(rate(http_requests_total{service=~"api-gateway|order-service|payment-service",status!~"5.."}[30m]))
+          /
+          clamp_min(sum(rate(http_requests_total{service=~"api-gateway|order-service|payment-service"}[30m])), 1e-9)
+      - record: slo:checkout_availability:ratio_1h
+        expr: |
+          sum(rate(http_requests_total{service=~"api-gateway|order-service|payment-service",status!~"5.."}[1h]))
+          /
+          clamp_min(sum(rate(http_requests_total{service=~"api-gateway|order-service|payment-service"}[1h])), 1e-9)
+      - record: slo:checkout_availability:ratio_6h
+        expr: |
+          sum(rate(http_requests_total{service=~"api-gateway|order-service|payment-service",status!~"5.."}[6h]))
+          /
+          clamp_min(sum(rate(http_requests_total{service=~"api-gateway|order-service|payment-service"}[6h])), 1e-9)
+      - record: slo:checkout_error_budget_burn_rate:ratio_5m
+        expr: (1 - slo:checkout_availability:ratio_5m) / (1 - 0.9995)
+      - record: slo:checkout_error_budget_burn_rate:ratio_30m
+        expr: (1 - slo:checkout_availability:ratio_30m) / (1 - 0.9995)
+      - record: slo:checkout_error_budget_burn_rate:ratio_1h
+        expr: (1 - slo:checkout_availability:ratio_1h) / (1 - 0.9995)
+      - record: slo:checkout_error_budget_burn_rate:ratio_6h
+        expr: (1 - slo:checkout_availability:ratio_6h) / (1 - 0.9995)
+      - record: slo:checkout_latency:p99_ms
+        expr: max by (service) (http_request_duration_ms{service=~"api-gateway|order-service|payment-service",quantile="0.99"})
+      - record: slo:checkout_order_rate:ratio_5m
+        expr: sum(rate(http_requests_total{service="order-service",method="POST",route=~".*order.*"}[5m]))

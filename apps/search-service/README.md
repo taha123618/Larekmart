@@ -246,3 +246,5 @@ pnpm --filter search-service build
 | `LOG_LEVEL`                    | `info`                                         | Structured log level                       |
 | `OTEL_SERVICE_NAME`            | `search-service`                               | OpenTelemetry service name                 |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`  | `http://localhost:4318`                        | OpenTelemetry collector endpoint           |
+
+`INTERNAL_SERVICE_SECRET` is also required for internal endpoints and is verified with constant-time comparison. See `.env.example` for the full list and defaults.

@@ -229,3 +229,22 @@ grep -rn "@repo/types" apps packages --include=*.ts --include=*.tsx -l
 
 `pnpm check-types` will catch missing exports and type breaks across dependents, and
 Turborepo orders `check-types`/`build` by dependency (`dependsOn: ["^build"]`).
+
+## Hyperscale tooling & verification scripts
+
+Hyperscale milestones M1–M6 are validated by standalone scripts that assert infrastructure manifests and documentation stay in sync. They do not import application code, so they add no runtime dependencies:
+
+| Script                                    | Verifies                                                                                   |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `scripts/verify-karpenter.sh`             | Karpenter `NodePool`/`EC2NodeClass` manifests and Karpenter docs                           |
+| `scripts/verify-capacity-budgets.mjs`     | PgBouncer/Prisma pool budgets, read replicas, and `docs/DATA-PLANE-SCALING.md`             |
+| `scripts/verify-scaling-policies.mjs`     | HPA/KEDA/Karpenter scaling policies and stabilization windows                              |
+| `scripts/verify-slo-and-chaos.mjs`        | SLO catalog, burn-rate alerts, error-budget policy, chaos schedules, and runbooks          |
+| `scripts/verify-progressive-delivery.mjs` | Argo Rollouts canary, `scripts/rollback-deployment.sh`, and `docs/PROGRESSIVE-DELIVERY.md` |
+| `scripts/verify-benchmark-harness.mjs`    | Staged benchmark harness, evidence collector, and `docs/BENCHMARK-HARNESS.md`              |
+| `scripts/verify-cells.mjs`                | Cell overlays, gateway cell routing env, and `docs/CELL-ARCHITECTURE.md`                   |
+| `scripts/verify-multi-region.mjs`         | Active-passive regional overlays, failover/restore scripts, and `docs/MULTI-REGION-DR.md`  |
+| `scripts/verify-hyperscale-evidence.mjs`  | `docs/HYPERSCALE-VALIDATION-EVIDENCE.md` and `infrastructure/evidence/README.md`           |
+| `scripts/verify-ci-governance.mjs`        | Branch-protection and CI governance gates                                                  |
+
+Runtime-only checks (live-cluster Karpenter provisioning, canary analysis, benchmark runs, regional failover) cannot be proven statically and remain marked `runtime-validation-required` until executed and recorded under `infrastructure/evidence/`.

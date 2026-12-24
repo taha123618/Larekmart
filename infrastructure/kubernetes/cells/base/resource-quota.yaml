@@ -1,0 +1,22 @@
+# Hard capacity boundary for a single cell. Cell isolation guarantees that a
+# traffic spike or runaway workload in one cell cannot starve sibling cells.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: cell-resource-quota
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: cell-isolation
+spec:
+  hard:
+    requests.cpu: "32"
+    requests.memory: 64Gi
+    limits.cpu: "64"
+    limits.memory: 128Gi
+    pods: "150"
+    services: "60"
+    persistentvolumeclaims: "20"
+    requests.storage: 500Gi
+    secrets: "80"
+    configmaps: "80"

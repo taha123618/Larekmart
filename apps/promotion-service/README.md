@@ -38,3 +38,7 @@ pnpm --filter promotion-service test
 # Type-check
 pnpm --filter promotion-service check-types
 ```
+
+## Environment Variables
+
+See `.env.example` for defaults. New/updated key: `REDIS_KEY_PREFIX` (`promotion:v1:`) for versioned Redis namespacing.

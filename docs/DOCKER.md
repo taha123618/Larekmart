@@ -742,3 +742,19 @@ When adding a new microservice, worker, or updating an existing base image, foll
    Execute `pnpm test` and `pnpm check-types` to ensure the hardened image does not introduce runtime breakage.
 6. **Update Documentation & Inventory Matrix:**
    Add the new image to Section 10.2 of `docs/DOCKER.md` and to `scripts/docker-scout-audit.sh`. If any un-remediable Medium/Low vulnerability is identified, record it in Section 10.6.
+
+---
+
+## 11. Hyperscale Infrastructure (M1–M6)
+
+The hyperscale milestones add manifests and automation on top of the base Compose/Kustomize stack. Local Compose remains the default developer path; hyperscale assets are applied on a Kubernetes cluster and are statically validated by scripts in CI:
+
+- **Data plane (M1–M2)** — PgBouncer and Prisma pool budgets, PostgreSQL read replicas, inventory table partitioning, MongoDB sharding with seller-order projection, Kafka tiered retention (`KAFKA_TIER*_RETENTION_MS`), and the sharded Redis stock gatekeeper (`REDIS_STOCK_SHARD_URLS`). See [DATA-PLANE-SCALING.md](DATA-PLANE-SCALING.md).
+- **Autoscaling** — Karpenter `NodePool`/`EC2NodeClass` manifests, HPA stabilization windows (300s scale-down), and KEDA Kafka lag `ScaledObject`s. Verified by `bash scripts/verify-karpenter.sh` and `node scripts/verify-scaling-policies.mjs`.
+- **Reliability (M1–M2)** — SLO catalog, burn-rate alert rules, error-budget policy, chaos schedules, and runbooks in `docs/SLO.md` and `docs/runbooks/INDEX.md`.
+- **Progressive delivery (M3)** — Argo Rollouts canary analysis under `infrastructure/kubernetes/delivery`, automated rollback via `scripts/rollback-deployment.sh`, documented in `docs/PROGRESSIVE-DELIVERY.md`.
+- **Cells (M4)** — Cell overlays and gateway cell routing (`CELLS_ENABLED`, `CELL_ID`, `CELL_ROUTING_TABLE_PATH`); see `docs/CELL-ARCHITECTURE.md`.
+- **Multi-region DR (M5)** — Active-passive `us-east-1`/`eu-west-1` overlays, per-cell backups, `scripts/region-failover.sh`, and `scripts/backup-restore-drill.sh`; see `docs/MULTI-REGION-DR.md`.
+- **Evidence (M6)** — `docs/HYPERSCALE-VALIDATION-EVIDENCE.md` and `infrastructure/evidence/README.md`. Unexecuted runtime checks are recorded as `runtime-validation-required`.
+
+Before shipping any container or manifest change that touches these assets, run the full static gate list in `AGENTS.md § 4.7`.

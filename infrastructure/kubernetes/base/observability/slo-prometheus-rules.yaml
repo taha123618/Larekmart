@@ -1,0 +1,334 @@
+# Generated from infrastructure/observability/prometheus/rules/slo-recording.yml
+# and slo-alerts.yml. Keep all three files in sync (verified by
+# scripts/verify-slo-and-chaos.mjs). Prometheus Operator picks this rule up via
+# the release=kube-prometheus-stack label selector.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: larekmart-slo-rules
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: larekmart-slo-rules
+    app.kubernetes.io/part-of: larekmart
+spec:
+  groups:
+      # ────────────────────────────────────────────────────────────────────────────
+      # BROWSING — storefront browse/product/catalog/cart/auth, objective 99.9%
+      # ────────────────────────────────────────────────────────────────────────────
+      - name: larekmart_slo_browsing
+        interval: 30s
+        rules:
+          - record: slo:browsing_availability:ratio_5m
+            expr: |
+              sum(rate(http_requests_total{service=~"api-gateway|product-service|catalog-service|cart-service|auth-service",status!~"5.."}[5m]))
+              /
+              clamp_min(sum(rate(http_requests_total{service=~"api-gateway|product-service|catalog-service|cart-service|auth-service"}[5m])), 1e-9)
+          - record: slo:browsing_availability:ratio_30m
+            expr: |
+              sum(rate(http_requests_total{service=~"api-gateway|product-service|catalog-service|cart-service|auth-service",status!~"5.."}[30m]))
+              /
+              clamp_min(sum(rate(http_requests_total{service=~"api-gateway|product-service|catalog-service|cart-service|auth-service"}[30m])), 1e-9)
+          - record: slo:browsing_availability:ratio_1h
+            expr: |
+              sum(rate(http_requests_total{service=~"api-gateway|product-service|catalog-service|cart-service|auth-service",status!~"5.."}[1h]))
+              /
+              clamp_min(sum(rate(http_requests_total{service=~"api-gateway|product-service|catalog-service|cart-service|auth-service"}[1h])), 1e-9)
+          - record: slo:browsing_availability:ratio_6h
+            expr: |
+              sum(rate(http_requests_total{service=~"api-gateway|product-service|catalog-service|cart-service|auth-service",status!~"5.."}[6h]))
+              /
+              clamp_min(sum(rate(http_requests_total{service=~"api-gateway|product-service|catalog-service|cart-service|auth-service"}[6h])), 1e-9)
+          - record: slo:browsing_error_budget_burn_rate:ratio_5m
+            expr: (1 - slo:browsing_availability:ratio_5m) / (1 - 0.999)
+          - record: slo:browsing_error_budget_burn_rate:ratio_30m
+            expr: (1 - slo:browsing_availability:ratio_30m) / (1 - 0.999)
+          - record: slo:browsing_error_budget_burn_rate:ratio_1h
+            expr: (1 - slo:browsing_availability:ratio_1h) / (1 - 0.999)
+          - record: slo:browsing_error_budget_burn_rate:ratio_6h
+            expr: (1 - slo:browsing_availability:ratio_6h) / (1 - 0.999)
+          - record: slo:browsing_latency:p99_ms
+            expr: max by (service) (http_request_duration_ms{service=~"api-gateway|product-service|catalog-service|cart-service|auth-service",quantile="0.99"})
+
+      # ────────────────────────────────────────────────────────────────────────────
+      # SEARCH — storefront search, objective 99.5%
+      # ────────────────────────────────────────────────────────────────────────────
+      - name: larekmart_slo_search
+        interval: 30s
+        rules:
+          - record: slo:search_availability:ratio_5m
+            expr: |
+              sum(rate(http_requests_total{service=~"api-gateway|search-service",status!~"5.."}[5m]))
+              /
+              clamp_min(sum(rate(http_requests_total{service=~"api-gateway|search-service"}[5m])), 1e-9)
+          - record: slo:search_availability:ratio_30m
+            expr: |
+              sum(rate(http_requests_total{service=~"api-gateway|search-service",status!~"5.."}[30m]))
+              /
+              clamp_min(sum(rate(http_requests_total{service=~"api-gateway|search-service"}[30m])), 1e-9)
+          - record: slo:search_availability:ratio_1h
+            expr: |
+              sum(rate(http_requests_total{service=~"api-gateway|search-service",status!~"5.."}[1h]))
+              /
+              clamp_min(sum(rate(http_requests_total{service=~"api-gateway|search-service"}[1h])), 1e-9)
+          - record: slo:search_availability:ratio_6h
+            expr: |
+              sum(rate(http_requests_total{service=~"api-gateway|search-service",status!~"5.."}[6h]))
+              /
+              clamp_min(sum(rate(http_requests_total{service=~"api-gateway|search-service"}[6h])), 1e-9)
+          - record: slo:search_error_budget_burn_rate:ratio_5m
+            expr: (1 - slo:search_availability:ratio_5m) / (1 - 0.995)
+          - record: slo:search_error_budget_burn_rate:ratio_30m
+            expr: (1 - slo:search_availability:ratio_30m) / (1 - 0.995)
+          - record: slo:search_error_budget_burn_rate:ratio_1h
+            expr: (1 - slo:search_availability:ratio_1h) / (1 - 0.995)
+          - record: slo:search_error_budget_burn_rate:ratio_6h
+            expr: (1 - slo:search_availability:ratio_6h) / (1 - 0.995)
+          - record: slo:search_latency:p99_ms
+            expr: max by (service) (http_request_duration_ms{service=~"api-gateway|search-service",quantile="0.99"})
+
+      # ────────────────────────────────────────────────────────────────────────────
+      # INVENTORY — stock checks/reservations, objective 99.9%
+      # ────────────────────────────────────────────────────────────────────────────
+      - name: larekmart_slo_inventory
+        interval: 30s
+        rules:
+          - record: slo:inventory_availability:ratio_5m
+            expr: |
+              sum(rate(http_requests_total{service="inventory-service",status!~"5.."}[5m]))
+              /
+              clamp_min(sum(rate(http_requests_total{service="inventory-service"}[5m])), 1e-9)
+          - record: slo:inventory_availability:ratio_30m
+            expr: |
+              sum(rate(http_requests_total{service="inventory-service",status!~"5.."}[30m]))
+              /
+              clamp_min(sum(rate(http_requests_total{service="inventory-service"}[30m])), 1e-9)
+          - record: slo:inventory_availability:ratio_1h
+            expr: |
+              sum(rate(http_requests_total{service="inventory-service",status!~"5.."}[1h]))
+              /
+              clamp_min(sum(rate(http_requests_total{service="inventory-service"}[1h])), 1e-9)
+          - record: slo:inventory_availability:ratio_6h
+            expr: |
+              sum(rate(http_requests_total{service="inventory-service",status!~"5.."}[6h]))
+              /
+              clamp_min(sum(rate(http_requests_total{service="inventory-service"}[6h])), 1e-9)
+          - record: slo:inventory_error_budget_burn_rate:ratio_5m
+            expr: (1 - slo:inventory_availability:ratio_5m) / (1 - 0.999)
+          - record: slo:inventory_error_budget_burn_rate:ratio_30m
+            expr: (1 - slo:inventory_availability:ratio_30m) / (1 - 0.999)
+          - record: slo:inventory_error_budget_burn_rate:ratio_1h
+            expr: (1 - slo:inventory_availability:ratio_1h) / (1 - 0.999)
+          - record: slo:inventory_error_budget_burn_rate:ratio_6h
+            expr: (1 - slo:inventory_availability:ratio_6h) / (1 - 0.999)
+          - record: slo:inventory_latency:p99_ms
+            expr: max by (service) (http_request_duration_ms{service="inventory-service",quantile="0.99"})
+          - record: slo:inventory_reservation_rate:ratio_5m
+            expr: sum(rate(inventory_reservations_created_total{service="inventory-service"}[5m]))
+
+      # ────────────────────────────────────────────────────────────────────────────
+      # CHECKOUT — order/payment/checkout APIs, objective 99.95%
+      # ────────────────────────────────────────────────────────────────────────────
+      - name: larekmart_slo_checkout
+        interval: 30s
+        rules:
+          - record: slo:checkout_availability:ratio_5m
+            expr: |
+              sum(rate(http_requests_total{service=~"api-gateway|order-service|payment-service",status!~"5.."}[5m]))
+              /
+              clamp_min(sum(rate(http_requests_total{service=~"api-gateway|order-service|payment-service"}[5m])), 1e-9)
+          - record: slo:checkout_availability:ratio_30m
+            expr: |
+              sum(rate(http_requests_total{service=~"api-gateway|order-service|payment-service",status!~"5.."}[30m]))
+              /
+              clamp_min(sum(rate(http_requests_total{service=~"api-gateway|order-service|payment-service"}[30m])), 1e-9)
+          - record: slo:checkout_availability:ratio_1h
+            expr: |
+              sum(rate(http_requests_total{service=~"api-gateway|order-service|payment-service",status!~"5.."}[1h]))
+              /
+              clamp_min(sum(rate(http_requests_total{service=~"api-gateway|order-service|payment-service"}[1h])), 1e-9)
+          - record: slo:checkout_availability:ratio_6h
+            expr: |
+              sum(rate(http_requests_total{service=~"api-gateway|order-service|payment-service",status!~"5.."}[6h]))
+              /
+              clamp_min(sum(rate(http_requests_total{service=~"api-gateway|order-service|payment-service"}[6h])), 1e-9)
+          - record: slo:checkout_error_budget_burn_rate:ratio_5m
+            expr: (1 - slo:checkout_availability:ratio_5m) / (1 - 0.9995)
+          - record: slo:checkout_error_budget_burn_rate:ratio_30m
+            expr: (1 - slo:checkout_availability:ratio_30m) / (1 - 0.9995)
+          - record: slo:checkout_error_budget_burn_rate:ratio_1h
+            expr: (1 - slo:checkout_availability:ratio_1h) / (1 - 0.9995)
+          - record: slo:checkout_error_budget_burn_rate:ratio_6h
+            expr: (1 - slo:checkout_availability:ratio_6h) / (1 - 0.9995)
+          - record: slo:checkout_latency:p99_ms
+            expr: max by (service) (http_request_duration_ms{service=~"api-gateway|order-service|payment-service",quantile="0.99"})
+          - record: slo:checkout_order_rate:ratio_5m
+            expr: sum(rate(http_requests_total{service="order-service",method="POST",route=~".*order.*"}[5m]))
+      - name: slo_error_budget_burn
+        rules:
+          # ── BROWSING (99.9% ) ────────────────────────────────────────────────
+          - alert: BrowsingErrorBudgetBurnCritical
+            expr: |
+              slo:browsing_error_budget_burn_rate:ratio_5m > 14.4
+              and
+              slo:browsing_error_budget_burn_rate:ratio_1h > 14.4
+            for: 2m
+            labels:
+              severity: critical
+              slo: browsing
+            annotations:
+              summary: "Browsing SLO fast error-budget burn ({{ $value | humanize }}x)"
+              description: "Browsing availability 99.9% SLO is burning budget >14.4x over 5m and 1h windows. Freeze non-critical deploys and follow the error-budget runbook."
+              runbook_url: "https://docs.larekmart.com/runbooks/error-budget-burn"
+          - alert: BrowsingErrorBudgetBurnWarning
+            expr: |
+              slo:browsing_error_budget_burn_rate:ratio_30m > 6
+              and
+              slo:browsing_error_budget_burn_rate:ratio_6h > 6
+            for: 15m
+            labels:
+              severity: warning
+              slo: browsing
+            annotations:
+              summary: "Browsing SLO slow error-budget burn ({{ $value | humanize }}x)"
+              description: "Browsing 99.9% SLO is burning budget >6x over 30m and 6h windows."
+              runbook_url: "https://docs.larekmart.com/runbooks/error-budget-burn"
+          - alert: BrowsingLatencySloBreach
+            expr: slo:browsing_latency:p99_ms > 1000
+            for: 10m
+            labels:
+              severity: warning
+              slo: browsing
+            annotations:
+              summary: "Browsing p99 latency above 1000ms on {{ $labels.service }}"
+              description: "Browsing request p99 latency has exceeded the 1000ms latency SLO for 10 minutes."
+              runbook_url: "https://docs.larekmart.com/runbooks/high-latency-p99"
+
+          # ── SEARCH (99.5% ) ──────────────────────────────────────────────────
+          - alert: SearchErrorBudgetBurnCritical
+            expr: |
+              slo:search_error_budget_burn_rate:ratio_5m > 14.4
+              and
+              slo:search_error_budget_burn_rate:ratio_1h > 14.4
+            for: 2m
+            labels:
+              severity: critical
+              slo: search
+            annotations:
+              summary: "Search SLO fast error-budget burn ({{ $value | humanize }}x)"
+              description: "Search availability 99.5% SLO is burning budget >14.4x over 5m and 1h windows."
+              runbook_url: "https://docs.larekmart.com/runbooks/error-budget-burn"
+          - alert: SearchErrorBudgetBurnWarning
+            expr: |
+              slo:search_error_budget_burn_rate:ratio_30m > 6
+              and
+              slo:search_error_budget_burn_rate:ratio_6h > 6
+            for: 15m
+            labels:
+              severity: warning
+              slo: search
+            annotations:
+              summary: "Search SLO slow error-budget burn ({{ $value | humanize }}x)"
+              description: "Search 99.5% SLO is burning budget >6x over 30m and 6h windows."
+              runbook_url: "https://docs.larekmart.com/runbooks/error-budget-burn"
+          - alert: SearchLatencySloBreach
+            expr: slo:search_latency:p99_ms > 1500
+            for: 10m
+            labels:
+              severity: warning
+              slo: search
+            annotations:
+              summary: "Search p99 latency above 1500ms on {{ $labels.service }}"
+              description: "Search request p99 latency has exceeded the 1500ms latency SLO for 10 minutes."
+              runbook_url: "https://docs.larekmart.com/runbooks/high-latency-p99"
+
+          # ── INVENTORY (99.9% ) ───────────────────────────────────────────────
+          - alert: InventoryErrorBudgetBurnCritical
+            expr: |
+              slo:inventory_error_budget_burn_rate:ratio_5m > 14.4
+              and
+              slo:inventory_error_budget_burn_rate:ratio_1h > 14.4
+            for: 2m
+            labels:
+              severity: critical
+              slo: inventory
+            annotations:
+              summary: "Inventory SLO fast error-budget burn ({{ $value | humanize }}x)"
+              description: "Inventory availability 99.9% SLO is burning budget >14.4x over 5m and 1h windows."
+              runbook_url: "https://docs.larekmart.com/runbooks/error-budget-burn"
+          - alert: InventoryErrorBudgetBurnWarning
+            expr: |
+              slo:inventory_error_budget_burn_rate:ratio_30m > 6
+              and
+              slo:inventory_error_budget_burn_rate:ratio_6h > 6
+            for: 15m
+            labels:
+              severity: warning
+              slo: inventory
+            annotations:
+              summary: "Inventory SLO slow error-budget burn ({{ $value | humanize }}x)"
+              description: "Inventory 99.9% SLO is burning budget >6x over 30m and 6h windows."
+              runbook_url: "https://docs.larekmart.com/runbooks/error-budget-burn"
+          - alert: InventoryLatencySloBreach
+            expr: slo:inventory_latency:p99_ms > 500
+            for: 10m
+            labels:
+              severity: warning
+              slo: inventory
+            annotations:
+              summary: "Inventory p99 latency above 500ms on {{ $labels.service }}"
+              description: "Inventory request p99 latency has exceeded the 500ms latency SLO for 10 minutes."
+              runbook_url: "https://docs.larekmart.com/runbooks/high-latency-p99"
+
+          # ── CHECKOUT (99.95% ) ───────────────────────────────────────────────
+          - alert: CheckoutErrorBudgetBurnCritical
+            expr: |
+              slo:checkout_error_budget_burn_rate:ratio_5m > 14.4
+              and
+              slo:checkout_error_budget_burn_rate:ratio_1h > 14.4
+            for: 2m
+            labels:
+              severity: critical
+              slo: checkout
+            annotations:
+              summary: "Checkout SLO fast error-budget burn ({{ $value | humanize }}x)"
+              description: "Checkout availability 99.95% SLO is burning budget >14.4x over 5m and 1h windows. Freeze releases and page payments/orders on-call."
+              runbook_url: "https://docs.larekmart.com/runbooks/error-budget-burn"
+          - alert: CheckoutErrorBudgetBurnWarning
+            expr: |
+              slo:checkout_error_budget_burn_rate:ratio_30m > 6
+              and
+              slo:checkout_error_budget_burn_rate:ratio_6h > 6
+            for: 15m
+            labels:
+              severity: warning
+              slo: checkout
+            annotations:
+              summary: "Checkout SLO slow error-budget burn ({{ $value | humanize }}x)"
+              description: "Checkout 99.95% SLO is burning budget >6x over 30m and 6h windows."
+              runbook_url: "https://docs.larekmart.com/runbooks/error-budget-burn"
+          - alert: CheckoutLatencySloBreach
+            expr: slo:checkout_latency:p99_ms > 1000
+            for: 10m
+            labels:
+              severity: warning
+              slo: checkout
+            annotations:
+              summary: "Checkout p99 latency above 1000ms on {{ $labels.service }}"
+              description: "Checkout request p99 latency has exceeded the 1000ms latency SLO for 10 minutes."
+              runbook_url: "https://docs.larekmart.com/runbooks/high-latency-p99"
+
+          # ── BUDGET EXHAUSTION GLOBAL ─────────────────────────────────────────
+          - alert: SloErrorBudgetExhausted
+            expr: |
+              slo:browsing_error_budget_burn_rate:ratio_1h > 1
+              or slo:search_error_budget_burn_rate:ratio_1h > 1
+              or slo:inventory_error_budget_burn_rate:ratio_1h > 1
+              or slo:checkout_error_budget_burn_rate:ratio_1h > 1
+            for: 30m
+            labels:
+              severity: warning
+            annotations:
+              summary: "SLO error budget below sustainable burn rate for 30m"
+              description: "At least one SLO is burning error budget faster than the 28-day sustainable rate. Review release risk and reliability backlog."
+              runbook_url: "https://docs.larekmart.com/runbooks/error-budget-burn"

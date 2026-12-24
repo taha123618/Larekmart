@@ -352,9 +352,13 @@ const SANITIZED_HEADERS = [
   "x-session-claims",
   "x-internal-secret",
   "x-admin",
+  "x-cell-id",
+  "x-region",
 ];
 // Delete every listed header from every incoming request — no exceptions
 ```
+
+Cell/region topology headers (`x-cell-id`, `x-region`) are client-forged by default and must be stripped; the gateway injects only values resolved from its own routing tables (`CELL_ROUTING_TABLE` / `REGION_ROUTING_TABLE`). See `docs/CELL-ARCHITECTURE.md` and `docs/MULTI-REGION-DR.md`.
 
 ### 6.2 Route Authorization Matrix
 
@@ -549,11 +553,13 @@ Before any feature, service, or infra change is considered complete:
 - [ ] `pnpm test:dast` passes all 8 OWASP phases.
 - [ ] DAST test cases added for new routes/features.
 - [ ] `pnpm audit --audit-level=high` passes (0 high/critical npm vulnerabilities).
+- [ ] Hyperscale evidence is honest: unexecuted runtime checks are marked `runtime-validation-required`; static gates (`scripts/verify-*.mjs`, `verify-karpenter.sh`, `verify-ci-governance.mjs`) pass.
 
 **Documentation:**
 
 - [ ] `docs/MLOPS-ARCHITECTURE-AND-RUNBOOKS.md` updated if ML changes.
 - [ ] `docs/ARCHITECTURE.md` updated if topology changes.
+- [ ] Cell/region/SLO/delivery docs updated when those surfaces change (`docs/CELL-ARCHITECTURE.md`, `docs/MULTI-REGION-DR.md`, `docs/SLO.md`, `docs/PROGRESSIVE-DELIVERY.md`, `docs/BENCHMARK-HARNESS.md`, `docs/HYPERSCALE-VALIDATION-EVIDENCE.md`).
 - [ ] Security findings documented and remediated.
 - [ ] `pnpm skills:sync` run to propagate skill changes to all mirrors.
 

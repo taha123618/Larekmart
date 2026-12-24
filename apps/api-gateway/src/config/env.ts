@@ -70,6 +70,19 @@ const envSchema = z
     FRAUD_SERVICE_URL: z.string().default("http://localhost:8024"),
     SUPPORT_SERVICE_URL: z.string().default("http://localhost:8025"),
     CHAT_SERVICE_URL: z.string().default("http://localhost:8026"),
+
+    // Cell-based routing (Milestone 4). Disabled by default so single-cell
+    // deployments keep static route targets.
+    CELLS_ENABLED: z.string().default("false"),
+    CELL_ID: z.string().default("cell-a"),
+    CELL_ROUTING_TABLE: z.string().default(""),
+    CELL_ROUTING_TABLE_PATH: z.string().default(""),
+
+    // Multi-region routing (Milestone 5). Disabled by default (active-passive).
+    REGIONS_ENABLED: z.string().default("false"),
+    REGION_ID: z.string().default("us-east-1"),
+    REGION_ROUTING_TABLE: z.string().default(""),
+    REGION_ROUTING_TABLE_PATH: z.string().default(""),
   })
   .superRefine((data, ctx) => {
     try {

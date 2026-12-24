@@ -109,6 +109,20 @@ spec:
         consumerGroup: notification-service-group
         topic: order.confirmed
         lagThreshold: "50"
+    - type: prometheus
+      name: notification-websocket-connections
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+        query: sum(active_websocket_connections{service="notification-service"})
+        threshold: "500"
+        ignoreNullValues: "true"
+    - type: prometheus
+      name: notification-worker-queue-depth
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+        query: sum(worker_queue_depth{service="notification-service"})
+        threshold: "100"
+        ignoreNullValues: "true"
 ---
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
@@ -213,6 +227,20 @@ spec:
         consumerGroup: order-group
         topic: inventory.reservation.failed
         lagThreshold: "20"
+    - type: prometheus
+      name: order-request-rate
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+        query: sum(rate(http_requests_total{service="order-service"}[2m]))
+        threshold: "120"
+        ignoreNullValues: "true"
+    - type: prometheus
+      name: order-p99-latency
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+        query: max(http_request_duration_ms{service="order-service",quantile="0.99"})
+        threshold: "500"
+        ignoreNullValues: "true"
     - type: cpu
       metricType: Utilization
       metadata:
@@ -273,6 +301,20 @@ spec:
         consumerGroup: inventory-service-group
         topic: payment.failed
         lagThreshold: "25"
+    - type: prometheus
+      name: inventory-reservation-rate
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+        query: sum(rate(inventory_reservations_created_total{service="inventory-service"}[2m]))
+        threshold: "150"
+        ignoreNullValues: "true"
+    - type: prometheus
+      name: inventory-gatekeeper-reject-rate
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+        query: sum(rate(inventory_gatekeeper_fast_rejects_total{service="inventory-service"}[2m]))
+        threshold: "300"
+        ignoreNullValues: "true"
     - type: cpu
       metricType: Utilization
       metadata:
@@ -327,6 +369,64 @@ spec:
         consumerGroup: payment-group
         topic: return.refund.requested
         lagThreshold: "15"
+    - type: prometheus
+      name: payment-request-rate
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+        query: sum(rate(http_requests_total{service="payment-service"}[2m]))
+        threshold: "100"
+        ignoreNullValues: "true"
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: "70"
+    - type: memory
+      metricType: Utilization
+      metadata:
+        value: "80"
+---
+# Chat is WebSocket-connection bound rather than Kafka-lag bound: scale on the
+# real per-pod WebSocket gauge exported by `chat-service` (`chat_active_connections`).
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: chat-service-scaledobject
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: chat-service-scaledobject
+    app.kubernetes.io/part-of: larekmart
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: chat-service
+  minReplicaCount: 2
+  maxReplicaCount: 8
+  cooldownPeriod: 300
+  pollingInterval: 15
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Percent
+              value: 100
+              periodSeconds: 15
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Percent
+              value: 20
+              periodSeconds: 60
+  triggers:
+    - type: prometheus
+      name: chat-active-connections
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+        query: sum(chat_active_connections{service="chat-service"})
+        threshold: "400"
+        ignoreNullValues: "true"
     - type: cpu
       metricType: Utilization
       metadata:

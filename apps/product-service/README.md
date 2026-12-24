@@ -64,3 +64,7 @@ pnpm --filter product-service dev
 # Type check
 pnpm --filter product-service check-types
 ```
+
+## Environment Variables
+
+See `.env.example` for defaults. New/updated key: `OUTBOX_POLL_INTERVAL_MS` (default `5000`) for the transactional outbox relay.

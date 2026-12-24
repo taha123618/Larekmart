@@ -1557,8 +1557,8 @@ services:
 
   fraud-service:
     build:
-      context: .
-      dockerfile: apps/fraud-service/Dockerfile
+      context: ./apps/fraud-service
+      dockerfile: Dockerfile
     container_name: larekmart-fraud-service
     deploy: *microservice-deploy
     restart: unless-stopped

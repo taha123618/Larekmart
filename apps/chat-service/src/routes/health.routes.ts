@@ -1,6 +1,7 @@
 import { FastifyInstance } from "fastify";
 import { checkDatabaseConnection } from "../db/connection.js";
 import { getRedisClient } from "../middleware/idempotency.middleware.js";
+import { chatMetrics } from "../observability/metrics.js";
 
 export async function registerHealthRoutes(
   app: FastifyInstance,
@@ -39,15 +40,8 @@ export async function registerHealthRoutes(
   });
 
   app.get("/metrics", async (_request, reply) => {
-    const metrics = [
-      "# HELP chat_active_connections Current number of active WebSocket connections",
-      "# TYPE chat_active_connections gauge",
-      "chat_active_connections 0",
-      "# HELP chat_messages_sent_total Total chat messages sent",
-      "# TYPE chat_messages_sent_total counter",
-      "chat_messages_sent_total 0",
-    ].join("\n");
-
-    return reply.header("content-type", "text/plain").send(metrics);
+    return reply
+      .header("Content-Type", "text/plain; version=0.0.4")
+      .send(chatMetrics.toPrometheus());
   });
 }

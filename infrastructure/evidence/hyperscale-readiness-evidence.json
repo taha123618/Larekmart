@@ -1,0 +1,586 @@
+{
+  "schemaVersion": "1.0",
+  "generatedAt": "2026-12-25T02:30:00Z",
+  "evidenceType": "hyperscale-readiness",
+  "title": "Larekmart Hyperscale Readiness Validation Evidence (M1-M6)",
+  "description": "Inventory of code, manifests, tests, CI gates and documentation produced by the Larekmart hyperscale readiness milestones M1-M6, together with the live evidence still required before any production capacity, failover or restore claim can be made.",
+  "honestyPolicy": {
+    "principles": [
+      "No fabricated live evidence: every runtime metric must come from a real cluster run and is recorded with executionMode live, partial or unavailable.",
+      "Automated gates in this repository verify code, manifests, routing semantics, schema and wiring; they do not claim live throughput, failover timing or restore duration.",
+      "Live evidence artifacts stay status runtime-validation-required until a real run writes them under the declared artifact pattern.",
+      "Dry-run modes never emit fabricated measurements."
+    ],
+    "reportingRules": [
+      "A benchmark report is only valid when executionMode is live.",
+      "Failover and restore reports written by scripts always include elapsedSeconds, measuredRpoSeconds/measuredRtoSeconds and their dryRun flag.",
+      "Static verification results report only what the committed checks actually proved."
+    ]
+  },
+  "milestones": [
+    {
+      "id": "M1-M2",
+      "title": "Data-plane scaling, Redis HA, PostgreSQL read scaling, table partitioning, Karpenter and SLOs",
+      "status": "verified-in-repo",
+      "runtimeValidation": "required",
+      "summary": "Inventory stock allocation across Redis shards, cache/state Redis topology, PgBouncer and replica read budgets, partitioned inventory/outbox tables, Karpenter NodePool plus HPA/KEDA guardrails, and SLO recording/alerting rules with error-budget policy and runbooks.",
+      "artifacts": [
+        {
+          "path": "apps/inventory-service/src/gatekeeper/quota-stock-allocator.ts",
+          "kind": "code"
+        },
+        {
+          "path": "apps/inventory-service/tests/quota-stock-allocator.test.ts",
+          "kind": "test"
+        },
+        {
+          "path": "apps/inventory-service/tests/gatekeeper-claim-lifecycle.test.ts",
+          "kind": "test"
+        },
+        { "path": "packages/redis/src/client.ts", "kind": "code" },
+        {
+          "path": "infrastructure/kubernetes/base/data/redis-cluster.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/base/data/redis-state.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/base/data/postgres-read-replica.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/base/configmaps/workload-connection-budgets.yaml",
+          "kind": "config"
+        },
+        {
+          "path": "infrastructure/kubernetes/base/autoscaling/hpa.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/base/autoscaling/keda-scaledobjects.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/base/autoscaling/karpenter-nodepool.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/base/autoscaling/prometheus-adapter.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/observability/prometheus/rules/slo-recording.yml",
+          "kind": "config"
+        },
+        {
+          "path": "infrastructure/observability/prometheus/rules/slo-alerts.yml",
+          "kind": "config"
+        },
+        {
+          "path": "infrastructure/observability/prometheus/rules/alerts.yml",
+          "kind": "config"
+        },
+        {
+          "path": "infrastructure/kubernetes/base/observability/slo-prometheus-rules.yaml",
+          "kind": "manifest"
+        },
+        { "path": "docs/DATA-PLANE-SCALING.md", "kind": "doc" },
+        { "path": "docs/SLO.md", "kind": "doc" },
+        { "path": "docs/SCALABILITY-ROADMAP.md", "kind": "doc" },
+        { "path": "docs/runbooks/INDEX.md", "kind": "doc" }
+      ],
+      "gates": [
+        {
+          "name": "Karpenter provisioning",
+          "command": "bash scripts/verify-karpenter.sh",
+          "script": "scripts/verify-karpenter.sh"
+        },
+        {
+          "name": "Connection capacity budgets",
+          "command": "node scripts/verify-capacity-budgets.mjs",
+          "script": "scripts/verify-capacity-budgets.mjs"
+        },
+        {
+          "name": "Scaling policies",
+          "command": "node scripts/verify-scaling-policies.mjs",
+          "script": "scripts/verify-scaling-policies.mjs"
+        },
+        {
+          "name": "SLOs and chaos schedules",
+          "command": "node scripts/verify-slo-and-chaos.mjs",
+          "script": "scripts/verify-slo-and-chaos.mjs"
+        }
+      ]
+    },
+    {
+      "id": "M3-DELIVERY",
+      "title": "CI governance, canary progressive delivery and automated rollback",
+      "status": "verified-in-repo",
+      "runtimeValidation": "required",
+      "summary": "Branch protection and CODEOWNERS policy, non-bypassable reusable quality gates, Argo Rollouts canary with Prometheus analysis and automatic abort, plus the rollback helper for Rollout and Deployment workloads.",
+      "artifacts": [
+        {
+          "path": "infrastructure/ci/branch-protection.json",
+          "kind": "config"
+        },
+        { "path": ".github/CODEOWNERS", "kind": "config" },
+        { "path": ".github/workflows/ci.yml", "kind": "workflow" },
+        {
+          "path": ".github/workflows/reusable-quality-gates.yml",
+          "kind": "workflow"
+        },
+        {
+          "path": "infrastructure/kubernetes/delivery/kustomization.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/delivery/rollout-api-gateway.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/delivery/analysis-templates.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/delivery/README.md",
+          "kind": "doc"
+        },
+        { "path": "scripts/rollback-deployment.sh", "kind": "script" },
+        { "path": "scripts/apply-branch-protection.sh", "kind": "script" },
+        { "path": "docs/PROGRESSIVE-DELIVERY.md", "kind": "doc" },
+        { "path": "docs/CI-CD.md", "kind": "doc" }
+      ],
+      "gates": [
+        {
+          "name": "Progressive delivery",
+          "command": "node scripts/verify-progressive-delivery.mjs",
+          "script": "scripts/verify-progressive-delivery.mjs"
+        },
+        {
+          "name": "CI governance",
+          "command": "node scripts/verify-ci-governance.mjs",
+          "script": "scripts/verify-ci-governance.mjs"
+        }
+      ]
+    },
+    {
+      "id": "M3-BENCHMARK",
+      "title": "Staged benchmark harness and non-fabricated evidence collection",
+      "status": "verified-in-repo",
+      "runtimeValidation": "required",
+      "summary": "Four-stage k6 benchmark harness (smoke, baseline, target, sustained) with mid-load fault injection, a normalized evidence schema, and a collector that records source availability honestly and enforces the durable inventory invariant.",
+      "artifacts": [
+        {
+          "path": "infrastructure/load-tests/staged-benchmark.sh",
+          "kind": "script"
+        },
+        {
+          "path": "infrastructure/load-tests/marketplace-mixed-benchmark-k6.js",
+          "kind": "script"
+        },
+        {
+          "path": "infrastructure/load-tests/benchmark-evidence.schema.json",
+          "kind": "config"
+        },
+        {
+          "path": "infrastructure/load-tests/results/README.md",
+          "kind": "doc"
+        },
+        { "path": "scripts/collect-benchmark-evidence.mjs", "kind": "script" },
+        {
+          "path": "infrastructure/chaos/benchmark-failure-injection.yaml",
+          "kind": "manifest"
+        },
+        { "path": "docs/BENCHMARK-HARNESS.md", "kind": "doc" }
+      ],
+      "gates": [
+        {
+          "name": "Benchmark harness",
+          "command": "node scripts/verify-benchmark-harness.mjs",
+          "script": "scripts/verify-benchmark-harness.mjs"
+        }
+      ]
+    },
+    {
+      "id": "M4-CELLS",
+      "title": "Cell-based architecture, gateway cell routing, placement and reconciliation",
+      "status": "verified-in-repo",
+      "runtimeValidation": "required",
+      "summary": "Independent cells with per-cell quota, network isolation, cache, databases, messaging and backups; gateway cell routing with weighted rendezvous placement and cross-cell reconciliation; per-cell Argo CD app-of-apps.",
+      "artifacts": [
+        { "path": "apps/api-gateway/src/cells/types.ts", "kind": "code" },
+        { "path": "apps/api-gateway/src/cells/cell-config.ts", "kind": "code" },
+        { "path": "apps/api-gateway/src/cells/cell-router.ts", "kind": "code" },
+        { "path": "apps/api-gateway/src/cells/placement.ts", "kind": "code" },
+        {
+          "path": "apps/api-gateway/src/cells/reconciliation.ts",
+          "kind": "code"
+        },
+        { "path": "apps/api-gateway/src/cells/index.ts", "kind": "code" },
+        {
+          "path": "apps/api-gateway/tests/unit/cell-router.test.ts",
+          "kind": "test"
+        },
+        { "path": "packages/types/src/gateway.ts", "kind": "code" },
+        { "path": "apps/api-gateway/src/gateway/proxy.ts", "kind": "code" },
+        {
+          "path": "apps/api-gateway/src/observability/metrics.ts",
+          "kind": "code"
+        },
+        {
+          "path": "infrastructure/kubernetes/cells/base/kustomization.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/cells/base/resource-quota.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/cells/base/limit-range.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/cells/base/network-policies.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/cells/base/cell-cache.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/cells/base/cell-database.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/cells/base/cell-messaging.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/cells/base/cell-routing-table.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/cells/base/cell-gateway-patch.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/cells/base/cell-backup.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/cells/overlays/cell-a/kustomization.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/cells/overlays/cell-b/kustomization.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/argocd/applications/cells-root.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/argocd/applicationsets/cells-appset.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/argocd/cells/apps/cell-a.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/argocd/cells/apps/cell-b.yaml",
+          "kind": "manifest"
+        },
+        { "path": "docs/CELL-ARCHITECTURE.md", "kind": "doc" }
+      ],
+      "gates": [
+        {
+          "name": "Cell architecture",
+          "command": "node scripts/verify-cells.mjs",
+          "script": "scripts/verify-cells.mjs"
+        }
+      ]
+    },
+    {
+      "id": "M5-MULTI-REGION",
+      "title": "Multi-region disaster recovery, regional routing, RPO/RTO and backup/restore drills",
+      "status": "verified-in-repo",
+      "runtimeValidation": "required",
+      "summary": "Active-passive multi-region topology with explicit data ownership, consistency policy, regional gateway routing and allocation/reconciliation, validated multi-region overlays, failover/rollback automation, per-cell backups and restore drills.",
+      "artifacts": [
+        { "path": "apps/api-gateway/src/regions/types.ts", "kind": "code" },
+        {
+          "path": "apps/api-gateway/src/regions/region-config.ts",
+          "kind": "code"
+        },
+        {
+          "path": "apps/api-gateway/src/regions/region-router.ts",
+          "kind": "code"
+        },
+        {
+          "path": "apps/api-gateway/src/regions/regional-allocation.ts",
+          "kind": "code"
+        },
+        { "path": "apps/api-gateway/src/regions/index.ts", "kind": "code" },
+        {
+          "path": "apps/api-gateway/tests/unit/region-routing.test.ts",
+          "kind": "test"
+        },
+        {
+          "path": "infrastructure/kubernetes/multi-region/base/kustomization.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/multi-region/base/region-routing-table.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/multi-region/base/region-consistency-policy.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/multi-region/base/region-gateway-patch.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/multi-region/overlays/us-east-1/kustomization.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/multi-region/overlays/eu-west-1/kustomization.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/multi-region/overlays/eu-west-1/gateway-region-id-patch.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/multi-region/failover/region-routing-table.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/multi-region/failover/rollback-routing-table.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/multi-region/examples/active-active-routing-table.yaml",
+          "kind": "manifest"
+        },
+        {
+          "path": "infrastructure/kubernetes/cells/base/cell-backup.yaml",
+          "kind": "manifest"
+        },
+        { "path": "scripts/region-failover.sh", "kind": "script" },
+        { "path": "scripts/backup-restore-drill.sh", "kind": "script" },
+        { "path": "docs/MULTI-REGION-DR.md", "kind": "doc" }
+      ],
+      "gates": [
+        {
+          "name": "Multi-region DR",
+          "command": "node scripts/verify-multi-region.mjs",
+          "script": "scripts/verify-multi-region.mjs"
+        }
+      ]
+    },
+    {
+      "id": "M6-EVIDENCE",
+      "title": "Hyperscale validation evidence inventory and final checks",
+      "status": "verified-in-repo",
+      "runtimeValidation": "none",
+      "summary": "Machine-checkable evidence manifest, JSON schema, operator README, validation narrative and verification gate that confirm every milestone artifact exists, every gate script is executable and wired into CI, and no live evidence is fabricated.",
+      "artifacts": [
+        {
+          "path": "infrastructure/evidence/hyperscale-readiness-evidence.json",
+          "kind": "config"
+        },
+        {
+          "path": "infrastructure/evidence/hyperscale-evidence.schema.json",
+          "kind": "config"
+        },
+        { "path": "infrastructure/evidence/README.md", "kind": "doc" },
+        { "path": "docs/HYPERSCALE-VALIDATION-EVIDENCE.md", "kind": "doc" }
+      ],
+      "gates": [
+        {
+          "name": "Hyperscale evidence",
+          "command": "node scripts/verify-hyperscale-evidence.mjs",
+          "script": "scripts/verify-hyperscale-evidence.mjs"
+        }
+      ]
+    }
+  ],
+  "liveEvidence": [
+    {
+      "id": "benchmark",
+      "title": "Staged Milestone-1 benchmark run (smoke, baseline, target, sustained)",
+      "status": "runtime-validation-required",
+      "runtimeValidationRequired": true,
+      "harness": "infrastructure/load-tests/staged-benchmark.sh",
+      "collector": "scripts/collect-benchmark-evidence.mjs",
+      "schema": "infrastructure/load-tests/benchmark-evidence.schema.json",
+      "artifactRoot": "infrastructure/load-tests/results",
+      "artifactPattern": "infrastructure/load-tests/results/<run-id>/<stage>-evidence.json",
+      "command": "STAGES=smoke,baseline,target,sustained FAILURE_INJECTION=1 ./infrastructure/load-tests/staged-benchmark.sh",
+      "acceptanceCriteria": [
+        "executionMode is live for every stage",
+        "inventoryInvariant.violations is 0",
+        "zero OOMKills and Kafka lag drains within 2 minutes",
+        "latency and error-rate targets in docs/BENCHMARK-HARNESS.md are met"
+      ],
+      "notes": "No benchmark evidence files are committed in the repository; only the harness, collector and schema are verified statically."
+    },
+    {
+      "id": "region-failover",
+      "title": "Regional failover and rollback drill (us-east-1 -> eu-west-1 -> us-east-1)",
+      "status": "runtime-validation-required",
+      "runtimeValidationRequired": true,
+      "script": "scripts/region-failover.sh",
+      "artifactRoot": "infrastructure/evidence",
+      "artifactPattern": "infrastructure/evidence/failover-report.json",
+      "command": "./scripts/region-failover.sh promote --target-region eu-west-1 --report infrastructure/evidence/failover-report.json",
+      "acceptanceCriteria": [
+        "replication lag at promotion is within the declared RPO gate",
+        "elapsedSeconds is within rtoTimeoutSeconds",
+        "dryRun is false in the committed report",
+        "revert returns ownership to us-east-1 and primary health/ready succeeds"
+      ],
+      "notes": "Dry-runs only print commands and never write measured reports."
+    },
+    {
+      "id": "backup-restore",
+      "title": "PostgreSQL and MongoDB backup/restore drill with invariant verification",
+      "status": "runtime-validation-required",
+      "runtimeValidationRequired": true,
+      "script": "scripts/backup-restore-drill.sh",
+      "artifactRoot": "infrastructure/evidence",
+      "artifactPattern": "infrastructure/evidence/backup-restore-drill-report.json",
+      "command": "./scripts/backup-restore-drill.sh --namespace larekmart-cell-a --component all --report infrastructure/evidence/backup-restore-drill-report.json",
+      "acceptanceCriteria": [
+        "observed backup age is within --rpo-seconds",
+        "restore duration is within --rto-seconds",
+        "PostgreSQL inventory invariant violations equal 0",
+        "MongoDB restore yields at least one database/collection",
+        "passed is true"
+      ],
+      "notes": "Dry-run emits passed: null and never fabricates measurements."
+    },
+    {
+      "id": "chaos-game-day",
+      "title": "Scheduled chaos game days under live traffic",
+      "status": "runtime-validation-required",
+      "runtimeValidationRequired": true,
+      "harness": "infrastructure/chaos",
+      "artifactPattern": "infrastructure/chaos/findings/<drill>-<date>.md",
+      "command": "kubectl apply -k infrastructure/chaos/schedules/",
+      "acceptanceCriteria": [
+        "fault injection triggers the intended failure domain",
+        "no lost events, no oversells and no order-corruption during the drill",
+        "recovery drains lag and restores normal SLO burn within the runbook window",
+        "each drill records a findings document with measured results"
+      ],
+      "existingFindings": [
+        "infrastructure/chaos/findings/catalog-replica-lag-drill-2026-11-03.md"
+      ],
+      "notes": "Existing findings document one historical drill; the remaining scheduled game days require a live cluster run."
+    },
+    {
+      "id": "cell-failure-isolation",
+      "title": "Live cell failure isolation and drain drill",
+      "status": "runtime-validation-required",
+      "runtimeValidationRequired": true,
+      "harness": "infrastructure/kubernetes/cells",
+      "artifactPattern": "infrastructure/evidence/cell-isolation-drill-report.json",
+      "command": "kubectl apply -k infrastructure/kubernetes/cells/overlays/cell-a && kubectl apply -k infrastructure/kubernetes/cells/overlays/cell-b",
+      "acceptanceCriteria": [
+        "faults in cell-a do not raise errors in cell-b",
+        "gateway routes only to active cells and falls back when a cell is drained",
+        "cross-cell reconciliation conserves inventory quantities and financial amounts",
+        "draining and rebalancing a cell produces zero lost assignments"
+      ],
+      "notes": "Isolation manifests and routing semantics are verified statically; live fault isolation needs a multi-cell cluster."
+    }
+  ],
+  "validationCommands": [
+    {
+      "name": "Karpenter",
+      "command": "bash scripts/verify-karpenter.sh",
+      "script": "scripts/verify-karpenter.sh"
+    },
+    {
+      "name": "MongoDB sharding (live sharded cluster)",
+      "command": "MONGODB_URI=\"mongodb://mongos:27017/larekmart_orders\" bash scripts/verify-mongodb-sharding.sh",
+      "script": "scripts/verify-mongodb-sharding.sh",
+      "runtimeValidationRequired": true,
+      "kind": "live-cluster"
+    },
+    {
+      "name": "Capacity budgets",
+      "command": "node scripts/verify-capacity-budgets.mjs",
+      "script": "scripts/verify-capacity-budgets.mjs"
+    },
+    {
+      "name": "Scaling policies",
+      "command": "node scripts/verify-scaling-policies.mjs",
+      "script": "scripts/verify-scaling-policies.mjs"
+    },
+    {
+      "name": "SLOs and chaos schedules",
+      "command": "node scripts/verify-slo-and-chaos.mjs",
+      "script": "scripts/verify-slo-and-chaos.mjs"
+    },
+    {
+      "name": "Progressive delivery",
+      "command": "node scripts/verify-progressive-delivery.mjs",
+      "script": "scripts/verify-progressive-delivery.mjs"
+    },
+    {
+      "name": "Benchmark harness",
+      "command": "node scripts/verify-benchmark-harness.mjs",
+      "script": "scripts/verify-benchmark-harness.mjs"
+    },
+    {
+      "name": "Cell architecture",
+      "command": "node scripts/verify-cells.mjs",
+      "script": "scripts/verify-cells.mjs"
+    },
+    {
+      "name": "Multi-region DR",
+      "command": "node scripts/verify-multi-region.mjs",
+      "script": "scripts/verify-multi-region.mjs"
+    },
+    {
+      "name": "Hyperscale evidence",
+      "command": "node scripts/verify-hyperscale-evidence.mjs",
+      "script": "scripts/verify-hyperscale-evidence.mjs"
+    },
+    {
+      "name": "CI governance",
+      "command": "node scripts/verify-ci-governance.mjs",
+      "script": "scripts/verify-ci-governance.mjs"
+    },
+    {
+      "name": "Gateway cell/region unit tests",
+      "command": "cd apps/api-gateway && node --import tsx --input-type=module -e 'const a = await import(\"./tests/unit/cell-router.test.ts\"); await a.runCellRouterTests(); const b = await import(\"./tests/unit/region-routing.test.ts\"); await b.runRegionRoutingTests();'",
+      "kind": "test"
+    },
+    {
+      "name": "Type checking",
+      "command": "pnpm check-types",
+      "kind": "typecheck"
+    },
+    { "name": "Repository tests", "command": "pnpm test", "kind": "test" }
+  ],
+  "runtimeValidationSummary": {
+    "required": true,
+    "statement": "Runtime validation required: no live benchmark, failover, restore, chaos or multi-cell isolation measurements are committed. Code and manifest gates prove configuration and semantics only.",
+    "pendingEvidenceIds": [
+      "benchmark",
+      "region-failover",
+      "backup-restore",
+      "chaos-game-day",
+      "cell-failure-isolation"
+    ]
+  }
+}

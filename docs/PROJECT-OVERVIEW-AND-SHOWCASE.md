@@ -864,6 +864,20 @@ All participants must abide by the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ---
 
+## Hyperscale & Reliability Milestones (M1–M6)
+
+Beyond the core microservices architecture, the platform ships the infrastructure, delivery, and evidence surfaces required for hyperscale operation:
+
+- **Data plane & resilience (M1–M2)** — Sharded Redis stock gatekeeper, Redis cache/state split with optional Sentinel, PostgreSQL read replicas and pooled connection budgets, table partitioning, MongoDB sharding with seller-order projection, Kafka tiered retention, Karpenter/HPA/KEDA autoscaling, SLO catalog with burn-rate alerts, error-budget policy, and chaos schedules. See [DATA-PLANE-SCALING.md](DATA-PLANE-SCALING.md), [SLO.md](SLO.md), and [runbooks/INDEX.md](runbooks/INDEX.md).
+- **Progressive delivery & benchmarking (M3)** — Argo Rollouts canary analysis, automated rollback (`scripts/rollback-deployment.sh`), and a staged benchmark harness with an evidence collector. See [PROGRESSIVE-DELIVERY.md](PROGRESSIVE-DELIVERY.md) and [BENCHMARK-HARNESS.md](BENCHMARK-HARNESS.md).
+- **Cells (M4)** — Cell-based deployment isolation, gateway cell routing via `x-cell-id`, weighted rendezvous placement, cross-cell reconciliation, and Argo CD app-of-apps. See [CELL-ARCHITECTURE.md](CELL-ARCHITECTURE.md).
+- **Multi-region DR (M5)** — Active-passive `us-east-1`/`eu-west-1` topology, per-cell backups, `scripts/region-failover.sh`, and `scripts/backup-restore-drill.sh`. See [MULTI-REGION-DR.md](MULTI-REGION-DR.md).
+- **Evidence & gates (M6)** — Static verification scripts validate manifests and docs; live-cluster measurements and drills are recorded under `infrastructure/evidence/` and marked `runtime-validation-required` until executed. See [HYPERSCALE-VALIDATION-EVIDENCE.md](HYPERSCALE-VALIDATION-EVIDENCE.md).
+
+Run the gate commands from `README.md` or `AGENTS.md § 4.7` after any infrastructure, delivery, or hyperscale documentation change.
+
+---
+
 ## License
 
 This project is licensed under the **[MIT License](../LICENSE)**. Free for personal, academic, and commercial use.

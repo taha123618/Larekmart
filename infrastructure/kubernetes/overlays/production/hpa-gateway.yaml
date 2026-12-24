@@ -9,7 +9,7 @@ spec:
     kind: Deployment
     name: larekmart-api-gateway
   minReplicas: 3
-  maxReplicas: 30
+  maxReplicas: 16
   metrics:
     - type: Resource
       resource:
@@ -23,6 +23,13 @@ spec:
         target:
           type: Utilization
           averageUtilization: 80
+    - type: External
+      external:
+        metric:
+          name: gateway_proxy_requests_per_second
+        target:
+          type: AverageValue
+          averageValue: "250"
   behavior:
     scaleUp:
       stabilizationWindowSeconds: 0

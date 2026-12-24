@@ -29,6 +29,13 @@ data:
   REDIS_URL: "redis://redis-master.larekmart.svc.cluster.local:6379"
   REDIS_CACHE_URL: "redis://redis-master.larekmart.svc.cluster.local:6379"
   REDIS_STATE_URL: "redis://redis-state.larekmart.svc.cluster.local:6380"
+  # Redis Cluster (6-primaries/sharded cache plane); services can use slot-aware
+  # keys via @repo/redis key builder when migrated from the single-master endpoint.
+  REDIS_CLUSTER_NODES: "redis-cluster-0.redis-cluster-headless.larekmart.svc.cluster.local:6379,redis-cluster-1.redis-cluster-headless.larekmart.svc.cluster.local:6379,redis-cluster-2.redis-cluster-headless.larekmart.svc.cluster.local:6379,redis-cluster-3.redis-cluster-headless.larekmart.svc.cluster.local:6379,redis-cluster-4.redis-cluster-headless.larekmart.svc.cluster.local:6379,redis-cluster-5.redis-cluster-headless.larekmart.svc.cluster.local:6379"
+  # State Redis Sentinel HA: comma-separated sentinel addresses + master group.
+  # @repo/redis client uses these for automatic primary discovery/failover.
+  REDIS_STATE_SENTINELS: "redis-state-0.redis-state-headless.larekmart.svc.cluster.local:26379,redis-state-1.redis-state-headless.larekmart.svc.cluster.local:26379,redis-state-2.redis-state-headless.larekmart.svc.cluster.local:26379"
+  REDIS_STATE_SENTINEL_NAME: "mymaster"
 
   # MySQL Host (tax-service & return-service)
   MYSQL_HOST: "mysql.larekmart.svc.cluster.local"
@@ -37,13 +44,21 @@ data:
   # OpenSearch
   OPENSEARCH_NODE: "http://opensearch.larekmart.svc.cluster.local:9200"
 
-  # PostgreSQL Host & PgBouncer Transaction Pooler (:6432)
+  # PostgreSQL Host & PgBouncer Transaction Poolers
+  # Read path: pgbouncer-read (:6433) -> postgres-read headless (=2 replicas)
   POSTGRES_HOST: "postgres-cluster.larekmart.svc.cluster.local"
   POSTGRES_READ_REPLICA_HOST: "postgres-replica.larekmart.svc.cluster.local"
+  POSTGRES_READ_HOST: "postgres-read.larekmart.svc.cluster.local"
   POSTGRES_PORT: "5432"
   PGBOUNCER_HOST: "pgbouncer.larekmart.svc.cluster.local"
   PGBOUNCER_PORT: "6432"
+  PGBOUNCER_READ_HOST: "pgbouncer-read.larekmart.svc.cluster.local"
+  PGBOUNCER_READ_PORT: "6433"
   POSTGRES_USER: "postgres"
+
+  # Per-pod DB connection pool ceilings (see larekmart-workload-connection-budgets)
+  DB_POOL_MAX: "10"
+  DB_POOL_TIMEOUT_MS: "5000"
 
   # MongoDB Host (Atlas / MongoDB Community Operator)
   MONGODB_HOST: "mongodb-service.larekmart.svc.cluster.local"

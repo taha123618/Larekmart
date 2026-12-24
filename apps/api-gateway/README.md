@@ -259,3 +259,14 @@ pnpm --filter api-gateway build
 # Start local development server with hot-reload
 pnpm --filter api-gateway dev
 ```
+
+## Environment Variables (Topology, Cells & Regions)
+
+See `.env.example` for defaults. Hyperscale-related variables:
+
+- `REDIS_KEY_PREFIX` — versioned gateway Redis namespace (default `gateway:v1:`).
+- `CELLS_ENABLED`, `CELL_ID`, `CELL_ROUTING_TABLE`, `CELL_ROUTING_TABLE_PATH` — cell-based routing (default off). The gateway strips client-supplied `x-cell-id` and injects the resolved cell from trusted routing state. See [docs/CELL-ARCHITECTURE.md](../../docs/CELL-ARCHITECTURE.md).
+- `REGIONS_ENABLED`, `REGION_ID`, `REGION_ROUTING_TABLE`, `REGION_ROUTING_TABLE_PATH` — active-passive regional routing (default off). The gateway strips client-supplied `x-region` and injects it from trusted regional routing. See [docs/MULTI-REGION-DR.md](../../docs/MULTI-REGION-DR.md).
+- `INTERNAL_SERVICE_SECRET` — shared secret for internal/admin routes; never grants admin privilege to proxied end users.
+
+Topology header reference: [docs/API.md](../../docs/API.md).

@@ -5,6 +5,9 @@ import {
   measureAsync,
   extractTraceContext,
   runWithTraceContext,
+  createCounter,
+  createGauge,
+  getSharedMetricsRegistry,
 } from "@repo/monitoring";
 import {
   getTopicPartitionCount,
@@ -12,6 +15,25 @@ import {
   getTopicConfigEntries,
 } from "./init-topics.js";
 import { schemaRegistry } from "./schema-registry/client.js";
+
+// Infrastructure metrics exposed automatically on every service `/metrics`
+// endpoint via the shared registry (event age, consumption, DLQ routing).
+const kafkaConsumerMetrics = getSharedMetricsRegistry();
+const kafkaConsumerEventsTotal = createCounter(
+  kafkaConsumerMetrics,
+  "kafka_consumer_events_total",
+  "Total Kafka messages consumed, partitioned by topic and consumer group",
+);
+const kafkaConsumerDlqMessagesTotal = createCounter(
+  kafkaConsumerMetrics,
+  "kafka_consumer_dlq_messages_total",
+  "Total Kafka messages routed to a dead-letter queue",
+);
+const kafkaConsumerEventAgeSeconds = createGauge(
+  kafkaConsumerMetrics,
+  "kafka_consumer_event_age_seconds",
+  "Age of the most recently consumed Kafka event (now - event timestamp)",
+);
 
 /** Delay before the first retry during consumer connect/subscribe; doubles on every attempt. */
 const RETRY_BASE_DELAY_MS = 2_000;
@@ -229,6 +251,7 @@ export const createConsumer = (
         ],
       });
 
+      kafkaConsumerDlqMessagesTotal.inc({ topic: params.topic, group: groupId });
       logger.warn(`Forwarded message to DLQ topic [${dlqTopic}]`, {
         originalTopic: params.topic,
         partition: params.partition,
@@ -312,18 +335,20 @@ export const createConsumer = (
       }
 
       const replicationFactor = getTopicReplicationFactor(brokerCount);
-      const configEntries = getTopicConfigEntries(replicationFactor);
 
       logger.info(
         `Auto-creating missing topics before consumer subscribe (brokers=${brokerCount}, rf=${replicationFactor}): ${missingTopics.join(", ")}`,
       );
       await admin.createTopics({
-        topics: missingTopics.map((topic) => ({
-          topic,
-          numPartitions: getTopicPartitionCount(topic),
-          replicationFactor,
-          ...(configEntries.length > 0 ? { configEntries } : {}),
-        })),
+        topics: missingTopics.map((topic) => {
+          const configEntries = getTopicConfigEntries(replicationFactor, topic);
+          return {
+            topic,
+            numPartitions: getTopicPartitionCount(topic),
+            replicationFactor,
+            ...(configEntries.length > 0 ? { configEntries } : {}),
+          };
+        }),
         waitForLeaders: true,
         timeout: 15_000,
       });
@@ -538,6 +563,20 @@ export const createConsumer = (
 
           const rawValue = message.value?.toString();
           if (!rawValue) return;
+
+          kafkaConsumerEventsTotal.inc({ topic, group: groupId });
+          if (message.timestamp) {
+            const eventAgeSeconds = Math.max(
+              0,
+              (Date.now() - Number(message.timestamp)) / 1000,
+            );
+            if (Number.isFinite(eventAgeSeconds)) {
+              kafkaConsumerEventAgeSeconds.set(eventAgeSeconds, {
+                topic,
+                group: groupId,
+              });
+            }
+          }
 
           // Extract W3C Trace Context from Kafka message headers
           const carrier: Record<string, string> = {};
@@ -765,6 +804,19 @@ export const createConsumer = (
             if (!isRunning() || isStale()) break;
 
             const chunk = validItems.slice(i, i + batchChunkLimit);
+            kafkaConsumerEventsTotal.inc(
+              { topic: batch.topic, group: groupId },
+              chunk.length,
+            );
+            const chunkEventAgeSeconds = chunk.reduce((maxAge, item) => {
+              const timestampMs = Number(item.timestamp);
+              if (!Number.isFinite(timestampMs)) return maxAge;
+              return Math.max(maxAge, (Date.now() - timestampMs) / 1000);
+            }, 0);
+            kafkaConsumerEventAgeSeconds.set(Math.max(0, chunkEventAgeSeconds), {
+              topic: batch.topic,
+              group: groupId,
+            });
             await heartbeat();
 
             let attempt = 1;

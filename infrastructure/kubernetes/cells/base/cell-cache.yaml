@@ -1,0 +1,197 @@
+# =============================================================================
+# Per-cell Redis cache and state planes
+#
+# Every cell owns independent Redis instances: the cache plane is volatile and
+# evicts under pressure; the state plane uses AOF so idempotency, locks and
+# outbox buffers survive restarts. No Redis endpoint is shared across cells.
+# =============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cell-redis-cache
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-redis-cache
+    app.kubernetes.io/component: cache
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: cell-cache
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cell-redis-cache
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cell-redis-cache
+        app.kubernetes.io/component: cache
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis
+          image: redis:7.4-alpine
+          imagePullPolicy: IfNotPresent
+          args:
+            - redis-server
+            - --appendonly
+            - "no"
+            - --save
+            - ""
+            - --maxmemory
+            - 2gb
+            - --maxmemory-policy
+            - allkeys-lru
+          ports:
+            - name: redis
+              containerPort: 6379
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              cpu: 500m
+              memory: 2Gi
+          livenessProbe:
+            tcpSocket:
+              port: 6379
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cell-redis-cache
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-redis-cache
+    larekmart.io/component: cell-cache
+spec:
+  type: ClusterIP
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: 6379
+  selector:
+    app.kubernetes.io/name: cell-redis-cache
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: cell-redis-state
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-redis-state
+    app.kubernetes.io/component: state
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: cell-cache
+spec:
+  serviceName: cell-redis-state
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cell-redis-state
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cell-redis-state
+        app.kubernetes.io/component: state
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis
+          image: redis:7.4-alpine
+          imagePullPolicy: IfNotPresent
+          args:
+            - redis-server
+            - --appendonly
+            - "yes"
+            - --appendfsync
+            - everysec
+            - --maxmemory-policy
+            - noeviction
+          ports:
+            - name: redis
+              containerPort: 6379
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              cpu: 500m
+              memory: 1Gi
+          livenessProbe:
+            tcpSocket:
+              port: 6379
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 10Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cell-redis-state
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-redis-state
+    larekmart.io/component: cell-cache
+spec:
+  clusterIP: None
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: 6379
+  selector:
+    app.kubernetes.io/name: cell-redis-state

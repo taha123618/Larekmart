@@ -112,3 +112,7 @@ pnpm --filter return-service db:migrate
 # Seed return policies and reasons
 pnpm --filter return-service db:seed
 ```
+
+## Environment Variables
+
+See `.env.example` for defaults. New/updated keys: `MYSQL_CONNECTION_LIMIT` and `MYSQL_QUEUE_LIMIT` for the MySQL connection pool.

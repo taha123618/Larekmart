@@ -84,7 +84,10 @@ Every feature service must integrate seamlessly across the monorepo ecosystem:
    - **Observability**: Add Prometheus scrape target in `infrastructure/observability/prometheus/prometheus.yml`.
    - **CI/CD**: Update GitHub Actions workflows (`.github/workflows/production.yml`, `staging.yml`, `migrate.yml`, and `reusable-docker-build.yml`).
 3. **Agent Skills & Rules**:
-   - Update repository maps and guidelines across all skill folders (`.agents/skills/*`, `.claude/skills/*`, `.cursor/skills/*`, `.gemini/skills/*`, `.github/skills/*`).
+   - Update repository maps and guidelines across all skill folders (`.agents/skills/*`, `.claude/skills/*`, `.cursor/skills/*`, `.gemini/skills/*`, `.github/skills/*`), editing `.agents/skills` canonically and running `pnpm skills:sync`.
+4. **Environment & Hyperscale Surfaces**:
+   - Add new env vars to the owning `.env.example` (and `docs/DEVELOPMENT.md`); keep local `.env` sync append-only.
+   - For scaling, delivery, cell, region, or SLO changes, update `docs/DATA-PLANE-SCALING.md`, `docs/CELL-ARCHITECTURE.md`, `docs/MULTI-REGION-DR.md`, `docs/SLO.md`, `docs/PROGRESSIVE-DELIVERY.md`, `docs/BENCHMARK-HARNESS.md`, and `docs/HYPERSCALE-VALIDATION-EVIDENCE.md`, then run the `scripts/verify-*.mjs` / `verify-karpenter.sh` gates.
 
 ---
 

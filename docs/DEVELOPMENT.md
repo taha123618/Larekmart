@@ -389,3 +389,12 @@ deployed independently:
 - [ ] Stripe webhook endpoint registered and `STRIPE_WEBHOOK_SECRET` set.
 - [ ] Clerk allowed origins/domains updated for the deployed frontends.
 - [ ] Service CORS allow-lists updated from `localhost` to real origins.
+
+## Environment variables & `.env` sync
+
+- Each workspace ships `.env.example`; root `.env.example` documents shared infra and all M1–M6 toggles (data-plane tuning, cell/region routing, bulkheads, benchmark/evidence collection, Redis Sentinel).
+- `node scripts/setup-env.js` (or `pnpm run env:setup`) only creates missing `.env` files from `.env.example`. It does **not** merge new keys into an existing `.env`.
+- When adding or changing an env var: update the owning `.env.example` with the code default, document it here if it is operationally significant, then sync existing `.env` files append-only (append only keys that are absent; never print, log, or overwrite existing values). Secret/optional overrides must stay commented (`# KEY=`) in `.env.example` so sync does not activate them.
+- Keep the following groups in the owning examples updated: API gateway bulkheads/cell-region routing (`BULKHEAD_*`, `CELLS_ENABLED`, `CELL_ID`, `CELL_ROUTING_TABLE_PATH`, `REGIONS_ENABLED`, `REGION_ID`, `REGION_ROUTING_TABLE_PATH`), inventory gatekeeper (`ASYNC_INVENTORY_RESERVATIONS`, `INVENTORY_BUCKET_COUNT`, claim TTLs, `REDIS_STOCK_SHARD_URLS`/`WEIGHTS`), order projection/idempotency (`ORDER_SELLER_PROJECTION_ENABLED`, `ORDER_CLAIM_STALE_MS`, `ORDER_HTTP_IDEMPOTENCY_STALE_MS`, `OUTBOX_BATCH_SIZE`), payment ledger outbox/inbox (`PAYMENT_DB_OUTBOX_*`, `PAYMENT_WEBHOOK_INBOX_LEASE_MS`, `STRIPE_TIMEOUT_MS`), MongoDB pool (`MONGO_MAX_POOL_SIZE`, `MONGO_MIN_POOL_SIZE`, `MONGO_SYNC_INDEXES`), and Prisma pool limits (`PRISMA_CONNECTION_LIMIT`, `PRISMA_POOL_TIMEOUT`).
+- Redis Sentinel for the state plane is configured via `REDIS_STATE_SENTINELS`, `REDIS_STATE_SENTINEL_NAME`, and optional `REDIS_STATE_SENTINEL_PASSWORD`; leave unset to use standalone `REDIS_STATE_URL` (see `docs/DATA-PLANE-SCALING.md`).
+- Verify hyperscale configuration after edits with the static gates listed in `docs/HYPERSCALE-VALIDATION-EVIDENCE.md` (`verify-karpenter.sh`, `verify-capacity-budgets.mjs`, `verify-scaling-policies.mjs`, `verify-slo-and-chaos.mjs`, `verify-progressive-delivery.mjs`, `verify-benchmark-harness.mjs`, `verify-cells.mjs`, `verify-multi-region.mjs`, `verify-hyperscale-evidence.mjs`, `verify-ci-governance.mjs`).

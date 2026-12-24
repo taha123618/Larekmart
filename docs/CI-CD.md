@@ -217,3 +217,45 @@ If an issue is detected after pipeline completion:
 - **MLOps CT Workflow (`.github/workflows/mlops-ct-pipeline.yml`)**: Runs Ruff linting, Pytest ML suites, hyperparameter tuning (`tune_isolation_forest`), dataset validation, model evaluation quality gates (`separation_margin >= 0.02`, `NDCG@K`), SHA-256 artifact manifests, and blocking Trivy scans (`exit-code: 1`).
 - **DevSecOps Security Pipeline (`.github/workflows/devsecops-pipeline.yml`)**: Runs Gitleaks secret scanning, Semgrep SAST, Trivy IaC scanning, DAST (`pnpm test:dast`), CycloneDX SBOM generation, and Cosign signing.
 - **Local Verification Gates**: Run `pnpm audit:devsecops` and `pnpm audit:mlops` prior to opening pull requests.
+
+---
+
+## 7. CI Governance & Branch Protection
+
+Branch protection is codified in [`infrastructure/ci/branch-protection.json`](../infrastructure/ci/branch-protection.json)
+and applied to `main` and `staging` with `scripts/apply-branch-protection.sh`
+(`--dry-run` supported). The configuration requires:
+
+- All 6 reusable quality-gate contexts from `reusable-quality-gates.yml` plus
+  `Playwright E2E Tests` from `ci.yml`.
+- Two approvals, Code Owner review (`CODEOWNERS` enforces ownership of
+  `.github/workflows/`, `infrastructure/`, `scripts/`, `docker/`, security
+  files, and checkout-critical services), stale review dismissal, and last
+  push approval.
+- Linear history, conversation resolution, admin enforcement, and no force
+  pushes or branch deletions.
+
+Quality gates are blocking: `reusable-quality-gates.yml` and `ci.yml` must not
+use `continue-on-error: true` or `|| true` on required jobs. The
+`validate-infra` job runs `node scripts/verify-ci-governance.mjs`, which fails
+if any required context drifts from the workflow job names or a verification
+step is removed.
+
+---
+
+## 8. Progressive Delivery & Automated Rollback
+
+See [`docs/PROGRESSIVE-DELIVERY.md`](./PROGRESSIVE-DELIVERY.md) for the full
+canary and rollback specification. Summary:
+
+- `infrastructure/kubernetes/delivery` contains Argo Rollouts
+  `AnalysisTemplate`s (`success-rate`, `latency-p99`, `checkout-availability`)
+  and the `Rollout/larekmart-api-gateway` canary (10% → 25% → 50% → 75% → 100%)
+  routed through NGINX against the dedicated `larekmart-api-ingress`.
+- Failed analysis runs or `progressDeadlineAbort` automatically shift 100% of
+  traffic back to the stable ReplicaSet.
+- Manual rollback is handled by `scripts/rollback-deployment.sh`, which aborts
+  and undoes Argo Rollouts revisions or falls back to `kubectl rollout undo`
+  for plain Deployments.
+- CI validates the bundle with `node scripts/verify-progressive-delivery.mjs`
+  and shell-checks the rollback script.

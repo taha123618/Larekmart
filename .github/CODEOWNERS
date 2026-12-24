@@ -1,0 +1,26 @@
+# Larekmart CI/CD & Platform ownership — required reviews are enforced by
+# branch protection (infrastructure/ci/branch-protection.json).
+
+/.github/workflows/ @larekmart/platform
+/.github/CODEOWNERS @larekmart/platform
+/.github/copilot-instructions.md @larekmart/platform
+
+/infrastructure/ @larekmart/platform
+/scripts/ @larekmart/platform
+/docker/ @larekmart/platform
+/docker-compose*.yml @larekmart/platform
+/Caddyfile @larekmart/platform
+
+/apps/api-gateway/ @larekmart/checkout-platform
+/apps/order-service/ @larekmart/checkout-platform
+/apps/payment-service/ @larekmart/checkout-platform
+/apps/inventory-service/ @larekmart/checkout-platform
+/packages/inventory-db/ @larekmart/checkout-platform
+/packages/order-db/ @larekmart/checkout-platform
+/packages/kafka/ @larekmart/platform
+
+/docs/SECURITY* @larekmart/security
+/SECURITY.md @larekmart/security
+/.gitleaks.toml @larekmart/security
+/.semgrep.yml @larekmart/security
+/infrastructure/kubernetes/base/security/ @larekmart/security

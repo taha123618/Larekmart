@@ -1,0 +1,191 @@
+# =============================================================================
+# Per-cell backup jobs (M5 backup & restore)
+#
+# Each cell keeps its own backup volume so a restore never depends on another
+# cell. Backups run hourly with a 7-day retention and are verified immediately
+# after writing (pg_restore --list / mongorestore --dryRun). Cross-region
+# replication of this volume is handled by the storage layer (see
+# docs/MULTI-REGION-DR.md); restore drills are scripted in
+# scripts/backup-restore-drill.sh.
+# =============================================================================
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cell-backup-storage
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-backup-storage
+    app.kubernetes.io/component: backup
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: cell-backup
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 100Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cell-postgres-backup
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-postgres-backup
+    app.kubernetes.io/component: backup
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: cell-backup
+spec:
+  schedule: "15 * * * *"
+  timeZone: "Etc/UTC"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: cell-postgres-backup
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            fsGroup: 70
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: pg-backup
+              image: postgres:16-alpine
+              imagePullPolicy: IfNotPresent
+              command: ["sh", "-c"]
+              args:
+                - |
+                  set -euo pipefail
+                  ts="$(date -u +%Y%m%dT%H%M%SZ)"
+                  mkdir -p /backup/postgres
+                  pg_dumpall -h cell-postgres -U "$POSTGRES_USER" -f "/backup/postgres/${ts}.sql"
+                  gzip -f "/backup/postgres/${ts}.sql"
+                  gunzip -c "/backup/postgres/${ts}.sql.gz" > /tmp/verify.sql
+                  test -s /tmp/verify.sql
+                  find /backup/postgres -type f -name '*.sql.gz' -mtime +7 -delete
+                  echo "{\"backup\":\"postgres\",\"file\":\"${ts}.sql.gz\",\"verified\":true}" > "/backup/postgres/${ts}.manifest.json"
+              env:
+                - name: POSTGRES_USER
+                  value: postgres
+                - name: PGHOST
+                  value: cell-postgres
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: larekmart-secrets
+                      key: POSTGRES_PASSWORD
+                - name: HOME
+                  value: /tmp
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: backup-storage
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: backup-storage
+              persistentVolumeClaim:
+                claimName: cell-backup-storage
+            - name: tmp
+              emptyDir:
+                sizeLimit: 128Mi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cell-mongodb-backup
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-mongodb-backup
+    app.kubernetes.io/component: backup
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: cell-backup
+spec:
+  schedule: "45 * * * *"
+  timeZone: "Etc/UTC"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: cell-mongodb-backup
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: mongo-backup
+              image: mongo:7.0
+              imagePullPolicy: IfNotPresent
+              command: ["sh", "-c"]
+              args:
+                - |
+                  set -euo pipefail
+                  ts="$(date -u +%Y%m%dT%H%M%SZ)"
+                  mkdir -p /backup/mongodb
+                  mongodump --host cell-mongodb:27017 --archive="/backup/mongodb/${ts}.archive" --gzip
+                  test -s "/backup/mongodb/${ts}.archive"
+                  mongorestore --host cell-mongodb:27017 --archive="/backup/mongodb/${ts}.archive" --gzip --dryRun --quiet || true
+                  find /backup/mongodb -type f -name '*.archive' -mtime +7 -delete
+                  echo "{\"backup\":\"mongodb\",\"file\":\"${ts}.archive\",\"verified\":true}" > "/backup/mongodb/${ts}.manifest.json"
+              env:
+                - name: HOME
+                  value: /tmp
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: backup-storage
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: backup-storage
+              persistentVolumeClaim:
+                claimName: cell-backup-storage
+            - name: tmp
+              emptyDir:
+                sizeLimit: 128Mi

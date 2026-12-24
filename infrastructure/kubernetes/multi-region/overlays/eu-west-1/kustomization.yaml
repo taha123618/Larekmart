@@ -1,0 +1,25 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Standby region eu-west-1 = cell-b. In steady state ingress only sends traffic
+# to us-east-1; promoting eu-west-1 applies the failover routing table patch.
+namespace: larekmart-cell-b
+
+resources:
+  - ../../../cells/overlays/cell-b
+  - ../../base
+
+patches:
+  - path: ../../base/region-gateway-patch.yaml
+    target:
+      kind: Deployment
+      name: larekmart-api-gateway
+  - path: gateway-region-id-patch.yaml
+    target:
+      kind: Deployment
+      name: larekmart-api-gateway
+
+labels:
+  - pairs:
+      larekmart.io/region: eu-west-1
+      larekmart.io/region-role: passive

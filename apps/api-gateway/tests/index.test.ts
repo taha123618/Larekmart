@@ -14,6 +14,8 @@ import { runFeatureFlagsAdminTests } from "./integration/feature-flags-admin.tes
 import { runCanaryAdminTests } from "./integration/canary-admin.test.js";
 import { runDastSecurityTests } from "./security/dast.test.js";
 import { runHomeAggregationAndReadinessTests } from "./resilience/home-aggregation-and-readiness.test.js";
+import { runCellRouterTests } from "./unit/cell-router.test.js";
+import { runRegionRoutingTests } from "./unit/region-routing.test.js";
 
 async function main() {
   console.log("=================================================");
@@ -39,6 +41,8 @@ async function main() {
     await runCanaryAdminTests();
     await runDastSecurityTests();
     await runHomeAggregationAndReadinessTests();
+    await runCellRouterTests();
+    await runRegionRoutingTests();
 
     const elapsed = Date.now() - start;
     console.log("\n=================================================");

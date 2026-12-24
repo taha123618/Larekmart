@@ -9,7 +9,12 @@ import {
   requireSeller,
 } from "../auth/authorization.js";
 import { GATEWAY_HEADERS } from "@repo/types";
-import { gatewayProxyRequestsTotal } from "../observability/metrics.js";
+import {
+  gatewayProxyRequestsTotal,
+  gatewayCellRoutedRequestsTotal,
+  gatewayCellRoutingFallbackTotal,
+  gatewayRegionRoutedRequestsTotal,
+} from "../observability/metrics.js";
 import { resolveScopedRywClientId } from "../observability/route-label.js";
 import { circuitBreaker } from "../resilience/circuit-breaker.js";
 import {
@@ -19,12 +24,101 @@ import {
   DEFAULT_RYW_TTL_MS,
 } from "@repo/redis";
 import { redis } from "../utils/redis.js";
+import {
+  cellsRoutingEnabled,
+  extractCellRoutingInput,
+  getCellRouter,
+} from "../cells/index.js";
+import { getRegionRouter, regionsRoutingEnabled } from "../regions/index.js";
 
 export const NON_CRITICAL_SERVICES = new Set<string>([
   "review-service",
   "wishlist-service",
   "recommendation-service",
 ]);
+
+interface GatewayRoutingDecision {
+  url: string;
+  cellId?: string;
+  regionId?: string;
+  regionRole?: string;
+  failover?: boolean;
+}
+
+interface RoutedRequest extends FastifyRequest {
+  _gatewayRouting?: GatewayRoutingDecision;
+}
+
+/**
+ * Resolve the final upstream URL for a request through the regional routing
+ * layer (M5) and then the cell routing layer (M4). Resolution is cached on the
+ * request so preHandler, header rewriting and getUpstream agree and metrics are
+ * counted once.
+ */
+function resolveUpstreamForRequest(
+  request: FastifyRequest,
+  serviceName: string,
+  fallbackBase: string,
+): GatewayRoutingDecision {
+  const routed = request as RoutedRequest;
+  if (routed._gatewayRouting) return routed._gatewayRouting;
+  const decision: GatewayRoutingDecision = { url: fallbackBase };
+  const routingEnabled = cellsRoutingEnabled() || regionsRoutingEnabled();
+  if (!routingEnabled) {
+    routed._gatewayRouting = decision;
+    return decision;
+  }
+
+  const input = extractCellRoutingInput(request as any);
+  let baseUrl = fallbackBase;
+  const regionRouter = getRegionRouter();
+  if (regionRouter) {
+    try {
+      const region = regionRouter.resolveUpstream(input, serviceName, baseUrl);
+      baseUrl = region.url;
+      decision.url = baseUrl;
+      decision.regionId = region.regionId;
+      decision.regionRole = region.role;
+      decision.failover = region.failover;
+      gatewayRegionRoutedRequestsTotal.inc({
+        region: region.regionId,
+        service: String(serviceName),
+        role: region.role,
+        failover: region.failover ? "true" : "false",
+      });
+    } catch (err) {
+      logger.warn(
+        `Regional routing ownership error for ${serviceName}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  const cellRouter = getCellRouter();
+  if (cellRouter) {
+    const regionFilter = decision.regionId;
+    const cell = cellRouter.resolveUpstream(
+      input,
+      serviceName,
+      baseUrl,
+      regionFilter,
+    );
+    if (cell.cellId) {
+      baseUrl = cell.url;
+      decision.url = baseUrl;
+      decision.cellId = cell.cellId;
+      gatewayCellRoutedRequestsTotal.inc({
+        cell: cell.cellId,
+        service: String(serviceName),
+        reason: cell.reason,
+      });
+    } else {
+      gatewayCellRoutingFallbackTotal.inc({ service: String(serviceName) });
+    }
+  }
+
+  routed._gatewayRouting = decision;
+  return decision;
+}
 
 export async function registerProxyRoutes(
   fastify: FastifyInstance,
@@ -79,6 +173,12 @@ export async function registerProxyRoutes(
           await requireAuth(req, reply);
         }
 
+        // Resolve regional + cell upstream after identity verification so
+        // routing metrics and downstream headers reflect verified identity.
+        if (cellsRoutingEnabled() || regionsRoutingEnabled()) {
+          resolveUpstreamForRequest(req, route.serviceName, route.target);
+        }
+
         // Scoped Read-Your-Writes check: only for GET/HEAD reads on replica-backed services
         // with an explicit user/session/guest identity (avoids Redis round-trips on mutations,
         // non-replica services, and NAT IP collisions for anonymous traffic).
@@ -130,6 +230,15 @@ export async function registerProxyRoutes(
         originalReq as FastifyRequest & { _proxyStartMs?: number }
       )._proxyStartMs = Date.now();
 
+      const routing =
+        cellsRoutingEnabled() || regionsRoutingEnabled()
+          ? resolveUpstreamForRequest(
+              originalReq,
+              route.serviceName,
+              route.target,
+            )
+          : undefined;
+
       gatewayProxyRequestsTotal.inc({
         service: String(route.serviceName),
         method: originalReq.method,
@@ -170,6 +279,10 @@ export async function registerProxyRoutes(
       delete rewritten["x-force-primary"];
       delete rewritten["x-read-your-writes"];
       delete rewritten["x-session-claims"];
+      delete rewritten[GATEWAY_HEADERS.CELL_ID];
+      delete rewritten[GATEWAY_HEADERS.REGION_ID];
+      delete rewritten["x-cell-id"];
+      delete rewritten["x-region"];
       // x-db-lsn is an untrusted client header — only upstream service
       // responses (captured in onResponse) may establish an LSN baseline.
       delete rewritten[GATEWAY_HEADERS.DB_LSN];
@@ -202,6 +315,14 @@ export async function registerProxyRoutes(
 
       // Inject verified internal gateway secret for downstream services
       rewritten[GATEWAY_HEADERS.INTERNAL_SECRET] = env.INTERNAL_SERVICE_SECRET;
+
+      // Propagate gateway-resolved cell and region ownership headers.
+      if (routing?.cellId) {
+        rewritten[GATEWAY_HEADERS.CELL_ID] = routing.cellId;
+      }
+      if (routing?.regionId) {
+        rewritten[GATEWAY_HEADERS.REGION_ID] = routing.regionId;
+      }
 
       // Forward or inject W3C traceparent
       const traceparent =
@@ -273,6 +394,19 @@ export async function registerProxyRoutes(
       },
       preHandler: preHandler as any,
       replyOptions: {
+        ...(cellsRoutingEnabled() || regionsRoutingEnabled()
+          ? {
+              getUpstream: (
+                request: FastifyRequest<any, any, any>,
+                base: string,
+              ) =>
+                resolveUpstreamForRequest(
+                  request,
+                  route.serviceName,
+                  base || route.target,
+                ).url,
+            }
+          : {}),
         onError: (
           reply: FastifyReply<any, any, any, any>,
           { error }: { error: Error },

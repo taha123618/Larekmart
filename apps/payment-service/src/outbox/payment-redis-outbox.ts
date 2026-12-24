@@ -5,6 +5,11 @@ import { createLogger } from "@repo/monitoring";
 import { paymentMetrics } from "../observability/metrics.js";
 import { producer } from "../utils/kafka.js";
 import { redis } from "../utils/redis.js";
+import type { PaymentLedgerStore } from "../db/payment-ledger.store.js";
+import {
+  publishPaymentEventToDbOutbox,
+  sweepPaymentDbOutbox,
+} from "./payment-db-outbox.js";
 
 const logger = createLogger("payment-service:outbox");
 
@@ -46,17 +51,21 @@ export interface PaymentOutboxDeps {
   pendingKey?: string;
   deadKey?: string;
   maxAttempts?: number;
+  store?: PaymentLedgerStore;
+  eventKey?: string;
+  retryDelayMs?: number;
 }
 
 /**
- * Publishes a payment/refund/dispute event to Kafka with a durable State Redis
- * (`noeviction` + AOF) outbox fallback.
+ * Publishes a payment/refund/dispute event to Kafka through the durable
+ * PostgreSQL outbox (`payment_event_outbox`) by default.
  *
- * - Happy path: publishes directly to Kafka and returns `"published"`.
- * - Kafka outage: persists the serialized envelope into State Redis (`payment:outbox:pending`)
- *   and returns `"queued"` so verified Stripe webhook/refund events are never dropped.
- * - Dual outage (both Kafka and State Redis unavailable): throws so Stripe webhook returns
- *   HTTP 500, releases its idempotency lease, and lets Stripe retry delivery safely.
+ * - Production calls (no explicit test doubles) and any call supplying a
+ *   `store` or `eventKey` use the transactional PostgreSQL outbox so the event
+ *   survives Kafka outages and pod crashes with fenced, leader-swept delivery.
+ * - Callers that pass explicit `redisClient`/`kafkaProducer` doubles retain
+ *   the legacy State Redis list fallback so focused Redis outbox unit tests
+ *   remain isolated from PostgreSQL.
  */
 export async function publishPaymentEventDurably(
   topic: string,
@@ -64,6 +73,20 @@ export async function publishPaymentEventDurably(
   key?: string,
   deps: PaymentOutboxDeps = {},
 ): Promise<"published" | "queued"> {
+  const useDatabaseOutbox =
+    deps.store !== undefined ||
+    deps.eventKey !== undefined ||
+    (deps.redisClient === undefined && deps.kafkaProducer === undefined);
+  if (useDatabaseOutbox) {
+    return await publishPaymentEventToDbOutbox(topic, value, key, {
+      store: deps.store,
+      kafkaProducer: deps.kafkaProducer,
+      maxAttempts: deps.maxAttempts,
+      retryDelayMs: deps.retryDelayMs,
+      eventKey: deps.eventKey,
+    });
+  }
+
   const kafkaProducer = deps.kafkaProducer ?? producer;
   const redisClient = deps.redisClient ?? redis.client;
   const pendingKey = deps.pendingKey ?? PAYMENT_OUTBOX_PENDING_KEY;
@@ -206,9 +229,28 @@ export function startPaymentOutboxSweeper(
         PAYMENT_OUTBOX_LEADER_KEY,
         PAYMENT_OUTBOX_WORKER_ID,
         async () => {
+          try {
+            const dbResult = await sweepPaymentDbOutbox();
+            if (
+              dbResult.claimed > 0 ||
+              dbResult.published > 0 ||
+              dbResult.deadLettered > 0
+            ) {
+              logger.info(
+                "Drained PostgreSQL payment outbox events",
+                dbResult,
+              );
+            }
+          } catch (dbErr) {
+            logger.error(
+              "Error during payment PostgreSQL outbox sweep",
+              dbErr,
+            );
+          }
+
           const result = await sweepPaymentRedisOutbox();
           if (result.published > 0 || result.deadLettered > 0) {
-            logger.info("Drained buffered payment outbox events", result);
+            logger.info("Drained legacy Redis payment outbox events", result);
           }
         },
         { ttlMs: PAYMENT_OUTBOX_LEADER_TTL_MS },

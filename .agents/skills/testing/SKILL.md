@@ -111,7 +111,21 @@ pnpm lint
 
 # 9. Production builds
 pnpm build
+
+# 10. Hyperscale static verification gates (docs/HYPERSCALE-VALIDATION-EVIDENCE.md)
+bash scripts/verify-karpenter.sh
+node scripts/verify-capacity-budgets.mjs
+node scripts/verify-scaling-policies.mjs
+node scripts/verify-slo-and-chaos.mjs
+node scripts/verify-progressive-delivery.mjs
+node scripts/verify-benchmark-harness.mjs
+node scripts/verify-cells.mjs
+node scripts/verify-multi-region.mjs
+node scripts/verify-hyperscale-evidence.mjs
+node scripts/verify-ci-governance.mjs
 ```
+
+Hyperscale test suites and dry-runs that require a deployed cluster (load benchmarks, failover, restore drills) are executed manually and recorded under `infrastructure/evidence/`. Static verification scripts validate manifests, docs tokens, and evidence shape only — never report a runtime check as measured unless it was actually executed.
 
 ---
 
@@ -238,6 +252,8 @@ Before submitting or merging code changes:
 - [ ] Negative and boundary test cases are included for any new business logic.
 - [ ] Independent test fixtures with clean teardown (zero database pollution).
 - [ ] `pnpm audit:mlops` passes (K8s MLOps manifests, Trivy, `fraud-service` & `recommendation-service` ML suites, and Ruff lint) when touching AI/ML services.
+- [ ] Hyperscale static gates pass (`verify-karpenter.sh`, `verify-capacity-budgets.mjs`, `verify-scaling-policies.mjs`, `verify-slo-and-chaos.mjs`, `verify-progressive-delivery.mjs`, `verify-benchmark-harness.mjs`, `verify-cells.mjs`, `verify-multi-region.mjs`, `verify-hyperscale-evidence.mjs`, `verify-ci-governance.mjs`) when touching infrastructure, delivery, or docs.
+- [ ] Benchmark/evidence output distinguishes measured results from `runtime-validation-required` status; no fabricated metrics.
 - [ ] **Architecture & Cross-Language Contract Gates**:
   - `pnpm --filter @repo/kafka test` passes all 10 suites including `partition-keda-alignment.test.ts`, `cross-language-contracts.test.ts`, `outbox-cdc-consistency.test.ts`, and `architecture-governance.test.ts`.
   - `pnpm --filter @repo/monitoring test` passes `metrics-cardinality.test.ts`.

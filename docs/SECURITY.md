@@ -175,3 +175,11 @@ The centralized API Gateway (`apps/api-gateway`, Fastify 5 on port 8080/8090) se
 ## 11. Comprehensive Security Audit Report
 
 For an in-depth, code-level vulnerability analysis, IDOR inspection, and defense-in-depth verification across all 26 microservices and frontends, consult the dedicated [Comprehensive Security Audit Report](SECURITY-AUDIT-REPORT.md).
+
+## 12. Cell, Region & Environment Hygiene
+
+- **Topology headers (`x-cell-id`, `x-region`)**: these are trust-boundary headers like `x-user-id`. `api-gateway` strips client-supplied values on ingress and injects them only from trusted routing configuration (`CELL_ROUTING_TABLE*`, `REGION_ROUTING_TABLE*`).
+- **Routing table trust**: cell and region routing tables are operator-controlled configuration, never client input. Validate routing-table paths and weights at startup and fail closed when enabled but unreadable.
+- **Cross-cell / cross-region boundaries**: internal service endpoints remain protected by constant-time `x-internal-secret` verification; replication and failover scripts run with least-privilege credentials and must not log secrets.
+- **Environment hygiene**: new environment variables are added to the owning `.env.example` with safe defaults (secret/optional values commented) and synced append-only into local `.env` files without printing or overwriting existing values. Never commit real credentials for regional or cell manifests.
+- **Evidence & validation**: security-relevant runtime validations (failover drills, canary gates, benchmark measurements) must be executed and recorded under `infrastructure/evidence/`; unexecuted items are marked `runtime-validation-required` per [HYPERSCALE-VALIDATION-EVIDENCE.md](HYPERSCALE-VALIDATION-EVIDENCE.md).

@@ -39,3 +39,12 @@ pnpm --filter @repo/catalog-db db:migrate
 # Type Check
 pnpm --filter @repo/catalog-db check-types
 ```
+
+## Pool & Read Replica Configuration
+
+See `.env.example` for defaults:
+
+- `DATABASE_READ_REPLICA_URL` (optional, commented) — read-replica connection used by `readPrisma`; falls back to `DATABASE_URL` when unset.
+- `PRISMA_CONNECTION_LIMIT` (default `10`) and `PRISMA_POOL_TIMEOUT` (default `15`) — Prisma connection pool sizing, kept within the PgBouncer budget.
+
+See [docs/DATA-PLANE-SCALING.md](../../docs/DATA-PLANE-SCALING.md) for the connection-budget model.

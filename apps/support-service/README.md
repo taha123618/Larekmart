@@ -51,3 +51,7 @@ pnpm --filter support-service test
 # Type-check
 pnpm --filter support-service check-types
 ```
+
+## Environment Variables
+
+See `.env.example` for defaults. New/updated keys: `CORS_ORIGIN` and commented `CLERK_JWT_KEY` / `CLERK_JWT_HMAC_KEY` overrides for direct Bearer token verification.

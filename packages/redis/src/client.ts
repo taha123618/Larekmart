@@ -1,5 +1,59 @@
 import { Redis } from "ioredis";
-import type { RedisClientConfig, RedisLogger } from "./types.js";
+import type {
+  RedisClientConfig,
+  RedisLogger,
+  RedisSentinelNode,
+} from "./types.js";
+
+/**
+ * Parses a comma-separated Sentinel address list (`host:port,host:port`).
+ * Accepts optional `redis://` / `rediss://` scheme prefixes and throws on any
+ * malformed entry so a typo fails fast at startup instead of silently falling
+ * back to a single node.
+ */
+export function parseRedisSentinelUrls(
+  raw: string | null | undefined,
+): RedisSentinelNode[] {
+  if (!raw) return [];
+  const nodes: RedisSentinelNode[] = [];
+  for (const entry of raw.split(",")) {
+    const trimmed = entry.trim();
+    if (!trimmed) continue;
+    const withoutScheme = trimmed.replace(/^rediss?:\/\//, "");
+    const [host, portPart, ...rest] = withoutScheme.split(":");
+    const port = Number(portPart);
+    if (
+      !host ||
+      rest.length > 0 ||
+      !Number.isInteger(port) ||
+      port <= 0 ||
+      port > 65535
+    ) {
+      throw new Error(`Invalid Redis Sentinel address: "${trimmed}"`);
+    }
+    nodes.push({ host, port });
+  }
+  return nodes;
+}
+
+/**
+ * Resolves the State Redis connection config from environment variables,
+ * preferring Sentinel HA (`REDIS_STATE_SENTINELS` + `REDIS_STATE_SENTINEL_NAME`)
+ * over a direct URL.
+ */
+export function resolveStateRedisConfig(
+  env: Record<string, string | undefined> = process.env,
+): RedisClientConfig {
+  const url = env.REDIS_STATE_URL ?? env.REDIS_URL ?? "redis://localhost:6379";
+  const sentinels = parseRedisSentinelUrls(env.REDIS_STATE_SENTINELS);
+  if (sentinels.length === 0) return { url };
+  return {
+    url,
+    sentinels,
+    sentinelName: env.REDIS_STATE_SENTINEL_NAME ?? "mymaster",
+    sentinelPassword: env.REDIS_STATE_SENTINEL_PASSWORD,
+  };
+}
 
 /**
  * Per-process singleton map so each unique URL gets exactly one connection.
@@ -34,30 +88,55 @@ export function createRedisClient(
   const maxDelay = config.maxRetryDelayMs ?? 5000;
   const prefix = config.serviceName ? `[${config.serviceName}] ` : "";
 
-  const client = new Redis(config.url, {
-    lazyConnect: false,
-    maxRetriesPerRequest: 2,
-    enableReadyCheck: true,
-    retryStrategy(times: number) {
-      if (Number.isFinite(maxRetries) && times > maxRetries) {
-        log.warn(
-          `${prefix}Redis retry limit (${maxRetries}) reached; stopping reconnect`,
-          {
-            url: config.url,
-            attempts: times,
-          },
-        );
-        return null;
-      }
-      const delay = Math.min(times * 200, maxDelay);
-      if (times <= 5 || times % 10 === 0) {
-        log.warn(`${prefix}Redis reconnecting in ${delay}ms`, {
-          attempt: times,
-        });
-      }
-      return delay;
-    },
-  });
+  const client = config.sentinels?.length
+    ? new Redis({
+        sentinels: config.sentinels,
+        name: config.sentinelName ?? "mymaster",
+        sentinelPassword: config.sentinelPassword,
+        lazyConnect: false,
+        maxRetriesPerRequest: 2,
+        enableReadyCheck: true,
+        retryStrategy(times: number) {
+          if (Number.isFinite(maxRetries) && times > maxRetries) {
+            log.warn(
+              `${prefix}Redis Sentinel retry limit (${maxRetries}) reached; stopping reconnect`,
+              { url: config.url, attempts: times },
+            );
+            return null;
+          }
+          const delay = Math.min(times * 200, maxDelay);
+          if (times <= 5 || times % 10 === 0) {
+            log.warn(`${prefix}Redis Sentinel reconnecting in ${delay}ms`, {
+              attempt: times,
+            });
+          }
+          return delay;
+        },
+      })
+    : new Redis(config.url, {
+        lazyConnect: false,
+        maxRetriesPerRequest: 2,
+        enableReadyCheck: true,
+        retryStrategy(times: number) {
+          if (Number.isFinite(maxRetries) && times > maxRetries) {
+            log.warn(
+              `${prefix}Redis retry limit (${maxRetries}) reached; stopping reconnect`,
+              {
+                url: config.url,
+                attempts: times,
+              },
+            );
+            return null;
+          }
+          const delay = Math.min(times * 200, maxDelay);
+          if (times <= 5 || times % 10 === 0) {
+            log.warn(`${prefix}Redis reconnecting in ${delay}ms`, {
+              attempt: times,
+            });
+          }
+          return delay;
+        },
+      });
 
   client.on("connect", () => {
     log.info(`${prefix}Redis connected`, { url: config.url });
@@ -154,4 +233,18 @@ export async function checkRedisConnection(client: Redis): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Returns true when an ioredis client is ready or still establishing its initial
+ * connection. Commands issued while `wait`, `connecting` or `connect` queue
+ * inside ioredis and resolve once connected, so correctness-critical paths
+ * (idempotency locks, distributed locks) must not skip Redis merely because the
+ * first handshake has not completed yet.
+ */
+export function isRedisClientUsable(
+  client: Pick<Redis, "status"> | null | undefined,
+): boolean {
+  if (!client) return false;
+  return ["ready", "connect", "connecting", "wait"].includes(client.status);
 }

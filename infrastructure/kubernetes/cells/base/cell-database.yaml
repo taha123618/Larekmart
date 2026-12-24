@@ -1,0 +1,502 @@
+# =============================================================================
+# Per-cell independent databases
+#
+# Each cell owns its PostgreSQL primary + PgBouncer pooler and its MongoDB
+# replica set. Cell-scoped durable ledgers (inventory, orders, payments) are
+# written only to the owning cell database. Regional DR replicates these
+# databases asynchronously (see docs/MULTI-REGION-DR.md).
+# =============================================================================
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: cell-postgres
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-postgres
+    app.kubernetes.io/component: database
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: cell-database
+spec:
+  serviceName: cell-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cell-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cell-postgres
+        app.kubernetes.io/component: database
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: postgres
+              containerPort: 5432
+              protocol: TCP
+          env:
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_DB
+              value: inventory_db
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: larekmart-secrets
+                  key: POSTGRES_PASSWORD
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            initialDelaySeconds: 20
+            periodSeconds: 15
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 50Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cell-postgres
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-postgres
+    larekmart.io/component: cell-database
+spec:
+  clusterIP: None
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+  selector:
+    app.kubernetes.io/name: cell-postgres
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cell-pgbouncer
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-pgbouncer
+    app.kubernetes.io/component: database-pooler
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: cell-database
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cell-pgbouncer
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cell-pgbouncer
+        app.kubernetes.io/component: database-pooler
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: pgbouncer
+          image: edoburu/pgbouncer:v1.23.1-p2
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: pgbouncer
+              containerPort: 6432
+              protocol: TCP
+          env:
+            - name: DB_HOST
+              value: cell-postgres.larekmart-cell.svc.cluster.local
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_USER
+              value: postgres
+            - name: DB_NAME
+              value: inventory_db
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: larekmart-secrets
+                  key: POSTGRES_PASSWORD
+            - name: POOL_MODE
+              value: transaction
+            - name: MAX_CLIENT_CONN
+              value: "200"
+            - name: DEFAULT_POOL_SIZE
+              value: "20"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          livenessProbe:
+            tcpSocket:
+              port: 6432
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            tcpSocket:
+              port: 6432
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cell-pgbouncer
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-pgbouncer
+    larekmart.io/component: cell-database
+spec:
+  type: ClusterIP
+  ports:
+    - name: pgbouncer
+      port: 6432
+      targetPort: 6432
+  selector:
+    app.kubernetes.io/name: cell-pgbouncer
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: cell-mongodb
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-mongodb
+    app.kubernetes.io/component: database
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: cell-database
+spec:
+  serviceName: cell-mongodb
+  replicas: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cell-mongodb
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cell-mongodb
+        app.kubernetes.io/component: database
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mongodb
+          image: mongo:7.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - mongod
+            - --replSet
+            - cell-rs
+            - --bind_ip_all
+          ports:
+            - name: mongodb
+              containerPort: 27017
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          livenessProbe:
+            tcpSocket:
+              port: 27017
+            initialDelaySeconds: 20
+            periodSeconds: 15
+          readinessProbe:
+            tcpSocket:
+              port: 27017
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 30Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cell-mongodb
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-mongodb
+    larekmart.io/component: cell-database
+spec:
+  clusterIP: None
+  ports:
+    - name: mongodb
+      port: 27017
+      targetPort: 27017
+  selector:
+    app.kubernetes.io/name: cell-mongodb
+---
+# Cell-local MySQL (tax-service, return-service)
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: cell-mysql
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-mysql
+    app.kubernetes.io/component: database
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: cell-database
+spec:
+  serviceName: cell-mysql
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cell-mysql
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cell-mysql
+        app.kubernetes.io/component: database
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mysql
+          image: mysql:8.4
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: mysql
+              containerPort: 3306
+              protocol: TCP
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: larekmart-secrets
+                  key: MYSQL_PASSWORD
+            - name: MYSQL_DATABASE
+              value: larekmart_cell
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 3Gi
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\""]
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\""]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cell-mysql
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-mysql
+    larekmart.io/component: cell-database
+spec:
+  clusterIP: None
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: 3306
+  selector:
+    app.kubernetes.io/name: cell-mysql
+---
+# Cell-local OpenSearch (search-service)
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: cell-opensearch
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-opensearch
+    app.kubernetes.io/component: database
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: cell-database
+spec:
+  serviceName: cell-opensearch
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cell-opensearch
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cell-opensearch
+        app.kubernetes.io/component: database
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: opensearch
+          image: opensearchproject/opensearch:2.17.1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 9200
+              protocol: TCP
+            - name: transport
+              containerPort: 9300
+              protocol: TCP
+          env:
+            - name: discovery.type
+              value: single-node
+            - name: plugins.security.disabled
+              value: "true"
+            - name: OPENSEARCH_JAVA_OPTS
+              value: "-Xms512m -Xmx512m"
+            - name: OPENSEARCH_INITIAL_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: larekmart-secrets
+                  key: OPENSEARCH_INITIAL_ADMIN_PASSWORD
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          livenessProbe:
+            tcpSocket:
+              port: 9200
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          readinessProbe:
+            tcpSocket:
+              port: 9200
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /usr/share/opensearch/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 40Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cell-opensearch
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-opensearch
+    larekmart.io/component: cell-database
+spec:
+  clusterIP: None
+  ports:
+    - name: http
+      port: 9200
+      targetPort: 9200
+  selector:
+    app.kubernetes.io/name: cell-opensearch

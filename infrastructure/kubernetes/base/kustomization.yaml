@@ -8,6 +8,7 @@ resources:
   - namespace.yaml
   - configmaps/common-config.yaml
   - configmaps/redis-cluster-config.yaml
+  - configmaps/workload-connection-budgets.yaml
   - secrets/secret-templates.yaml
   - secrets/secret-store.yaml
   - secrets/external-secrets.yaml
@@ -47,6 +48,8 @@ resources:
   - autoscaling/hpa.yaml
   - autoscaling/keda-scaledobjects.yaml
   - autoscaling/karpenter-nodepool.yaml
+  - autoscaling/prometheus-adapter.yaml
+  - observability/slo-prometheus-rules.yaml
   - pdb/pod-disruption-budgets.yaml
   - rbac/service-accounts.yaml
   - security/kyverno-policies.yaml
@@ -56,11 +59,17 @@ resources:
   - mlops/mlflow-server.yaml
   - mlops/retraining-cronjobs.yaml
   - messaging/kafka-cluster.yaml
+  - messaging/kafka-topics.yaml
   - messaging/schema-registry.yaml
   - messaging/debezium-cdc.yaml
   - data/redis-state.yaml
+  - data/redis-cluster.yaml
   - data/pgbouncer.yaml
+  - data/pgbouncer-read.yaml
   - data/postgres-read-replica.yaml
+  - data/partition-maintenance-cronjob.yaml
+  - data/mongodb-sharded.yaml
+  - data/mongodb-sharding-init.yaml
 
 labels:
   - pairs:

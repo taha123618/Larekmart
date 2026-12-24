@@ -1,0 +1,303 @@
+# =============================================================================
+# Redis Cluster (sharded cache plane, 6 pods = 3 primaries + 3 replicas)
+#
+# Reuses `larekmart-redis-cluster-config` (cluster-enabled yes, noeviction-safe
+# volatile-ttl cache policy, AOF everysec). Keys must use the `{hashTag}`
+# convention from @repo/redis so multi-key operations stay on one slot.
+#
+# A one-shot init Job forms the cluster once all six pods answer PING. The Job
+# is idempotent: it exits early when `cluster_state:ok`.
+#
+# NOTE: This workload runs alongside the legacy single-master `redis-master`
+# during migration. Services using slot-aligned keys can switch their cache
+# endpoint to `redis-cluster-0..2.redis-cluster-headless:6379` when cut over.
+# =============================================================================
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis-cluster
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: redis-cluster
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: cache-cluster
+spec:
+  serviceName: redis-cluster-headless
+  replicas: 6
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: redis-cluster
+  template:
+    metadata:
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9122"
+        prometheus.io/path: "/metrics"
+      labels:
+        app.kubernetes.io/name: redis-cluster
+        app.kubernetes.io/part-of: larekmart
+        app.kubernetes.io/component: cache-cluster
+    spec:
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: redis-cluster
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: redis-cluster
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis-cluster
+          image: redis:7.4-alpine
+          imagePullPolicy: IfNotPresent
+          args:
+            - /etc/redis/redis-cluster.conf
+            - --dir
+            - /data
+            - --cluster-announce-hostname
+            - $(POD_NAME).redis-cluster-headless.larekmart.svc.cluster.local
+            - --cluster-preferred-endpoint-type
+            - hostname
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          ports:
+            - name: client
+              containerPort: 6379
+              protocol: TCP
+            - name: gossip
+              containerPort: 16379
+              protocol: TCP
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          livenessProbe:
+            exec:
+              command: ["redis-cli", "-p", "6379", "ping"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "redis-cli -p 6379 ping | grep -q PONG"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+          volumeMounts:
+            - name: redis-cluster-data
+              mountPath: /data
+            - name: redis-cluster-config
+              mountPath: /etc/redis
+              readOnly: true
+        - name: redis-cluster-exporter
+          image: oliver006/redis_exporter:v1.62.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: REDIS_ADDR
+              value: "redis://127.0.0.1:6379"
+            - name: REDIS_EXPORTER_WEB_LISTEN_ADDRESS
+              value: ":9122"
+            - name: REDIS_EXPORTER_IS_CLUSTER
+              value: "true"
+          ports:
+            - name: metrics
+              containerPort: 9122
+              protocol: TCP
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+      volumes:
+        - name: redis-cluster-config
+          configMap:
+            name: larekmart-redis-cluster-config
+            items:
+              - key: redis-cluster.conf
+                path: redis-cluster.conf
+  volumeClaimTemplates:
+    - metadata:
+        name: redis-cluster-data
+        labels:
+          app.kubernetes.io/name: redis-cluster
+          app.kubernetes.io/part-of: larekmart
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-cluster-headless
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: redis-cluster
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: cache-cluster
+spec:
+  type: ClusterIP
+  clusterIP: None
+  publishNotReadyAddresses: true
+  ports:
+    - name: client
+      port: 6379
+      targetPort: 6379
+      protocol: TCP
+    - name: gossip
+      port: 16379
+      targetPort: 16379
+      protocol: TCP
+    - name: metrics
+      port: 9122
+      targetPort: 9122
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: redis-cluster
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-cluster
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: redis-cluster
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: cache-cluster
+spec:
+  type: ClusterIP
+  ports:
+    - name: client
+      port: 6379
+      targetPort: 6379
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: redis-cluster
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: redis-cluster-pdb
+  namespace: larekmart
+spec:
+  minAvailable: 4
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: redis-cluster
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: redis-cluster-init
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: redis-cluster-init
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: cache-cluster-bootstrap
+spec:
+  ttlSecondsAfterFinished: 600
+  backoffLimit: 6
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: redis-cluster-init
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cluster-init
+          image: redis:7.4-alpine
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+              NODES=""
+              for i in 0 1 2 3 4 5; do
+                NODES="$NODES redis-cluster-$i.redis-cluster-headless.larekmart.svc.cluster.local:6379"
+              done
+              for i in 0 1 2 3 4 5; do
+                until redis-cli -h "redis-cluster-$i.redis-cluster-headless.larekmart.svc.cluster.local" -p 6379 ping | grep -q PONG; do
+                  echo "waiting for redis-cluster-$i"
+                  sleep 3
+                done
+              done
+              STATE="$(redis-cli -h redis-cluster-0.redis-cluster-headless.larekmart.svc.cluster.local -p 6379 cluster info | grep cluster_state | tr -d '\r' | cut -d: -f2)"
+              if [ "$STATE" = "ok" ]; then
+                echo "Redis cluster already formed"
+                exit 0
+              fi
+              KNOWN="$(redis-cli -h redis-cluster-0.redis-cluster-headless.larekmart.svc.cluster.local -p 6379 cluster nodes | wc -l)"
+              if [ "$KNOWN" -gt 0 ]; then
+                echo "Cluster partially formed ($KNOWN nodes); waiting for operator repair"
+                exit 0
+              fi
+              redis-cli --cluster create $NODES --cluster-replicas 1 --cluster-yes
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi

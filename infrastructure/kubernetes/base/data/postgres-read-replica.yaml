@@ -1,13 +1,16 @@
 # =============================================================================
-# PostgreSQL Read Replica (Streaming Replication)
+# PostgreSQL Read Replicas (Streaming Replication, horizontally scaled)
 #
-# Provides a read-only replica for high read-to-write ratio projections
+# Provides read-only replicas for high read-to-write ratio projections
 # (catalog-service, search-service, user-service read paths). Primary writes
-# flow through PgBouncer on :6432; read queries route to this replica via the
-# `postgres-read` Service on :5432.
+# flow through PgBouncer on :6432; read queries route through the read pooler
+# `pgbouncer-read` (:6433) which fans out across this replica StatefulSet via
+# the headless `postgres-read` Service on :5432.
 #
-# Replication is configured via `primary_conninfo` / `primary_slot_name` and
-# requires the primary to expose a replication slot named `catalog_read_replica`.
+# Replication is configured via primary_conninfo written by `pg_basebackup -R`.
+# Each replica streams independently; configure `PRIMARY_REPLICATION_SLOT` only
+# when the primary has pre-created per-replica physical slots (slots are 1:1,
+# so replicas must not share a slot name).
 # =============================================================================
 apiVersion: apps/v1
 kind: StatefulSet
@@ -20,7 +23,8 @@ metadata:
     app.kubernetes.io/component: database-read-replica
 spec:
   serviceName: postgres-read
-  replicas: 1
+  replicas: 2
+  podManagementPolicy: Parallel
   selector:
     matchLabels:
       app.kubernetes.io/name: postgres-read-replica
@@ -31,6 +35,20 @@ spec:
         app.kubernetes.io/part-of: larekmart
         app.kubernetes.io/component: database-read-replica
     spec:
+      terminationGracePeriodSeconds: 60
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgres-read-replica
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgres-read-replica
       securityContext:
         runAsNonRoot: true
         runAsUser: 999
@@ -64,17 +82,29 @@ spec:
                 configMapKeyRef:
                   name: larekmart-common-config
                   key: POSTGRES_HOST
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: PRIMARY_REPLICATION_SLOT
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-workload-connection-budgets
+                  key: POSTGRES_REPLICA_SLOT_PREFIX
+                  optional: true
           command:
             - /bin/sh
             - -c
             - |
               if [ ! -s "$PGDATA/PG_VERSION" ]; then
                 PGPASSWORD="$POSTGRES_PASSWORD" pg_basebackup -h "$PRIMARY_HOST" -p 5432 -U "$POSTGRES_USER" -D "$PGDATA" -Fp -Xs -P -R;
-                echo "primary_conninfo = 'host=$PRIMARY_HOST port=5432 user=$POSTGRES_USER password=$POSTGRES_PASSWORD application_name=postgres-read-replica'" >> "$PGDATA/postgresql.auto.conf";
-                echo "primary_slot_name = 'catalog_read_replica'" >> "$PGDATA/postgresql.auto.conf";
+                echo "primary_conninfo = 'host=$PRIMARY_HOST port=5432 user=$POSTGRES_USER password=$POSTGRES_PASSWORD application_name=$POD_NAME'" >> "$PGDATA/postgresql.auto.conf";
+                if [ -n "$PRIMARY_REPLICATION_SLOT" ]; then
+                  echo "primary_slot_name = '${PRIMARY_REPLICATION_SLOT}${POD_NAME}'" >> "$PGDATA/postgresql.auto.conf";
+                fi;
                 echo "hot_standby = on" >> "$PGDATA/postgresql.auto.conf";
               fi;
-              exec docker-entrypoint.sh postgres -c max_connections=200 -c shared_buffers=256MB
+              exec docker-entrypoint.sh postgres -c max_connections=200 -c shared_buffers=256MB -c hot_standby_feedback=on
           securityContext:
             privileged: false
             runAsNonRoot: true
@@ -99,7 +129,10 @@ spec:
             timeoutSeconds: 5
           readinessProbe:
             exec:
-              command: ["pg_isready", "-U", "postgres"]
+              command:
+                - /bin/sh
+                - -c
+                - "pg_isready -U postgres -d postgres && PGPASSWORD=$POSTGRES_PASSWORD psql -h 127.0.0.1 -U \"$POSTGRES_USER\" -d postgres -tAc 'SELECT pg_is_in_recovery()' | grep -q t"
             initialDelaySeconds: 10
             periodSeconds: 5
             timeoutSeconds: 3
@@ -133,6 +166,8 @@ metadata:
     app.kubernetes.io/component: database-read-replica
 spec:
   type: ClusterIP
+  clusterIP: None
+  publishNotReadyAddresses: true
   ports:
     - name: postgres
       port: 5432

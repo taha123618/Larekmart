@@ -4,6 +4,7 @@ import {
   commitIdempotencyResponse,
   releaseIdempotencyLock,
   computeRequestHash,
+  isRedisClientUsable,
   type IdempotentResponse,
 } from "@repo/redis";
 import { stateRedis } from "../utils/redis.js";
@@ -38,10 +39,7 @@ export function idempotencyMiddleware(
     }
 
     // Gracefully bypass if State Redis is not operational
-    if (
-      stateRedis.client.status !== "ready" &&
-      stateRedis.client.status !== "connect"
-    ) {
+    if (!isRedisClientUsable(stateRedis.client)) {
       await next();
       return;
     }
@@ -51,7 +49,7 @@ export function idempotencyMiddleware(
     const idempotencyKey = stateRedis.keys.simple(
       `${prefix}${identity}:${rawKey.trim()}`,
     );
-    const requestHash = computeRequestHash(ctx.request.body ?? {});
+    const requestHash = computeRequestHash(ctx.request?.body ?? {});
 
     const lockResult = await acquireIdempotencyLock(
       stateRedis.client,

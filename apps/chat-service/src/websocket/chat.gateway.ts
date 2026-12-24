@@ -8,6 +8,11 @@ import { safeTimingCompare } from "../middleware/auth.middleware.js";
 import { PresenceService } from "./presence.service.js";
 import { ConversationService } from "../services/conversation.service.js";
 import { MessageService } from "../services/message.service.js";
+import {
+  recordConnectionClosed,
+  recordConnectionOpened,
+  recordMessageSent,
+} from "../observability/metrics.js";
 
 interface JwtClaims {
   sub?: string;
@@ -195,6 +200,8 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
     const userId = socket.data.userId as string;
     const role = socket.data.role as string;
 
+    recordConnectionOpened();
+
     // Track presence
     await PresenceService.setUserOnline(userId);
     socket.join(`user:${userId}`);
@@ -274,6 +281,7 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
             "message:created",
             created,
           );
+          recordMessageSent();
           callback?.({ success: true, message: created });
         } catch (err: any) {
           callback?.({ error: err.message });
@@ -324,6 +332,7 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
 
     // Disconnect
     socket.on("disconnect", async () => {
+      recordConnectionClosed();
       await PresenceService.setUserOffline(userId);
       for (const convId of convIds) {
         io?.to(`conv:${convId}`).emit("presence:updated", {

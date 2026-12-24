@@ -1630,3 +1630,11 @@ All outbox-backed producers share identical durability semantics (`acks=all`, at
 > Consumers default to `fromBeginning: false` (explicitly opt-in via `KAFKA_FROM_BEGINNING=true`
 > or per-topic `fromBeginning: true` for backfill/read-model rebuilders). Keep consumers
 > idempotent and defensive about missing or legacy fields during replay or schema evolution.
+
+## Tiered Retention & Hyperscale Consumers (M1–M2)
+
+- **Tiered retention**: high-volume domain topics use per-tier retention overrides configured via `KAFKA_*_RETENTION_MS` variables in the root `.env.example` (see `docs/DATA-PLANE-SCALING.md`). Broker defaults apply when the override is unset.
+- **Consumer scaling**: Kafka consumer groups scale on lag through KEDA `ScaledObject`s; poison pills are isolated to the DLQ so lag-driven scale-out cannot amplify a failing consumer.
+- **Transactional outbox & inbox**: `order-service` and `payment-service` persist outbox/inbox state in their primary databases (`OUTBOX_BATCH_SIZE`, `OUTBOX_POLL_INTERVAL_MS`, `PAYMENT_DB_OUTBOX_*`, `PAYMENT_WEBHOOK_INBOX_LEASE_MS`) to guarantee exactly-once effects across retries.
+- **Seller-order projection**: `order-service` emits seller-order projections controlled by `ORDER_SELLER_PROJECTION_ENABLED` for seller analytics and hyperscale read paths.
+- **Cross-cell / cross-region replication**: reconciliation consumers handle cross-cell and active-passive regional convergence; see `docs/CELL-ARCHITECTURE.md` and `docs/MULTI-REGION-DR.md`.

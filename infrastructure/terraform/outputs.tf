@@ -42,3 +42,18 @@ output "waf_acl_arn" {
   description = "ARN of the AWS WAF v2 Web ACL protecting ingress"
   value       = module.security.waf_acl_arn
 }
+
+output "karpenter_controller_role_arn" {
+  description = "IAM role ARN bound to the Karpenter controller ServiceAccount"
+  value       = var.enable_karpenter ? module.karpenter[0].controller_role_arn : null
+}
+
+output "karpenter_node_role_name" {
+  description = "IAM role name assumed by Karpenter-provisioned EC2 nodes"
+  value       = var.enable_karpenter ? module.karpenter[0].node_role_name : null
+}
+
+output "karpenter_node_instance_profile_name" {
+  description = "Instance profile attached to Karpenter-provisioned EC2 nodes"
+  value       = var.enable_karpenter ? module.karpenter[0].node_instance_profile_name : null
+}

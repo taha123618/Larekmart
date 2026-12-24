@@ -344,28 +344,76 @@ export function getTopicReplicationFactor(brokerCount: number): number {
   return Math.min(3, normalizedBrokers);
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Returns the event retention window (ms) for a topic tier.
+ *
+ * Budgets are deliberately bounded so broker disk capacity stays predictable
+ * under flash-sale bursts:
+ *   - Tier 1 transactional/saga topics: 7 days (replay + DLQ investigation)
+ *   - Tier 2 clickstream/telemetry topics: 3 days (high volume, low replay value)
+ *   - Tier 3 operational topics: 7 days
+ *   - Default/admin topics: 3 days
+ *   - DLQ topics: 14 days (operator replay window)
+ */
+export function getTopicRetentionMs(topic: string): number {
+  const isDlq = /\.dlq$|dead-letter/i.test(topic);
+  if (isDlq) {
+    return (
+      Number(process.env.KAFKA_DLQ_RETENTION_MS) || 14 * DAY_MS
+    );
+  }
+  if (TIER_1_TOPICS.has(topic)) {
+    return Number(process.env.KAFKA_TIER1_RETENTION_MS) || 7 * DAY_MS;
+  }
+  if (TIER_2_TOPICS.has(topic)) {
+    return Number(process.env.KAFKA_TIER2_RETENTION_MS) || 3 * DAY_MS;
+  }
+  if (TIER_3_TOPICS.has(topic)) {
+    return Number(process.env.KAFKA_TIER3_RETENTION_MS) || 7 * DAY_MS;
+  }
+  return Number(process.env.KAFKA_DEFAULT_RETENTION_MS) || 3 * DAY_MS;
+}
+
 /**
  * Returns broker durability topic configs paired with the replication factor.
  * Enforces `min.insync.replicas=2` whenever `replicationFactor >= 3` (or an explicit
  * `KAFKA_MIN_INSYNC_REPLICAS` override) so `acks=all` producers guarantee quorum writes.
+ *
+ * When `topic` is supplied, tier-specific retention and segment budgets are
+ * appended so every topic created through this path inherits capacity limits.
  */
 export function getTopicConfigEntries(
   replicationFactor: number,
+  topic?: string,
 ): Array<{ name: string; value: string }> {
+  const entries: Array<{ name: string; value: string }> = [];
   const envOverride = process.env.KAFKA_MIN_INSYNC_REPLICAS;
   if (envOverride !== undefined && envOverride.trim() !== "") {
     const parsed = Number.parseInt(envOverride, 10);
     if (Number.isFinite(parsed) && parsed >= 1) {
       const clamped = Math.min(parsed, Math.max(1, replicationFactor));
-      return [{ name: "min.insync.replicas", value: String(clamped) }];
+      entries.push({ name: "min.insync.replicas", value: String(clamped) });
+    }
+  } else if (replicationFactor >= 3) {
+    entries.push({ name: "min.insync.replicas", value: "2" });
+  }
+
+  if (topic) {
+    entries.push({
+      name: "retention.ms",
+      value: String(getTopicRetentionMs(topic)),
+    });
+    entries.push({ name: "cleanup.policy", value: "delete" });
+    // 256MB segments bound per-segment index memory and speed up retention
+    // deletion for high-velocity tiers; smaller tiers keep broker defaults.
+    if (TIER_1_TOPICS.has(topic) || TIER_2_TOPICS.has(topic)) {
+      entries.push({ name: "segment.bytes", value: "268435456" });
     }
   }
 
-  if (replicationFactor >= 3) {
-    return [{ name: "min.insync.replicas", value: "2" }];
-  }
-
-  return [];
+  return entries;
 }
 
 export async function initializeTopics(): Promise<void> {
@@ -393,10 +441,13 @@ export async function initializeTopics(): Promise<void> {
     }
 
     const replicationFactor = getTopicReplicationFactor(brokerCount);
-    const configEntries = getTopicConfigEntries(replicationFactor);
+    const sampleConfigEntries = getTopicConfigEntries(
+      replicationFactor,
+      "order.created",
+    );
 
     console.log(
-      `[KafkaTopicInit] Cluster brokers=${brokerCount}, replicationFactor=${replicationFactor}, configEntries=${JSON.stringify(configEntries)}`,
+      `[KafkaTopicInit] Cluster brokers=${brokerCount}, replicationFactor=${replicationFactor}, sampleTier1ConfigEntries=${JSON.stringify(sampleConfigEntries)}`,
     );
 
     const existingTopics = await admin.listTopics();
@@ -412,12 +463,15 @@ export async function initializeTopics(): Promise<void> {
         return false;
       }
       return true;
-    }).map((topic) => ({
-      topic,
-      numPartitions: getTopicPartitionCount(topic),
-      replicationFactor,
-      ...(configEntries.length > 0 ? { configEntries } : {}),
-    }));
+    }).map((topic) => {
+      const configEntries = getTopicConfigEntries(replicationFactor, topic);
+      return {
+        topic,
+        numPartitions: getTopicPartitionCount(topic),
+        replicationFactor,
+        ...(configEntries.length > 0 ? { configEntries } : {}),
+      };
+    });
 
     if (topicsToCreate.length === 0) {
       console.log(

@@ -71,3 +71,17 @@ This directory contains the authoritative architectural specifications, executio
 5. **Idempotency & Replayability**: All state-mutating endpoints (`POST`, `PUT`, `DELETE`) must respect `Idempotency-Key` headers and prevent duplicate database mutations upon network retries.
 6. **Thundering Herd Shielding**: High-velocity read routes and cache misses must use SingleFlight promise coalescing before dispatching upstream network requests.
 7. **Continuous Chaos Resilience**: Hyperscale consistency guarantees are continuously validated through automated failure simulation (Chaos Mesh CRDs in `infrastructure/chaos/`), including a parallel mixed-traffic workflow that degrades the order plane and catalog read replica simultaneously during flash-sale checkout.
+
+## Hyperscale & Reliability Docs (M1–M6)
+
+The hyperscale milestones are documented as first-class guides rather than plans:
+
+- [DATA-PLANE-SCALING.md](../DATA-PLANE-SCALING.md) — sharded Redis stock gatekeeper, Redis cache/state split + Sentinel, read replicas, pool budgets, partitioning, sharding, Kafka tiered retention.
+- [SLO.md](../SLO.md) and [runbooks/INDEX.md](../runbooks/INDEX.md) — SLO catalog, burn-rate alerts, error-budget policy, chaos schedules, runbook index.
+- [PROGRESSIVE-DELIVERY.md](../PROGRESSIVE-DELIVERY.md) — Argo Rollouts canary analysis and rollback (`scripts/rollback-deployment.sh`).
+- [BENCHMARK-HARNESS.md](../BENCHMARK-HARNESS.md) — staged benchmark harness and evidence collector.
+- [CELL-ARCHITECTURE.md](../CELL-ARCHITECTURE.md) — cell overlays, gateway routing, weighted rendezvous placement, cross-cell reconciliation.
+- [MULTI-REGION-DR.md](../MULTI-REGION-DR.md) — active-passive `us-east-1`/`eu-west-1`, per-cell backups, failover and restore drills.
+- [HYPERSCALE-VALIDATION-EVIDENCE.md](../HYPERSCALE-VALIDATION-EVIDENCE.md) — static gate results and `runtime-validation-required` runtime items.
+
+Static gates for these milestones are listed in `AGENTS.md § 4.7` and `docs/TESTING.md`.

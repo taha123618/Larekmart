@@ -17,6 +17,7 @@ export {
 export {
   MetricsRegistry,
   createMetricsRegistry,
+  getSharedMetricsRegistry,
   createCounter,
   createGauge,
   createCacheMetrics,

@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://larekmart.com/schemas/benchmark-evidence.schema.json",
+  "title": "Larekmart benchmark evidence",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "runId",
+    "stage",
+    "capturedAt",
+    "executionMode",
+    "summary",
+    "prometheus",
+    "databases",
+    "kubectl"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "runId": { "type": "string" },
+    "stage": { "enum": ["smoke", "baseline", "target", "sustained", "adhoc"] },
+    "capturedAt": { "type": "string", "format": "date-time" },
+    "executionMode": { "enum": ["live", "partial", "unavailable"] },
+    "failureInjection": { "type": ["string", "null"] },
+    "summary": {
+      "type": "object",
+      "required": [
+        "actualHttpRps",
+        "iterationRate",
+        "droppedIterations",
+        "latencyMs",
+        "errorRate",
+        "timeoutRate",
+        "dbQueryLatencyMs",
+        "dbLocks",
+        "dbConnectionWait",
+        "redisLatencyMs",
+        "redisPrimaryUtilization",
+        "kafkaEventAgeSeconds",
+        "kafkaLagMessages",
+        "kafkaDlqUnreadMessages",
+        "durableReservations",
+        "durableOrders",
+        "inventoryInvariant",
+        "podRestarts",
+        "oomKills",
+        "nodeCount"
+      ],
+      "properties": {
+        "actualHttpRps": { "type": ["number", "null"] },
+        "iterationRate": { "type": ["number", "null"] },
+        "droppedIterations": { "type": ["number", "null"] },
+        "latencyMs": {
+          "type": "object",
+          "properties": {
+            "p50": { "type": ["number", "null"] },
+            "p95": { "type": ["number", "null"] },
+            "p99": { "type": ["number", "null"] }
+          }
+        },
+        "errorRate": { "type": ["number", "null"] },
+        "timeoutRate": { "type": ["number", "null"] },
+        "dbQueryLatencyMs": { "type": ["number", "null"] },
+        "dbLocks": { "type": ["number", "null"] },
+        "dbConnectionWait": { "type": ["number", "null"] },
+        "redisLatencyMs": { "type": ["number", "null"] },
+        "redisPrimaryUtilization": { "type": ["number", "null"] },
+        "kafkaEventAgeSeconds": { "type": ["number", "null"] },
+        "kafkaLagMessages": { "type": ["number", "null"] },
+        "kafkaDlqUnreadMessages": { "type": ["number", "null"] },
+        "durableReservations": { "type": ["object", "null"] },
+        "durableOrders": { "type": ["object", "null"] },
+        "inventoryInvariant": {
+          "type": "object",
+          "required": ["expression", "violations", "checkedRows"],
+          "properties": {
+            "expression": {
+              "const": "availableQuantity + reservedQuantity + soldQuantity = quantity"
+            },
+            "ledgerAuthority": { "type": "string" },
+            "violations": { "type": ["number", "null"] },
+            "checkedRows": { "type": ["number", "null"] }
+          }
+        },
+        "podRestarts": { "type": ["number", "null"] },
+        "oomKills": { "type": ["number", "null"] },
+        "nodeCount": { "type": ["number", "null"] }
+      }
+    },
+    "invariantCheck": {
+      "type": "object",
+      "properties": {
+        "passed": { "type": ["boolean", "null"] },
+        "violations": { "type": ["number", "null"] }
+      }
+    }
+  }
+}

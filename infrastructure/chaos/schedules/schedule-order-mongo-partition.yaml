@@ -1,0 +1,32 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Schedule
+metadata:
+  name: weekly-order-mongo-partition
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: larekmart
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: chaos-automation
+spec:
+  schedule: "0 2 * * 3"
+  timezone: "UTC"
+  concurrencyPolicy: Forbid
+  historyLimit: 5
+  type: NetworkChaos
+  networkChaos:
+    action: partition
+    mode: all
+    duration: "2m"
+    selector:
+      namespaces:
+        - larekmart
+      labelSelectors:
+        app.kubernetes.io/name: order-service
+    direction: both
+    target:
+      selector:
+        namespaces:
+          - larekmart
+        labelSelectors:
+          app.kubernetes.io/name: mongo
+      mode: all

@@ -24,6 +24,7 @@ import {
 import { withClusterLock } from "@repo/redis";
 import { redis } from "./redis.js";
 import { createLogger, captureError, measureAsync } from "@repo/monitoring";
+import { syncSellerOrderProjection } from "../projections/seller-order-projection.js";
 
 const logger = createLogger("order-service:saga-orchestrator");
 
@@ -427,6 +428,8 @@ async function tryAtomicConfirmOrder(
         return null;
       }
 
+      await syncSellerOrderProjection(txConfirmedOrder);
+
       logger.info(
         `Order ${(txConfirmedOrder as any)._id} Dual-ACK achieved (${trigger}): atomically transitioned to CONFIRMED + outbox persisted.`,
       );
@@ -492,6 +495,8 @@ async function tryAtomicConfirmOrder(
     }
     return null;
   }
+
+  await syncSellerOrderProjection(confirmedOrder);
 
   logger.info(
     `Order ${confirmedOrder._id} Dual-ACK achieved (${trigger}): transitioned to CONFIRMED (dispatching outbox).`,
@@ -621,7 +626,7 @@ export async function reconcilePendingOrder(
         });
       }
 
-      await Order.findOneAndUpdate(
+      const reconciledOrder = await Order.findOneAndUpdate(
         { _id: order._id, status: "pending_confirmation" },
         {
           $set: setFields,
@@ -629,6 +634,9 @@ export async function reconcilePendingOrder(
         },
         { new: true },
       );
+      if (reconciledOrder) {
+        await syncSellerOrderProjection(reconciledOrder);
+      }
 
       // Finalize claimed early ACKs STRICTLY AFTER Order update persisted
       for (const claim of activeClaims) {
@@ -762,6 +770,7 @@ export const createOrder = async (orderPayload: any) => {
         return await newOrder.save();
       });
       savedOrder = result;
+      await syncSellerOrderProjection(savedOrder);
     } catch (saveErr) {
       if (claimedIdempotency && sessionId) {
         await OrderIdempotency.deleteOne({ _id: sessionId }).catch(() => {});
@@ -855,6 +864,7 @@ export const createOrder = async (orderPayload: any) => {
         );
         if (updated) {
           savedOrder = updated;
+          await syncSellerOrderProjection(savedOrder);
         }
 
         // Finalize early ACKs strictly AFTER Order document update persisted
@@ -983,6 +993,7 @@ export const confirmOrder = async (inventorySoldPayload: any) => {
       );
       return;
     }
+    await syncSellerOrderProjection(updatedOrder);
 
     // Dual-ACK check: Has tax settled (or does not require tax)?
     const isTaxSettled =
@@ -1079,6 +1090,7 @@ export const handleTaxCompleted = async (
       );
       return;
     }
+    await syncSellerOrderProjection(updatedOrder);
 
     // Dual-ACK check: Has inventory sold?
     const isInventorySold = (updatedOrder as any).inventoryStatus === "sold";
@@ -1143,6 +1155,7 @@ export const handleTaxFailed = async (
       );
       return;
     }
+    await syncSellerOrderProjection(order);
 
     logger.warn(
       `Order ${order._id} cancelled due to tax mismatch. Emitting refund and compensating releases...`,
@@ -1237,6 +1250,7 @@ export const cancelOutOfStockOrder = async (failedPayload: any) => {
       );
       return;
     }
+    await syncSellerOrderProjection(order);
 
     logger.warn(
       `Order ${order._id} cancelled due to out-of-stock. Emitting refund, order.cancelled, and tax void...`,
@@ -1329,6 +1343,7 @@ export const handlePaymentFailed = async (failedPayload: any) => {
       );
       return;
     }
+    await syncSellerOrderProjection(order);
 
     logger.warn(
       `Order ${order._id} transitioned to failed due to payment.failed event. Emitting order.cancelled...`,
@@ -1381,6 +1396,7 @@ export const markOrderRefunded = async (refundPayload: any) => {
       logger.info(
         `Order ${order._id} marked REFUNDED with refund ID: ${refundId}`,
       );
+      await syncSellerOrderProjection(order);
     }
   } catch (err) {
     captureError(err, {
@@ -1537,6 +1553,8 @@ export const handleFraudDetected = async (fraudPayload: any) => {
       { new: true },
     );
     if (!order) return;
+
+    await syncSellerOrderProjection(order);
 
     logger.warn(`Order ${order._id} quarantined and marked fraud_blocked.`);
 

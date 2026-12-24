@@ -72,6 +72,18 @@ export class DuplicateReservationError extends InventoryError {
   }
 }
 
+export class ReservationConflictError extends InventoryError {
+  public readonly reference: string;
+
+  constructor(reference: string) {
+    super(
+      `Reservation reference ${reference} was already used with different quantity or attributes`,
+    );
+    this.name = "ReservationConflictError";
+    this.reference = reference;
+  }
+}
+
 export class WarehouseNotFoundError extends InventoryError {
   constructor(warehouseId?: string) {
     super(

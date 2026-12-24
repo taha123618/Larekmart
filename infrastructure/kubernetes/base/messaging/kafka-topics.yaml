@@ -1,0 +1,167 @@
+# =============================================================================
+# Kafka Capacity Budgets & Declarative Core Topic Retention
+#
+# These KafkaTopic resources pin the highest-velocity transactional and
+# telemetry topics to explicit partition, replication, durability, and
+# retention budgets. `@repo/kafka initializeTopics` applies the same tier math
+# to the remaining topics; this manifest is the declarative floor of record.
+#
+# Budget math (3 brokers x 100Gi = 300Gi):
+#   Tier 1 (16 partitions, 7d, 256MiB segments)
+#   Tier 2 (16 partitions, 3d, 256MiB segments)
+#   Tier 3 (8 partitions, 7d)
+#   Default/admin (4 partitions, 3d)
+#   DLQ (14d retention, replay window)
+# =============================================================================
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: order.created
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: kafka-cluster
+    larekmart.io/tier: tier1
+spec:
+  partitions: 16
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    retention.ms: "604800000"
+    cleanup.policy: delete
+    segment.bytes: "268435456"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: order.confirmed
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: kafka-cluster
+    larekmart.io/tier: tier1
+spec:
+  partitions: 16
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    retention.ms: "604800000"
+    cleanup.policy: delete
+    segment.bytes: "268435456"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: payment.successful
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: kafka-cluster
+    larekmart.io/tier: tier1
+spec:
+  partitions: 16
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    retention.ms: "604800000"
+    cleanup.policy: delete
+    segment.bytes: "268435456"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: inventory.reservation.requested
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: kafka-cluster
+    larekmart.io/tier: tier1
+spec:
+  partitions: 16
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    retention.ms: "604800000"
+    cleanup.policy: delete
+    segment.bytes: "268435456"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: inventory.stock.sold
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: kafka-cluster
+    larekmart.io/tier: tier1
+spec:
+  partitions: 16
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    retention.ms: "604800000"
+    cleanup.policy: delete
+    segment.bytes: "268435456"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: notification.dispatch
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: kafka-cluster
+    larekmart.io/tier: tier1
+spec:
+  partitions: 16
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    retention.ms: "604800000"
+    cleanup.policy: delete
+    segment.bytes: "268435456"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: email.dispatch
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: kafka-cluster
+    larekmart.io/tier: tier1
+spec:
+  partitions: 16
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    retention.ms: "604800000"
+    cleanup.policy: delete
+    segment.bytes: "268435456"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: product.viewed
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: kafka-cluster
+    larekmart.io/tier: tier2
+spec:
+  partitions: 16
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    retention.ms: "259200000"
+    cleanup.policy: delete
+    segment.bytes: "268435456"
+---
+# DLQ replay window: 14 days so operator replays are possible after the weekend
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: order.created.dlq
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: kafka-cluster
+    larekmart.io/tier: dlq
+spec:
+  partitions: 8
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    retention.ms: "1209600000"
+    cleanup.policy: delete

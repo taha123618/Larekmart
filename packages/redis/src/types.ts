@@ -1,3 +1,9 @@
+/** A Sentinel node address used for HA primary discovery. */
+export interface RedisSentinelNode {
+  host: string;
+  port: number;
+}
+
 /**
  * Configuration accepted by `createRedisClient`.
  *
@@ -15,6 +21,17 @@ export interface RedisClientConfig {
    * they also share a key prefix.
    */
   url: string;
+  /**
+   * Optional Sentinel nodes. When present, the client discovers the current
+   * primary through Sentinel and fails over automatically during a rollout or
+   * node failure. `url` remains the stable logical identifier for lifecycle
+   * management (close/closeAll).
+   */
+  sentinels?: RedisSentinelNode[];
+  /** Sentinel master group name (defaults to "mymaster"). */
+  sentinelName?: string;
+  /** Optional password for Sentinel itself (ACL/requirepass). */
+  sentinelPassword?: string;
   /**
    * Maximum number of reconnect attempts before the client gives up.
    * Defaults to 5. Pass `Infinity` to retry forever.

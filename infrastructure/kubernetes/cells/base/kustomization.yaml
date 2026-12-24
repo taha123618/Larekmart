@@ -1,0 +1,57 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Cell base: independent app tier, cache, database and messaging per cell.
+# Overlays set the cell namespace (larekmart-cell-a / larekmart-cell-b) and
+# patch cell-local endpoints and routing tables.
+resources:
+  - resource-quota.yaml
+  - limit-range.yaml
+  - network-policies.yaml
+  - cell-routing-table.yaml
+  - cell-cache.yaml
+  - cell-database.yaml
+  - cell-messaging.yaml
+  - cell-backup.yaml
+  - ../../base/configmaps/common-config.yaml
+  - ../../base/configmaps/workload-connection-budgets.yaml
+  - ../../base/secrets/secret-templates.yaml
+  # Application tier (same service images, isolated per cell namespace)
+  - ../../base/services/api-gateway.yaml
+  - ../../base/services/analytic-service.yaml
+  - ../../base/services/auth-service.yaml
+  - ../../base/services/cart-service.yaml
+  - ../../base/services/catalog-service.yaml
+  - ../../base/services/chat-service.yaml
+  - ../../base/services/commission-service.yaml
+  - ../../base/services/fraud-service.yaml
+  - ../../base/services/inventory-service.yaml
+  - ../../base/services/media-service.yaml
+  - ../../base/services/notification-service.yaml
+  - ../../base/services/order-service.yaml
+  - ../../base/services/payment-service.yaml
+  - ../../base/services/payout-service.yaml
+  - ../../base/services/pricing-service.yaml
+  - ../../base/services/product-service.yaml
+  - ../../base/services/promotion-service.yaml
+  - ../../base/services/recommendation-service.yaml
+  - ../../base/services/return-service.yaml
+  - ../../base/services/review-service.yaml
+  - ../../base/services/search-service.yaml
+  - ../../base/services/seller-service.yaml
+  - ../../base/services/shipping-service.yaml
+  - ../../base/services/support-service.yaml
+  - ../../base/services/tax-service.yaml
+  - ../../base/services/user-service.yaml
+  - ../../base/services/vendor-service.yaml
+  - ../../base/services/wishlist-service.yaml
+
+patches:
+  - path: cell-gateway-patch.yaml
+    target:
+      kind: Deployment
+      name: larekmart-api-gateway
+
+labels:
+  - pairs:
+      larekmart.io/component: cell

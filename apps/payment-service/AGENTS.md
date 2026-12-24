@@ -88,3 +88,8 @@ Stripe product sync driven by Kafka. It emits `payment.successful` after verifyi
 - `pnpm --filter payment-service check-types`
 - `pnpm --filter payment-service build`
 - `pnpm --filter payment-service test` (SQA security/webhook suite + multi-provider/reconciliation/COD operations suite)
+
+## Hyperscale Notes
+
+- Durable PostgreSQL outbox/inbox state is tuned via `PAYMENT_DB_OUTBOX_LEASE_MS`, `PAYMENT_DB_OUTBOX_MAX_ATTEMPTS`, `PAYMENT_DB_OUTBOX_RETRY_DELAY_MS`, `PAYMENT_OUTBOX_POLL_INTERVAL_MS`, and `PAYMENT_WEBHOOK_INBOX_LEASE_MS`.
+- Provider timeouts and pooling use `STRIPE_TIMEOUT_MS`, `PG_POOL_MAX`, and the versioned `REDIS_KEY_PREFIX`. See `docs/DATA-PLANE-SCALING.md`.

@@ -45,3 +45,7 @@ User profiles, addresses, preferences, and account domain microservice for Larek
   - `vendor.verified` (`vendor-service`): When a vendor's KYB compliance is approved.
   - `seller.created` (`seller-service`): When a merchant registers a new marketplace storefront.
   - `seller.activated` (`seller-service`): When a seller storefront transitions to active operational status.
+
+## Environment Variables
+
+See `.env.example` for defaults. New/updated keys: `KAFKA_CLIENT_ID` (`user-service`), `KAFKA_GROUP_ID` (`user-service-group`), and `REDIS_KEY_PREFIX` (`user:v1:`).

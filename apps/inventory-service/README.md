@@ -136,3 +136,17 @@ Database migrations:
 pnpm --filter @repo/inventory-db db:generate
 pnpm --filter @repo/inventory-db db:migrate
 ```
+
+## Environment Variables (Hyperscale & Reservations)
+
+See `.env.example` for the full list and defaults. Hyperscale and reservation variables:
+
+- `REDIS_STOCK_SHARD_URLS`, `REDIS_STOCK_SHARD_WEIGHTS` — comma-separated shard URLs and weights for the sharded Redis stock gatekeeper. When unset, the gatekeeper falls back to the single Redis URL.
+- `ASYNC_INVENTORY_RESERVATIONS` — enables asynchronous reservation processing (default `true`).
+- `INVENTORY_CLAIM_TTL_SECONDS`, `INVENTORY_CLAIM_TTL_GRACE_SECONDS`, `INVENTORY_QUOTA_CLAIM_TTL_SECONDS` — stock/quota claim TTLs and grace window.
+- `KAFKA_RESERVATION_BATCH_GROUP_ID` — consumer group for the reservation batch worker.
+- `DEFAULT_RESERVATION_EXPIRY_SECONDS`, `RESERVATION_EXPIRY_SWEEP_INTERVAL_MS` — reservation expiry and sweep cadence.
+- `INVENTORY_OUTBOX_CDC_MODE`, `INVENTORY_OUTBOX_POLL_INTERVAL_MS` — outbox relay mode and poll interval.
+- `REDIS_KEY_PREFIX` — versioned Redis key namespace (default `inventory:v1:`).
+
+Data-plane scaling reference: [docs/DATA-PLANE-SCALING.md](../../docs/DATA-PLANE-SCALING.md).

@@ -1,0 +1,64 @@
+# Cell B-local datastore, cache, broker and service endpoints. Every reference
+# points inside `larekmart-cell-b` so the cell can fail and scale independently.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: larekmart-common-config
+data:
+  KAFKA_BROKERS: "cell-kafka-kafka-bootstrap.larekmart-cell-b.svc.cluster.local:9092"
+  KAFKA_BROKER: "cell-kafka-kafka-bootstrap.larekmart-cell-b.svc.cluster.local:9092"
+  KAFKA_BOOTSTRAP_SERVERS: "cell-kafka-kafka-bootstrap.larekmart-cell-b.svc.cluster.local:9092"
+  KAFKA_CLIENT_ID: "larekmart-cell-b"
+
+  REDIS_HOST: "cell-redis-cache.larekmart-cell-b.svc.cluster.local"
+  REDIS_PORT: "6379"
+  REDIS_URL: "redis://cell-redis-cache.larekmart-cell-b.svc.cluster.local:6379"
+  REDIS_CACHE_URL: "redis://cell-redis-cache.larekmart-cell-b.svc.cluster.local:6379"
+  REDIS_STATE_URL: "redis://cell-redis-state-0.cell-redis-state.larekmart-cell-b.svc.cluster.local:6379"
+  REDIS_CLUSTER_NODES: "cell-redis-cache.larekmart-cell-b.svc.cluster.local:6379"
+  REDIS_STATE_SENTINELS: ""
+  REDIS_STATE_SENTINEL_NAME: ""
+
+  MYSQL_HOST: "cell-mysql.larekmart-cell-b.svc.cluster.local"
+  MYSQL_PORT: "3306"
+  OPENSEARCH_NODE: "http://cell-opensearch.larekmart-cell-b.svc.cluster.local:9200"
+
+  POSTGRES_HOST: "cell-postgres.larekmart-cell-b.svc.cluster.local"
+  POSTGRES_READ_REPLICA_HOST: "cell-postgres.larekmart-cell-b.svc.cluster.local"
+  POSTGRES_READ_HOST: "cell-postgres.larekmart-cell-b.svc.cluster.local"
+  POSTGRES_PORT: "5432"
+  PGBOUNCER_HOST: "cell-pgbouncer.larekmart-cell-b.svc.cluster.local"
+  PGBOUNCER_PORT: "6432"
+  PGBOUNCER_READ_HOST: "cell-pgbouncer.larekmart-cell-b.svc.cluster.local"
+  PGBOUNCER_READ_PORT: "6432"
+
+  MONGODB_HOST: "cell-mongodb.larekmart-cell-b.svc.cluster.local"
+  MONGODB_PORT: "27017"
+
+  PRODUCT_SERVICE_URL: "http://product-service.larekmart-cell-b.svc.cluster.local:8000"
+  ORDER_SERVICE_URL: "http://order-service.larekmart-cell-b.svc.cluster.local:8001"
+  PAYMENT_SERVICE_URL: "http://payment-service.larekmart-cell-b.svc.cluster.local:8002"
+  AUTH_SERVICE_URL: "http://auth-service.larekmart-cell-b.svc.cluster.local:8003"
+  ANALYTIC_SERVICE_URL: "http://analytic-service.larekmart-cell-b.svc.cluster.local:8004"
+  NOTIFICATION_SERVICE_URL: "http://notification-service.larekmart-cell-b.svc.cluster.local:8005"
+  SEARCH_SERVICE_URL: "http://search-service.larekmart-cell-b.svc.cluster.local:8006"
+  INVENTORY_SERVICE_URL: "http://inventory-service.larekmart-cell-b.svc.cluster.local:8007"
+  RECOMMENDATION_SERVICE_URL: "http://recommendation-service.larekmart-cell-b.svc.cluster.local:8008"
+  CART_SERVICE_URL: "http://cart-service.larekmart-cell-b.svc.cluster.local:8009"
+  CATALOG_SERVICE_URL: "http://catalog-service.larekmart-cell-b.svc.cluster.local:8010"
+  SHIPPING_SERVICE_URL: "http://shipping-service.larekmart-cell-b.svc.cluster.local:8011"
+  USER_SERVICE_URL: "http://user-service.larekmart-cell-b.svc.cluster.local:8012"
+  MEDIA_SERVICE_URL: "http://media-service.larekmart-cell-b.svc.cluster.local:8013"
+  REVIEW_SERVICE_URL: "http://review-service.larekmart-cell-b.svc.cluster.local:8014"
+  WISHLIST_SERVICE_URL: "http://wishlist-service.larekmart-cell-b.svc.cluster.local:8015"
+  PROMOTION_SERVICE_URL: "http://promotion-service.larekmart-cell-b.svc.cluster.local:8016"
+  TAX_SERVICE_URL: "http://tax-service.larekmart-cell-b.svc.cluster.local:8017"
+  RETURN_SERVICE_URL: "http://return-service.larekmart-cell-b.svc.cluster.local:8018"
+  PRICING_SERVICE_URL: "http://pricing-service.larekmart-cell-b.svc.cluster.local:8019"
+  VENDOR_SERVICE_URL: "http://vendor-service.larekmart-cell-b.svc.cluster.local:8020"
+  SELLER_SERVICE_URL: "http://seller-service.larekmart-cell-b.svc.cluster.local:8021"
+  COMMISSION_SERVICE_URL: "http://commission-service.larekmart-cell-b.svc.cluster.local:8022"
+  PAYOUT_SERVICE_URL: "http://payout-service.larekmart-cell-b.svc.cluster.local:8023"
+  FRAUD_SERVICE_URL: "http://fraud-service.larekmart-cell-b.svc.cluster.local:8024"
+  SUPPORT_SERVICE_URL: "http://support-service.larekmart-cell-b.svc.cluster.local:8025"
+  CHAT_SERVICE_URL: "http://chat-service.larekmart-cell-b.svc.cluster.local:8026"

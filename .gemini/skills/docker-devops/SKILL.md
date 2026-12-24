@@ -251,6 +251,12 @@ Services with HPAs (`client`, `catalog-service`, `search-service`, `cart-service
 - Scale-down stabilisation window: **5 minutes** (prevents flapping)
 - Never modify the HPA `maxReplicas` above 10 without first checking DB connection limits
 
+### Hyperscale capacity & Karpenter (M1–M2)
+
+- Node capacity is provisioned by Karpenter (`infrastructure/kubernetes/karpenter`); verify with `bash scripts/verify-karpenter.sh`.
+- Capacity budgets and connection ceilings are verified by `node scripts/verify-capacity-budgets.mjs`, and HPA/KEDA policy alignment (including the KEDA `maxReplicaCount <= partition count` invariant) by `node scripts/verify-scaling-policies.mjs`.
+- KEDA `ScaledObject` consumer autoscaling scales on Kafka consumer-group lag; keep HPA and KEDA targets mutually exclusive on the same metric to avoid fighting.
+
 ---
 
 ## 6. Prometheus Metrics
@@ -630,6 +636,8 @@ For production Kubernetes deployments, use declarative GitOps to enforce environ
 - **Automated Drift Detection**: GitOps controller (ArgoCD/Flux) detects discrepancies between live cluster state and git manifests.
 - **Immutability**: Manifests reference immutable container tags (`sha-<commit>`), never mutable `:latest`.
 - **Fast Rollbacks**: Rolling back a deployment is achieved by reverting the git commit referencing the image tag; GitOps automatically reconciles the cluster to the prior state within seconds.
+- **App-of-apps (M4/M5)**: Argo CD applications under `infrastructure/argocd/applications` manage cells, observability, and multi-region overlays; cell/region overlays compose shared base manifests outside their Kustomize root, so build with `--load-restrictor=LoadRestrictionsNone` (`node scripts/verify-cells.mjs`, `node scripts/verify-multi-region.mjs`).
+- **Progressive delivery (M3)**: `infrastructure/kubernetes/delivery` defines the opt-in Argo Rollouts canary for `api-gateway` (10% → 25% → 50% → 75% → 100%) with automated AnalysisRun abort. Use `scripts/rollback-deployment.sh <workload> [revision]` (supports `--dry-run`) for both Rollout and Deployment rollbacks; see `docs/PROGRESSIVE-DELIVERY.md` and `node scripts/verify-progressive-delivery.mjs`.
 
 ---
 
@@ -650,6 +658,8 @@ Before advancing any feature or infrastructure change to staging or production, 
 - [ ] CI/CD pipeline builds immutable container tags with Trivy vulnerability scanning.
 - [ ] Database migrations are backward-compatible, tested, and automated.
 - [ ] Backup and disaster recovery procedures (RPO/RTO) are documented and verified.
+- [ ] Hyperscale gates pass: `verify-karpenter.sh`, `verify-capacity-budgets.mjs`, `verify-scaling-policies.mjs`, `verify-slo-and-chaos.mjs`, `verify-progressive-delivery.mjs`, `verify-benchmark-harness.mjs`, `verify-cells.mjs`, `verify-multi-region.mjs`, `verify-hyperscale-evidence.mjs`, `verify-ci-governance.mjs`.
+- [ ] Evidence artifacts are honest: unexecuted runtime checks are marked `runtime-validation-required` rather than reported as measured (`docs/HYPERSCALE-VALIDATION-EVIDENCE.md`).
 
 ---
 
@@ -668,5 +678,6 @@ When working with ML services (`fraud-service`, `recommendation-service`) or ML 
 - **Debezium CDC Parity**: Both `infrastructure/cdc/debezium/*/application.properties` and `infrastructure/kubernetes/base/messaging/debezium-cdc.yaml` enforce RF=3 offset storage, `acks=all`, `enable.idempotence=true`, `filtered` publication mode, `heartbeat.interval.ms=10000`, `x-event-id` header placement, K8s `larekmart-secrets` + `POSTGRES_HOST`, and `/q/health/{started,live,ready}` probes.
 - **Database Connection Budget**: Shared PostgreSQL (`max_connections=300`) behind PgBouncer (`max_user_connections=250`, shared pool sum `244`, `query_wait_timeout=15s`, >= 50 reserved headroom) — enforced by `packages/kafka/tests/architecture-governance.test.ts`.
 - **100% K8s Deployment Compliance**: All 36/36 base K8s Deployments (including `email-service` on `:8030` with `RollingUpdate`) enforce CPU/memory requests/limits, `livenessProbe`, `readinessProbe`, and non-root `securityContext`.
+- **Hyperscale Topology Docs (M1–M6)**: `docs/DATA-PLANE-SCALING.md` (sharded Redis stock gatekeeper, read replicas, PgBouncer budgets, partitioning, Mongo sharding, Kafka retention), `docs/SLO.md` (SLO catalog + burn alerts + chaos schedules), `docs/CELL-ARCHITECTURE.md` (cells, gateway routing, reconciliation, Argo CD), `docs/MULTI-REGION-DR.md` (active-passive DR, failover/restore scripts), `docs/PROGRESSIVE-DELIVERY.md`, `docs/BENCHMARK-HARNESS.md`, `docs/HYPERSCALE-VALIDATION-EVIDENCE.md`. Runtime-only claims must be marked `runtime-validation-required` until a live run is recorded.
 - **Phase 2/3 Load & Chaos Suites**: Run `infrastructure/load-tests/{flash-sale,gateway-and-home,checkout-and-db-saturation,websocket-concurrency}-k6.js` and `infrastructure/chaos/{kafka-broker-kill,redis-state-failover,...}.yaml`.
 - **Tracked IaC / CI Open Hotspots (see `docs/CODEBASE-CONTEXT-INDEX.md`)**: Fix Terraform/Ansible hardcoded `10.0.0.0/16` CIDRs (dev `10.10.0.0/16`, prod `10.20.0.0/16`), CD migration `DATABASE_URL`/`MYSQL_URL` bindings, `production.yml` `curl || true` dead rollback, `fraud-service` Docker context, Go `1.27`/`1.22` skew, `commission-service` root Dockerfile, PgBouncer baked `userlist.txt`, and bypassed CI security gates.

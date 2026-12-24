@@ -1,0 +1,108 @@
+# =============================================================================
+# Workload Connection Budgets & Capacity Limits
+#
+# Every stateless workload has an explicit upper bound on its datastore
+# connection fan-out and replica count so horizontal scaling cannot exhaust
+# PostgreSQL / PgBouncer / Redis / Kafka broker capacity.
+#
+# Revision rule: sum(replicas x DB_POOL_MAX) for all services must stay below
+#   pgbouncer DEFAULT_POOL_SIZE x pgbouncer replicas x DB count (primary)
+#   pgbouncer-read DEFAULT_POOL_SIZE x replicas x DB count  (read path)
+# CI validates the budgets via `scripts/verify-capacity-budgets.mjs`.
+# =============================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: larekmart-workload-connection-budgets
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: capacity-governance
+data:
+  # Replica hard caps per workload (enforced by HPA maxReplicas / KEDA maxReplicaCount)
+  MAX_REPLICAS_CLIENT: "10"
+  MAX_REPLICAS_ADMIN: "6"
+  MAX_REPLICAS_SELLER: "8"
+  MAX_REPLICAS_API_GATEWAY: "16"
+  MAX_REPLICAS_PRODUCT_SERVICE: "12"
+  MAX_REPLICAS_CATALOG_SERVICE: "12"
+  MAX_REPLICAS_CART_SERVICE: "12"
+  MAX_REPLICAS_INVENTORY_SERVICE: "12"
+  MAX_REPLICAS_ORDER_SERVICE: "12"
+  MAX_REPLICAS_PAYMENT_SERVICE: "8"
+  MAX_REPLICAS_AUTH_SERVICE: "6"
+  MAX_REPLICAS_USER_SERVICE: "6"
+  MAX_REPLICAS_SEARCH_SERVICE: "10"
+  MAX_REPLICAS_RECOMMENDATION_SERVICE: "10"
+  MAX_REPLICAS_ANALYTIC_SERVICE: "8"
+  MAX_REPLICAS_NOTIFICATION_SERVICE: "10"
+  MAX_REPLICAS_EMAIL_SERVICE: "8"
+  MAX_REPLICAS_SHIPPING_SERVICE: "6"
+  MAX_REPLICAS_MEDIA_SERVICE: "6"
+  MAX_REPLICAS_REVIEW_SERVICE: "6"
+  MAX_REPLICAS_WISHLIST_SERVICE: "6"
+  MAX_REPLICAS_PROMOTION_SERVICE: "8"
+  MAX_REPLICAS_TAX_SERVICE: "6"
+  MAX_REPLICAS_RETURN_SERVICE: "6"
+  MAX_REPLICAS_PRICING_SERVICE: "8"
+  MAX_REPLICAS_VENDOR_SERVICE: "6"
+  MAX_REPLICAS_SELLER_SERVICE: "8"
+  MAX_REPLICAS_COMMISSION_SERVICE: "6"
+  MAX_REPLICAS_PAYOUT_SERVICE: "6"
+  MAX_REPLICAS_FRAUD_SERVICE: "10"
+  MAX_REPLICAS_SUPPORT_SERVICE: "6"
+  MAX_REPLICAS_CHAT_SERVICE: "8"
+  MAX_REPLICAS_KAFKA_CONSUMER_DEFAULT: "8"
+
+  # PostgreSQL pool budget per service pod (Prisma connection_limit / pg Pool max)
+  DB_POOL_MAX_API_GATEWAY: "8"
+  DB_POOL_MAX_PRODUCT_SERVICE: "10"
+  DB_POOL_MAX_CATALOG_SERVICE: "10"
+  DB_POOL_MAX_CART_SERVICE: "10"
+  DB_POOL_MAX_INVENTORY_SERVICE: "12"
+  DB_POOL_MAX_AUTH_SERVICE: "6"
+  DB_POOL_MAX_USER_SERVICE: "6"
+  DB_POOL_MAX_PRICING_SERVICE: "8"
+  DB_POOL_MAX_PROMOTION_SERVICE: "6"
+  DB_POOL_MAX_TAX_SERVICE: "6"
+  DB_POOL_MAX_RETURN_SERVICE: "6"
+  DB_POOL_MAX_PAYOUT_SERVICE: "6"
+  DB_POOL_MAX_COMMISSION_SERVICE: "6"
+  DB_POOL_MAX_REVIEW_SERVICE: "6"
+  DB_POOL_MAX_SHIPPING_SERVICE: "6"
+  DB_POOL_MAX_SUPPORT_SERVICE: "6"
+  DB_POOL_MAX_VENDOR_SERVICE: "6"
+  DB_POOL_MAX_SELLER_SERVICE: "6"
+  DB_POOL_MAX_FRAUD_SERVICE: "6"
+  DB_POOL_MAX_MEDIA_SERVICE: "6"
+  DB_POOL_MAX_ANALYTIC_SERVICE: "6"
+  DB_POOL_MAX_RELATIONAL_SERVICE_COUNT: "17"
+
+  # Aggregate pooler ceilings (must match PgBouncer manifests)
+  PGBOUNCER_WRITE_REPLICAS: "2"
+  PGBOUNCER_WRITE_DEFAULT_POOL_SIZE: "10"
+  PGBOUNCER_READ_REPLICAS: "2"
+  PGBOUNCER_READ_DEFAULT_POOL_SIZE: "5"
+  POSTGRES_PRIMARY_MAX_CONNECTIONS: "400"
+  POSTGRES_REPLICA_MAX_CONNECTIONS: "200"
+
+  # Read replica fan-out. Optional prefix enables per-pod physical slots.
+  POSTGRES_READ_REPLICA_REPLICAS: "2"
+  POSTGRES_REPLICA_SLOT_PREFIX: ""
+
+  # Redis State HA capacity (Sentinel quorum = 2 of 3)
+  REDIS_STATE_REPLICAS: "3"
+  REDIS_STATE_SENTINEL_QUORUM: "2"
+
+  # Kafka partition/retention budgets (also declared in KafkaTopic manifests)
+  KAFKA_TIER1_PARTITIONS: "16"
+  KAFKA_TIER2_PARTITIONS: "16"
+  KAFKA_TIER3_PARTITIONS: "8"
+  KAFKA_DEFAULT_PARTITIONS: "4"
+  KAFKA_TIER1_RETENTION_MS: "604800000"
+  KAFKA_TIER2_RETENTION_MS: "259200000"
+  KAFKA_TIER3_RETENTION_MS: "604800000"
+  KAFKA_DEFAULT_RETENTION_MS: "259200000"
+  KAFKA_DLQ_RETENTION_MS: "1209600000"
+  KAFKA_DEFAULT_REPLICATION_FACTOR: "3"
+  KAFKA_MIN_INSYNC_REPLICAS: "2"

@@ -86,3 +86,21 @@ variable "argocd_helm_version" {
   type        = string
   default     = "7.3.11"
 }
+
+variable "enable_karpenter" {
+  description = "Install the Karpenter controller, IRSA roles, and node instance profile"
+  type        = bool
+  default     = true
+}
+
+variable "karpenter_version" {
+  description = "Karpenter Helm OCI chart version"
+  type        = string
+  default     = "1.1.0"
+}
+
+variable "karpenter_interruption_queue_name" {
+  description = "SQS queue name consumed by Karpenter for spot/on-demand interruption handling"
+  type        = string
+  default     = "larekmart-karpenter-interruption"
+}

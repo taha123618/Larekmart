@@ -387,7 +387,34 @@ Every feature, service, infrastructure change, CI/CD pipeline, Dockerfile, and K
 
 10. **DevSecOps Definition of Done**: All checklist items in `.agents/skills/devsecops-standards/SKILL.md § 11` must pass before any feature, service, or infra change is complete. Gate enforced by `pnpm audit:mlops` (IaC scan) and `pnpm test:dast` (DAST).
 
-### 4.7 Standard Lifecycle Stages (Before, While, After)
+### 4.7 Hyperscale Milestones (M1–M6) & Reliability Gates
+
+Scaling, reliability, and delivery work must stay synchronized with the hyperscale docs and static gates. Load the relevant doc before editing:
+
+- **M1–M2 Data plane & resilience**: `docs/DATA-PLANE-SCALING.md` (sharded Redis stock gatekeeper `REDIS_STOCK_SHARD_URLS`/`REDIS_STOCK_SHARD_WEIGHTS`, read replicas, PgBouncer budgets, table partitioning, MongoDB sharding, Kafka tiered retention `KAFKA_TIER*_RETENTION_MS`, Karpenter/HPA/KEDA) and `docs/SLO.md` (SLO catalog, burn-rate alerts, error-budget policy, chaos schedules; runbooks in `docs/runbooks/INDEX.md`).
+- **M3 Progressive delivery & evidence**: `docs/PROGRESSIVE-DELIVERY.md` (Argo Rollouts canary in `infrastructure/kubernetes/delivery`, `scripts/rollback-deployment.sh`) and `docs/BENCHMARK-HARNESS.md` (staged benchmark harness + evidence collector). Never fabricate measurements; unexecuted runtime checks are reported as `runtime-validation-required`.
+- **M4 Cells**: `docs/CELL-ARCHITECTURE.md` (cell overlays, gateway routing via `CELLS_ENABLED`/`CELL_ID`/`CELL_ROUTING_TABLE_PATH` and `x-cell-id`, weighted rendezvous placement, cross-cell reconciliation, Argo CD app-of-apps).
+- **M5 Multi-region DR**: `docs/MULTI-REGION-DR.md` (active-passive `us-east-1`/`eu-west-1`, `REGIONS_ENABLED`/`REGION_ID`/`REGION_ROUTING_TABLE_PATH`, per-cell backups, `scripts/region-failover.sh`, `scripts/backup-restore-drill.sh`).
+- **M6 Evidence & governance**: `docs/HYPERSCALE-VALIDATION-EVIDENCE.md` and `infrastructure/evidence/README.md`.
+
+Run these gates after infrastructure, delivery, or hyperscale doc changes (CI enforces them):
+
+```bash
+bash scripts/verify-karpenter.sh
+node scripts/verify-capacity-budgets.mjs
+node scripts/verify-scaling-policies.mjs
+node scripts/verify-slo-and-chaos.mjs
+node scripts/verify-progressive-delivery.mjs
+node scripts/verify-benchmark-harness.mjs
+node scripts/verify-cells.mjs
+node scripts/verify-multi-region.mjs
+node scripts/verify-hyperscale-evidence.mjs
+node scripts/verify-ci-governance.mjs
+```
+
+Environment hygiene: add new keys to the owning `.env.example` (commented for secret/optional overrides) with code defaults, then sync existing `.env` files append-only — never print or overwrite existing local secret values. `scripts/setup-env.js` only creates missing `.env` files; it does not merge new keys.
+
+### 4.8 Standard Lifecycle Stages (Before, While, After)
 
 ### Before Making Changes
 
@@ -600,7 +627,7 @@ Run from the repository root. This project uses **pnpm 9** — do not use npm or
 pnpm run setup                            # full setup (install + env + AI skills sync)
 pnpm run install:all                      # install all workspaces
 pnpm run env:setup                        # safely initialize all .env files
-pnpm run skills:sync                      # sync .agents/skills to .cursor, .claude, .gemini
+pnpm run skills:sync                      # sync .agents/skills to .cursor, .claude, .gemini, .github
 pnpm dev                                  # run every dev task (turbo, persistent)
 pnpm --filter admin dev                   # single app
 pnpm --filter product-service dev         # single service
@@ -696,6 +723,8 @@ Before considering a task complete:
 - [ ] `pnpm test` passes for affected workspaces with test suites.
 - [ ] New env vars were added to the relevant `.env.example` (never a real `.env`).
 - [ ] Docs/AGENTS.md updated when architecture, contracts, or workflows changed.
+- [ ] Hyperscale static gates pass when infrastructure, delivery, CI, or hyperscale docs changed; runtime-only claims are marked `runtime-validation-required` until measured.
+- [ ] `pnpm skills:sync` run after editing `.agents/skills/*` so all mirrors stay in sync.
 
 <!-- super-board:begin v3.1.2 (managed; edits inside are overwritten on upgrade) -->
 

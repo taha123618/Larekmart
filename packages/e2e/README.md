@@ -42,6 +42,9 @@ See `.env.example` in this package for configuration options:
 | Variable               | Default                 | Purpose                                |
 | ---------------------- | ----------------------- | -------------------------------------- |
 | `PLAYWRIGHT_BASE_URL`  | `http://localhost:3002` | Customer Storefront target URL         |
+| `ADMIN_BASE_URL`       | `http://localhost:3003` | Admin Dashboard base URL               |
+| `GATEWAY_BASE_URL`     | `http://localhost:8090` | API Gateway base URL                   |
+| `SELLER_BASE_URL`      | `http://localhost:3004` | Seller dashboard base URL              |
 | `E2E_ADMIN_URL`        | `http://localhost:3003` | Admin Dashboard target URL             |
 | `E2E_SELLER_URL`       | `http://localhost:3004` | Seller & Merchant Dashboard target URL |
 | `SELLER_TEST_EMAIL`    | _(optional)_            | Test seller account email              |

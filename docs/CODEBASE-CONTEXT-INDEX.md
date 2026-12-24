@@ -82,3 +82,13 @@ Run `pnpm --filter @repo/kafka test` (and `pnpm test` / `go test -race ./...` / 
 3. `outbox-cdc-consistency.test.ts` — Debezium RF=3 offsets, `acks=all`, idempotence, 10s WAL heartbeat, `filtered` pub, `x-event-id` header, K8s `larekmart-secrets` + probes, polling header parity, and symmetrical Alertmanager rules.
 4. `architecture-governance.test.ts` — 36/36 K8s Deployments have resources/probes/non-root `securityContext`, API Gateway HA/probes, PgBouncer-to-Postgres connection budget math (`244 <= 250 <= 300 - 40`), zero direct service-to-service HTTP calls, and workspace ownership manifests.
 5. `packages/monitoring/tests/metrics-cardinality.test.ts` — `normalizeMetricRoute()` prevents Prometheus TSDB cardinality explosion across all backend services.
+
+## 4. Hyperscale (M1–M6) Surfaces
+
+- **Docs**: `docs/DATA-PLANE-SCALING.md`, `docs/SLO.md`, `docs/runbooks/INDEX.md`, `docs/PROGRESSIVE-DELIVERY.md`, `docs/BENCHMARK-HARNESS.md`, `docs/CELL-ARCHITECTURE.md`, `docs/MULTI-REGION-DR.md`, `docs/HYPERSCALE-VALIDATION-EVIDENCE.md`.
+- **Verification gates**: `scripts/verify-karpenter.sh`, `scripts/verify-capacity-budgets.mjs`, `scripts/verify-scaling-policies.mjs`, `scripts/verify-slo-and-chaos.mjs`, `scripts/verify-progressive-delivery.mjs`, `scripts/verify-benchmark-harness.mjs`, `scripts/verify-cells.mjs`, `scripts/verify-multi-region.mjs`, `scripts/verify-hyperscale-evidence.mjs`, `scripts/verify-ci-governance.mjs`.
+- **Operational scripts**: `scripts/rollback-deployment.sh`, `scripts/region-failover.sh`, `scripts/backup-restore-drill.sh`.
+- **Infrastructure**: `infrastructure/kubernetes/delivery` (Argo Rollouts canary), Karpenter node pools, cell and regional Kustomize overlays, KEDA `ScaledObject`s, SLO burn-rate alert rules, and chaos schedules.
+- **Evidence**: `infrastructure/evidence/README.md` and `infrastructure/evidence/` records. Unexecuted runtime-only checks are marked `runtime-validation-required`.
+- **Gateway topology headers**: `x-cell-id` and `x-region` are sanitized on ingress and injected from trusted routing configuration; see `docs/API.md`.
+- **Services touched for hyperscale behavior**: `inventory-service` (sharded Redis stock gatekeeper, async reservations), `order-service` (seller-order projection, HTTP idempotency), `payment-service` (DB outbox/inbox), `api-gateway` (prefix-scoped Redis keys, cell/region routing), and the shared `@repo/redis` / `@repo/kafka` / `*-db` packages (Sentinel state plane, tiered retention, Prisma pool limits).

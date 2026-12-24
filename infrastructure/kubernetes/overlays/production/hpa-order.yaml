@@ -5,7 +5,7 @@ metadata:
   namespace: larekmart
 spec:
   minReplicaCount: 3
-  maxReplicaCount: 16
+  maxReplicaCount: 12
   advanced:
     horizontalPodAutoscalerConfig:
       behavior:

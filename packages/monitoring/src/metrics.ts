@@ -390,8 +390,20 @@ export class MetricsRegistry {
   /**
    * Serializes recorded metrics to the standard Prometheus text exposition format,
    * emitting `# HELP` and `# TYPE` headers strictly ONCE per metric family.
+   *
+   * Process-wide infrastructure metrics (e.g. Kafka consumer event age) recorded
+   * through the shared registry are appended automatically.
    */
   public toPrometheus(): string {
+    const own = this.serializeToPrometheus();
+    if (this === sharedMetricsRegistry) {
+      return own;
+    }
+    const shared = sharedMetricsRegistry?.serializeToPrometheus() ?? "";
+    return shared ? `${own}${shared}` : own;
+  }
+
+  private serializeToPrometheus(): string {
     const lines: string[] = [];
     const snapshot = this.getSnapshot();
 
@@ -469,6 +481,21 @@ export class MetricsRegistry {
  */
 export function createMetricsRegistry(serviceName: string): MetricsRegistry {
   return new MetricsRegistry(serviceName);
+}
+
+/**
+ * Process-wide registry for infrastructure packages (e.g. `@repo/kafka`) that
+ * do not own an HTTP server but need their metrics exposed on the hosting
+ * service's `/metrics` endpoint. Its series are merged into every
+ * `MetricsRegistry.toPrometheus()` output.
+ */
+let sharedMetricsRegistry: MetricsRegistry | undefined;
+
+export function getSharedMetricsRegistry(): MetricsRegistry {
+  if (!sharedMetricsRegistry) {
+    sharedMetricsRegistry = new MetricsRegistry("shared");
+  }
+  return sharedMetricsRegistry;
 }
 
 /**

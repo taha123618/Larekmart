@@ -24,6 +24,10 @@ import {
   getReconciliationStatusSnapshot,
   runFinancialReconciliationSweep,
 } from "../utils/reconciliation.js";
+import {
+  readSellerOrdersWithProjection,
+  syncSellerOrderProjection,
+} from "../projections/seller-order-projection.js";
 
 /**
  * Resolves server-authoritative unit prices (in paisa) for COD line items.
@@ -148,15 +152,23 @@ export const orderRoute = async (fastify: FastifyInstance) => {
         effectiveSellerId || "all",
         safeLimit,
         async () => {
-          const { result } = await measureAsync(
-            "db.order.findSellerOrders",
-            async () => {
-              return await Order.find(query)
-                .limit(safeLimit)
-                .sort({ createdAt: -1 });
-            },
+          const authoritativeFetch = async () => {
+            const { result } = await measureAsync(
+              "db.order.findSellerOrders",
+              async () => {
+                return await Order.find(query)
+                  .limit(safeLimit)
+                  .sort({ createdAt: -1 });
+              },
+            );
+            return result;
+          };
+          if (!effectiveSellerId) return authoritativeFetch();
+          return readSellerOrdersWithProjection(
+            effectiveSellerId,
+            safeLimit,
+            authoritativeFetch,
           );
-          return result;
         },
       );
       return reply.send(orders);
@@ -189,15 +201,23 @@ export const orderRoute = async (fastify: FastifyInstance) => {
           effectiveSellerId || "all",
           safeLimit,
           async () => {
-            const { result } = await measureAsync(
-              "db.order.findSellerOrders",
-              async () => {
-                return await Order.find(query)
-                  .limit(safeLimit)
-                  .sort({ createdAt: -1 });
-              },
+            const authoritativeFetch = async () => {
+              const { result } = await measureAsync(
+                "db.order.findSellerOrders",
+                async () => {
+                  return await Order.find(query)
+                    .limit(safeLimit)
+                    .sort({ createdAt: -1 });
+                },
+              );
+              return result;
+            };
+            if (!effectiveSellerId) return authoritativeFetch();
+            return readSellerOrdersWithProjection(
+              effectiveSellerId,
+              safeLimit,
+              authoritativeFetch,
             );
-            return result;
           },
         );
         return reply.send(orders);
@@ -402,15 +422,24 @@ export const orderRoute = async (fastify: FastifyInstance) => {
           }
 
           if (!persistedInTx) {
+            if (process.env.NODE_ENV === "production") {
+              const err = new Error(
+                "Transactional order persistence requires a MongoDB replica set",
+              );
+              (err as any).statusCode = 503;
+              throw err;
+            }
             saved = await newOrder.save();
             await dispatchViaOutbox("order.created", buildOutboxPayload(saved));
           }
+
+          await syncSellerOrderProjection(saved);
 
           logger.info(`COD Order created with ID: ${saved._id}`);
 
           return { statusCode: 201, data: saved };
         },
-        { prefix: "order:cod:" },
+        { prefix: "order:cod:", requireKey: true },
       );
     },
   );
@@ -473,6 +502,7 @@ export const orderRoute = async (fastify: FastifyInstance) => {
       }
 
       await order.save();
+      await syncSellerOrderProjection(order);
 
       // Dispatch order.status.updated via transactional outbox
       await dispatchViaOutbox("order.status.updated", {

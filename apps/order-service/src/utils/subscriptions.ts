@@ -1,4 +1,5 @@
 import { consumer } from "./kafka";
+import { syncSellerOrderProjection } from "../projections/seller-order-projection.js";
 import {
   createOrder,
   confirmOrder,
@@ -67,11 +68,16 @@ export const runKafkaSubscriptions = async () => {
         const { Order } = await import("@repo/order-db");
         const payload = message.value;
         if (payload?.orderId && payload?.trackingNumber) {
-          await Order.findByIdAndUpdate(payload.orderId, {
-            trackingNumber: payload.trackingNumber,
-            carrier: payload.carrier,
-            status: "shipped",
-          });
+          const order = await Order.findByIdAndUpdate(
+            payload.orderId,
+            {
+              trackingNumber: payload.trackingNumber,
+              carrier: payload.carrier,
+              status: "shipped",
+            },
+            { new: true },
+          );
+          if (order) await syncSellerOrderProjection(order);
         }
       },
     },
@@ -81,9 +87,14 @@ export const runKafkaSubscriptions = async () => {
         const { Order } = await import("@repo/order-db");
         const payload = message.value;
         if (payload?.orderId) {
-          await Order.findByIdAndUpdate(payload.orderId, {
-            status: "refunded",
-          });
+          const order = await Order.findByIdAndUpdate(
+            payload.orderId,
+            {
+              status: "refunded",
+            },
+            { new: true },
+          );
+          if (order) await syncSellerOrderProjection(order);
           console.log(
             `[order-service] Order ${payload.orderId} marked refunded via return.completed`,
           );

@@ -276,11 +276,13 @@ export default function () {
 
   // Detect duplicate order creation within this VU (cross-VU detection requires
   // backend reconciliation; see teardown()).
+  let createdOrderId = null;
   try {
     const orderBody = JSON.parse(orderRes.body);
     const orderId =
       orderBody._id || orderBody.id || (orderBody.data && orderBody.data.id);
     if (orderId) {
+      createdOrderId = orderId;
       if (seenOrderIds.has(orderId)) {
         duplicateOrderViolationsCounter.add(1);
       } else {
@@ -303,13 +305,31 @@ export default function () {
     },
   );
 
+  const replayStatusOk = replayRes.status === 200 || replayRes.status === 201;
+  const replayHeaderOk =
+    (replayRes.headers["Idempotent-Replayed"] ||
+      replayRes.headers["idempotent-replayed"]) === "true";
+  let replayOrderId = null;
+  try {
+    const replayBody = JSON.parse(replayRes.body);
+    replayOrderId =
+      replayBody._id ||
+      replayBody.id ||
+      (replayBody.data && replayBody.data.id) ||
+      null;
+  } catch (_) {}
+  const replaySameOrder =
+    Boolean(createdOrderId) && replayOrderId === createdOrderId;
+
   check(replayRes, {
-    "Idempotent replay returns 200 or 201": (r) =>
-      r.status === 200 || r.status === 201,
-    "Idempotent replay header is set": (r) =>
-      (r.headers["Idempotent-Replayed"] || r.headers["idempotent-replayed"]) ===
-      "true",
+    "Idempotent replay returns 200 or 201": () => replayStatusOk,
+    "Idempotent replay header is set": () => replayHeaderOk,
+    "Idempotent replay returns the same order id": () => replaySameOrder,
   });
+
+  if (!replayStatusOk || !replayHeaderOk || !replaySameOrder) {
+    duplicateOrderViolationsCounter.add(1);
+  }
 
   successRate.add(true);
   sleep(0.05); // Tiny throttle between iterations per VU
@@ -328,9 +348,17 @@ export function teardown(data) {
     );
     if (res.status === 200) {
       const body = JSON.parse(res.body);
-      const available = Number(
-        body.available ?? body.stock ?? (body.data && body.data.available) ?? 0,
-      );
+      const data =
+        body && typeof body.data === "object" && body.data !== null
+          ? body.data
+          : body;
+      const rawAvailable =
+        data.availableQuantity !== undefined
+          ? data.availableQuantity
+          : data.available !== undefined
+            ? data.available
+            : data.stock;
+      const available = Number(rawAvailable ?? 0);
       if (available < 0) {
         oversellViolationsCounter.add(1);
       }

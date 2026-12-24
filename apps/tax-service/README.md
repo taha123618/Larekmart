@@ -52,3 +52,7 @@ pnpm --filter tax-service db:migrate
 # Seed tax rules and jurisdictions
 pnpm --filter tax-service db:seed
 ```
+
+## Environment Variables
+
+See `.env.example` for defaults. New/updated keys: `HOST`, `CORS_ORIGIN` (optional `ALLOWED_ORIGINS` alias, commented), `MYSQL_CONNECTION_LIMIT`, `MYSQL_QUEUE_LIMIT`, and a commented `DATABASE_URL` used by `drizzle.config.ts`.

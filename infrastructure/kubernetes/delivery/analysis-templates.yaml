@@ -1,0 +1,84 @@
+# ==============================================================================
+# Argo Rollouts AnalysisTemplates — automated rollback gates
+#
+# Each metric is evaluated every minute against in-cluster Prometheus. When a
+# failure condition is met `failureLimit` times, the AnalysisRun fails and Argo
+# Rollouts aborts the canary, shifting 100% of traffic back to the stable
+# ReplicaSet automatically — no human intervention required.
+# ==============================================================================
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: success-rate
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: progressive-delivery
+spec:
+  args:
+    - name: service
+  metrics:
+    - name: success-rate
+      interval: 1m
+      successCondition: result[0] >= 0.95
+      failureCondition: result[0] < 0.90
+      failureLimit: 2
+      inconclusiveLimit: 3
+      consecutiveErrorLimit: 2
+      provider:
+        prometheus:
+          address: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+          query: |
+            sum(rate(http_requests_total{service="{{args.service}}",status!~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(http_requests_total{service="{{args.service}}"}[5m])), 1e-9)
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: latency-p99
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: progressive-delivery
+spec:
+  args:
+    - name: service
+  metrics:
+    - name: latency-p99-ms
+      interval: 1m
+      successCondition: result[0] <= 1000
+      failureCondition: result[0] > 1500
+      failureLimit: 2
+      inconclusiveLimit: 3
+      consecutiveErrorLimit: 2
+      provider:
+        prometheus:
+          address: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+          query: |
+            max(http_request_duration_ms{service="{{args.service}}",quantile="0.99"})
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: checkout-availability
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: progressive-delivery
+spec:
+  metrics:
+    - name: checkout-availability
+      interval: 1m
+      successCondition: result[0] >= 0.999
+      failureCondition: result[0] < 0.995
+      failureLimit: 2
+      inconclusiveLimit: 3
+      consecutiveErrorLimit: 2
+      provider:
+        prometheus:
+          address: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+          query: |
+            sum(rate(http_requests_total{service=~"api-gateway|order-service|payment-service",status!~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(http_requests_total{service=~"api-gateway|order-service|payment-service"}[5m])), 1e-9)

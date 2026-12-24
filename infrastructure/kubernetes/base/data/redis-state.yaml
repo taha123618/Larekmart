@@ -1,9 +1,96 @@
 # =============================================================================
-# Dedicated State Redis Instance (noeviction + AOF)
-# Isolated from volatile cache traffic (redis-master:6379) so cache memory
-# pressure can NEVER evict distributed locks, idempotency records, leader
-# leases, fraud replay guards, or durable payment outbox entries.
+# Dedicated HA State Redis (noeviction + AOF + Sentinel failover)
+#
+# Isolated from volatile cache traffic so cache memory pressure can NEVER evict
+# distributed locks, idempotency records, leader leases, fraud replay guards, or
+# durable payment outbox entries.
+#
+# Topology:
+#   - 3 Redis pods (1 primary + 2 replicas) with AOF everysec, noeviction.
+#   - Each pod runs a Sentinel sidecar (:26379); quorum = 2.
+#   - On startup a pod asks Sentinel who the current primary is and starts as a
+#     replica unless it owns the primary role, so restarted old primaries never
+#     split-brain after a failover.
+#   - Clients using @repo/redis createStateRedisService discover the primary via
+#     REDIS_STATE_SENTINELS + REDIS_STATE_SENTINEL_NAME automatically.
 # =============================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: redis-state-ha-scripts
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: redis-state
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: state-store
+data:
+  start-redis.sh: |
+    #!/bin/sh
+    set -eu
+    PORT=6380
+    ORDINAL="${HOSTNAME##*-}"
+    SELF="${HOSTNAME}.redis-state-headless.larekmart.svc.cluster.local"
+    SENTINELS="${REDIS_STATE_SENTINELS:-redis-state-0.redis-state-headless.larekmart.svc.cluster.local:26379,redis-state-1.redis-state-headless.larekmart.svc.cluster.local:26379,redis-state-2.redis-state-headless.larekmart.svc.cluster.local:26379}"
+    MASTER_HOST=""
+    MASTER_PORT=""
+    for attempt in 1 2 3 4 5; do
+      for node in $(echo "$SENTINELS" | tr ',' ' '); do
+        host="${node%%:*}"
+        port="${node##*:}"
+        reply="$(redis-cli -h "$host" -p "$port" --raw sentinel get-master-addr-by-name mymaster 2>/dev/null || true)"
+        candidate_host="$(echo "$reply" | sed -n '1p')"
+        candidate_port="$(echo "$reply" | sed -n '2p')"
+        if [ -n "$candidate_host" ] && [ -n "$candidate_port" ]; then
+          MASTER_HOST="$candidate_host"
+          MASTER_PORT="$candidate_port"
+          break 2
+        fi
+      done
+      sleep 1
+    done
+
+    REPLICA_ARGS=""
+    if [ -n "$MASTER_HOST" ]; then
+      if [ "$MASTER_HOST" != "$SELF" ] \
+        && [ "$MASTER_HOST" != "$HOSTNAME" ] \
+        && [ "$MASTER_HOST" != "redis-state-${ORDINAL}.redis-state-headless.larekmart.svc.cluster.local" ] \
+        && [ "$MASTER_HOST" != "redis-state-${ORDINAL}.redis-state-headless" ]; then
+        REPLICA_ARGS="--replicaof $MASTER_HOST $MASTER_PORT"
+      fi
+    elif [ "$ORDINAL" != "0" ]; then
+      REPLICA_ARGS="--replicaof redis-state-0.redis-state-headless.larekmart.svc.cluster.local $PORT"
+    fi
+
+    exec redis-server \
+      --port "$PORT" \
+      --maxmemory 512mb \
+      --maxmemory-policy noeviction \
+      --appendonly yes \
+      --appendfsync everysec \
+      --dir /data \
+      --protected-mode no \
+      $REPLICA_ARGS
+  start-sentinel.sh: |
+    #!/bin/sh
+    set -eu
+    CONF_DIR=/data/sentinel
+    CONF="$CONF_DIR/sentinel.conf"
+    mkdir -p "$CONF_DIR"
+    if [ ! -f "$CONF" ]; then
+      cat > "$CONF" <<EOF
+    port 26379
+    dir $CONF_DIR
+    protected-mode no
+    sentinel resolve-hostnames yes
+    sentinel announce-hostnames yes
+    sentinel monitor mymaster redis-state-0.redis-state-headless.larekmart.svc.cluster.local 6380 2
+    sentinel down-after-milliseconds mymaster 5000
+    sentinel failover-timeout mymaster 60000
+    sentinel parallel-syncs mymaster 1
+    EOF
+    fi
+    exec redis-server "$CONF" --sentinel
+---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -14,8 +101,8 @@ metadata:
     app.kubernetes.io/part-of: larekmart
     app.kubernetes.io/component: state-store
 spec:
-  serviceName: redis-state
-  replicas: 1
+  serviceName: redis-state-headless
+  replicas: 3
   selector:
     matchLabels:
       app.kubernetes.io/name: redis-state
@@ -30,6 +117,20 @@ spec:
         app.kubernetes.io/part-of: larekmart
         app.kubernetes.io/component: state-store
     spec:
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: redis-state
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: redis-state
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -41,19 +142,15 @@ spec:
         - name: redis-state
           image: redis:7.4-alpine
           imagePullPolicy: IfNotPresent
-          args:
-            - "--port"
-            - "6380"
-            - "--maxmemory"
-            - "512mb"
-            - "--maxmemory-policy"
-            - "noeviction"
-            - "--appendonly"
-            - "yes"
-            - "--appendfsync"
-            - "everysec"
-            - "--dir"
-            - "/data"
+          command:
+            - /bin/sh
+            - /etc/redis-state/start-redis.sh
+          env:
+            - name: REDIS_STATE_SENTINELS
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: REDIS_STATE_SENTINELS
           ports:
             - name: redis-state
               containerPort: 6380
@@ -81,23 +178,77 @@ spec:
           readinessProbe:
             exec:
               command:
-                - redis-cli
-                - -p
-                - "6380"
-                - ping
+                - sh
+                - -c
+                - "redis-cli -p 6380 ping | grep -q PONG"
             initialDelaySeconds: 5
             periodSeconds: 5
             timeoutSeconds: 3
           resources:
             requests:
-              cpu: 150m
-              memory: 256Mi
+              cpu: 200m
+              memory: 384Mi
             limits:
-              cpu: 500m
-              memory: 640Mi
+              cpu: 1000m
+              memory: 768Mi
           volumeMounts:
             - name: redis-state-data
               mountPath: /data
+            - name: redis-state-scripts
+              mountPath: /etc/redis-state
+              readOnly: true
+        - name: sentinel
+          image: redis:7.4-alpine
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - /etc/redis-state/start-sentinel.sh
+          ports:
+            - name: sentinel
+              containerPort: 26379
+              protocol: TCP
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          livenessProbe:
+            exec:
+              command:
+                - redis-cli
+                - -p
+                - "26379"
+                - ping
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - "redis-cli -p 26379 ping | grep -q PONG"
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          volumeMounts:
+            - name: redis-state-data
+              mountPath: /data
+            - name: redis-state-scripts
+              mountPath: /etc/redis-state
+              readOnly: true
         - name: redis-state-exporter
           image: oliver006/redis_exporter:v1.62.0
           imagePullPolicy: IfNotPresent
@@ -127,6 +278,11 @@ spec:
             limits:
               cpu: 100m
               memory: 128Mi
+      volumes:
+        - name: redis-state-scripts
+          configMap:
+            name: redis-state-ha-scripts
+            defaultMode: 0555
   volumeClaimTemplates:
     - metadata:
         name: redis-state-data
@@ -140,6 +296,34 @@ spec:
           requests:
             storage: 10Gi
 ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-state-headless
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: redis-state
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: state-store
+spec:
+  type: ClusterIP
+  clusterIP: None
+  publishNotReadyAddresses: true
+  ports:
+    - name: redis-state
+      port: 6380
+      targetPort: 6380
+      protocol: TCP
+    - name: sentinel
+      port: 26379
+      targetPort: 26379
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: redis-state
+---
+# Bootstrap-only endpoint pinned to the initial primary pod (redis-state-0).
+# Clients using @repo/redis createStateRedisService use the Sentinel endpoints
+# above and automatically follow the promoted primary after failover.
 apiVersion: v1
 kind: Service
 metadata:
@@ -161,4 +345,15 @@ spec:
       targetPort: 9122
       protocol: TCP
   selector:
-    app.kubernetes.io/name: redis-state
+    statefulset.kubernetes.io/pod-name: redis-state-0
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: redis-state-pdb
+  namespace: larekmart
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: redis-state

@@ -7,14 +7,15 @@ import {
   ServiceUnavailableException,
   Inject,
 } from "@nestjs/common";
-import { Observable, from, of } from "rxjs";
-import { switchMap, tap, catchError } from "rxjs/operators";
+import { Observable, from, of, throwError } from "rxjs";
+import { switchMap, map, catchError } from "rxjs/operators";
 import type { FastifyRequest, FastifyReply } from "fastify";
 import {
   acquireIdempotencyLock,
   commitIdempotencyResponse,
   releaseIdempotencyLock,
   computeRequestHash,
+  isRedisClientUsable,
   type IdempotentResponse,
 } from "@repo/redis";
 import { RedisService } from "../../redis/redis.service.js";
@@ -45,11 +46,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
         : this.redisService.getClient();
     const keys = this.redisService.getKeys();
 
-    if (
-      !client ||
-      !keys ||
-      (client.status !== "ready" && client.status !== "connect")
-    ) {
+    if (!client || !keys || !isRedisClientUsable(client)) {
       return next.handle();
     }
 
@@ -84,23 +81,31 @@ export class IdempotencyInterceptor implements NestInterceptor {
         const ownerToken = lockResult.ownerToken;
 
         return next.handle().pipe(
-          tap(async (responseBody) => {
+          switchMap((responseBody) => {
             const responsePayload: IdempotentResponse = {
               statusCode: reply.statusCode || 200,
               body: responseBody,
             };
-            await commitIdempotencyResponse(client, redisKey, responsePayload, {
-              retentionTtlSec: 86400,
-              ownerToken,
-              requestHash,
-            }).catch(() => {});
-          }),
-          catchError((err) => {
-            releaseIdempotencyLock(client, redisKey, { ownerToken }).catch(
-              () => {},
+            // Await the commit before completing the response so a fast replay
+            // cannot observe the lock still IN_PROGRESS.
+            return from(
+              commitIdempotencyResponse(client, redisKey, responsePayload, {
+                retentionTtlSec: 86400,
+                ownerToken,
+                requestHash,
+              }),
+            ).pipe(
+              map(() => responseBody),
+              catchError(() => of(responseBody)),
             );
-            throw err;
           }),
+          catchError((err) =>
+            from(
+              releaseIdempotencyLock(client, redisKey, { ownerToken }).catch(
+                () => false,
+              ),
+            ).pipe(switchMap(() => throwError(() => err))),
+          ),
         );
       }),
     );

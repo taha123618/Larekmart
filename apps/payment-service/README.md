@@ -55,3 +55,16 @@ pnpm --filter payment-service build
 # Start production build
 pnpm --filter payment-service start
 ```
+
+## Environment Variables (Hyperscale & Webhooks)
+
+See `.env.example` for defaults. Hyperscale-related variables:
+
+- `PAYMENT_DB_OUTBOX_LEASE_MS`, `PAYMENT_DB_OUTBOX_MAX_ATTEMPTS`, `PAYMENT_DB_OUTBOX_RETRY_DELAY_MS` — durable PostgreSQL outbox lease and retry controls.
+- `PAYMENT_OUTBOX_POLL_INTERVAL_MS` — outbox poll cadence.
+- `PAYMENT_WEBHOOK_INBOX_LEASE_MS` — webhook inbox lease for exactly-once webhook processing.
+- `STRIPE_TIMEOUT_MS` — Stripe API request timeout.
+- `PG_POOL_MAX` — PostgreSQL connection pool size.
+- `REDIS_KEY_PREFIX` — versioned Redis key namespace (default `payment:v1:`).
+
+Data-plane scaling reference: [docs/DATA-PLANE-SCALING.md](../../docs/DATA-PLANE-SCALING.md).

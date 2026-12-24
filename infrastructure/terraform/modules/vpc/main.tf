@@ -46,6 +46,8 @@ resource "aws_subnet" "private" {
     Name                                        = "larekmart-private-${var.environment}-${var.availability_zones[count.index]}"
     "kubernetes.io/role/internal-elb"           = "1"
     "kubernetes.io/cluster/${var.cluster_name}" = "shared"
+    # Karpenter EC2NodeClass subnet selector discovery tag
+    "karpenter.sh/discovery" = var.cluster_name
   }
 }
 

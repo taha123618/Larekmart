@@ -23,6 +23,7 @@ export {
   getTopicTier,
   getTopicPartitionCount,
   getTopicReplicationFactor,
+  getTopicRetentionMs,
   getTopicConfigEntries,
   type TopicTier,
 } from "./init-topics";

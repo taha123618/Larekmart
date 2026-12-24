@@ -548,10 +548,25 @@ async function runConsumerDlqTests(): Promise<void> {
           3,
           `Topic ${spec.topic} must use dynamic RF=3 on 3-broker cluster (never hardcoded RF=1)`,
         );
-        assert.deepEqual(
-          spec.configEntries,
-          [{ name: "min.insync.replicas", value: "2" }],
+        const configMap = new Map<string, string>(
+          (spec.configEntries ?? []).map((entry: any) => [
+            entry.name,
+            entry.value,
+          ]),
+        );
+        assert.equal(
+          configMap.get("min.insync.replicas"),
+          "2",
           `Topic ${spec.topic} must enforce min.insync.replicas=2 at RF=3`,
+        );
+        assert.ok(
+          configMap.has("retention.ms"),
+          `Topic ${spec.topic} must apply tiered retention.ms budget`,
+        );
+        assert.equal(
+          configMap.get("cleanup.policy"),
+          "delete",
+          `Topic ${spec.topic} must use delete cleanup policy`,
         );
       }
 

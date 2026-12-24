@@ -85,3 +85,10 @@ already established in the repository.
 - Keep commits scoped to one logical change; the history uses conventional-style subjects
   (`feat(create-turbo): ...`).
 - Never commit `.env` files, secrets, or `packages/product-db/generated/**`.
+
+## Environment files
+
+- Every workspace owns an `.env.example`; add new keys there with safe code defaults. Secret or optional overrides stay commented (`# KEY=`).
+- Sync existing local `.env` files append-only: add missing keys without printing, overwriting, or reordering existing values.
+- `scripts/setup-env.js` only creates missing `.env` files; it does not merge new keys into existing ones. See `docs/DEVELOPMENT.md`.
+- Hyperscale variables (Redis stock shards, Redis Sentinel state plane, read replicas, cell/region routing, Kafka retention, outbox/idempotency tuning) are documented in the owning `.env.example` and in `docs/DATA-PLANE-SCALING.md`, `docs/CELL-ARCHITECTURE.md`, and `docs/MULTI-REGION-DR.md`.

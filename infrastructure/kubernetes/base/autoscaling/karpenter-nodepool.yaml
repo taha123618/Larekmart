@@ -5,19 +5,26 @@
 # Karpenter provisions nodes based on pending pod resource requests and
 # consolidates under-utilized nodes back to AWS.
 #
-# Requires: Karpenter controller installed in the cluster and an IAM role
-# (IRSA) with EC2 provisioning permissions.
+# Prerequisites (provisioned by infrastructure/terraform/modules/karpenter):
+#   - Karpenter controller installed in namespace `karpenter` with IRSA role
+#   - Node IAM role + instance profile `${cluster_name}-karpenter-node`
+#   - Private subnets and the EKS cluster security group tagged with
+#     `karpenter.sh/discovery: <cluster_name>` (default `larekmart-eks`)
+#
+# NodePool and EC2NodeClass are cluster-scoped resources.
 # =============================================================================
 apiVersion: karpenter.sh/v1
 kind: NodePool
 metadata:
   name: larekmart-general
-  namespace: larekmart
+  labels:
+    app.kubernetes.io/part-of: larekmart
 spec:
   template:
     metadata:
       labels:
         app.kubernetes.io/part-of: larekmart
+        larekmart.io/node-pool: general
     spec:
       requirements:
         - key: kubernetes.io/arch
@@ -29,48 +36,85 @@ spec:
         - key: karpenter.sh/capacity-type
           operator: In
           values: ["on-demand", "spot"]
+        - key: kubernetes.io/zone
+          operator: In
+          values: ["us-east-1a", "us-east-1b", "us-east-1c"]
         - key: node.kubernetes.io/instance-type
           operator: In
           values:
             - m6i.large
             - m6i.xlarge
+            - m6i.2xlarge
             - m6g.large
             - m6g.xlarge
+            - m6g.2xlarge
             - c6i.xlarge
+            - c6i.2xlarge
+            - c6g.xlarge
+            - c6g.2xlarge
+            - r6i.large
+            - r6i.xlarge
       nodeClassRef:
         group: karpenter.k8s.aws
         kind: EC2NodeClass
         name: larekmart-default
+      expireAfter: 720h
+      terminationGracePeriod: 24h
   limits:
     cpu: "200"
     memory: 400Gi
   disruption:
     consolidationPolicy: WhenEmptyOrUnderutilized
     consolidateAfter: 1m
-    expireAfter: 720h
+    budgets:
+      - nodes: "10%"
+      - nodes: "0"
+        schedule: "0 9 * * *"
+        duration: 8h
+        reasons:
+          - Underutilized
+          - Drifted
   weight: 10
 ---
 apiVersion: karpenter.k8s.aws/v1
 kind: EC2NodeClass
 metadata:
   name: larekmart-default
-  namespace: larekmart
+  labels:
+    app.kubernetes.io/part-of: larekmart
 spec:
-  amiFamily: AL2
-  role: "arn:aws:iam::ACCOUNT_ID:role/KarpenterNodeRole-larekmart"
+  # AL2023 is the supported AMI family for Karpenter v1.x.
+  amiFamily: AL2023
+  amiSelectorTerms:
+    - alias: al2023@latest
+  # Created by infrastructure/terraform/modules/karpenter as
+  # `${cluster_name}-karpenter-node` (default cluster_name: larekmart-eks).
+  instanceProfile: larekmart-eks-karpenter-node
   subnetSelectorTerms:
     - tags:
-        karpenter.sh/discovery: larekmart
+        karpenter.sh/discovery: larekmart-eks
   securityGroupSelectorTerms:
     - tags:
-        karpenter.sh/discovery: larekmart
+        karpenter.sh/discovery: larekmart-eks
+  metadataOptions:
+    httpEndpoint: enabled
+    httpProtocolIPv6: disabled
+    httpPutResponseHopLimit: 2
+    httpTokens: required
   blockDeviceMappings:
     - deviceName: /dev/xvda
       ebs:
-        volumeSize: 50Gi
+        volumeSize: 100Gi
         volumeType: gp3
+        iops: 6000
+        throughput: 300
         encrypted: true
         deleteOnTermination: true
+  detailedMonitoring: false
+  associatePublicIPAddress: false
+  tags:
+    app.kubernetes.io/part-of: larekmart
+    karpenter.sh/discovery: larekmart-eks
 ---
 # Cluster Autoscaler fallback (if Karpenter is unavailable): annotate the node group.
 # See infrastructure/terraform or cluster-autoscaler config for ASG discovery tags:

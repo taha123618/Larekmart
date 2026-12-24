@@ -223,3 +223,34 @@ Before signing off on any production release:
 - [ ] Production environment approval granted by authorized reviewer.
 - [ ] Zero-downtime rolling update completed across all 26 Kubernetes workloads.
 - [ ] Production health check endpoints return HTTP 200.
+
+---
+
+## 8. Hyperscale Delivery, Cells & Multi-Region DR
+
+Production delivery extends the rolling-update runbook above with gated canary, cell isolation, and active-passive regional failover. Confirm these before and after a production release:
+
+### 8.1 Progressive delivery (canary & rollback)
+
+- Argo Rollouts canary manifests live under `infrastructure/kubernetes/delivery`.
+- Canary promotion is gated by analysis metrics; failed analysis triggers automated rollback via `scripts/rollback-deployment.sh`.
+- Rollback is also available manually for any workload using the immutable image tag (`sha-<commit>`) referenced in the release.
+- Full procedure: [PROGRESSIVE-DELIVERY.md](PROGRESSIVE-DELIVERY.md). Validate with `node scripts/verify-progressive-delivery.mjs`.
+
+### 8.2 Cells (M4)
+
+- Cells isolate failure domains per regional deployment; gateway routes requests using `CELLS_ENABLED`, `CELL_ID`, and `CELL_ROUTING_TABLE_PATH`/`CELL_ROUTING_TABLE`.
+- The `x-cell-id` header is stripped at ingress and injected from trusted routing state, never accepted from clients.
+- Cells reconcile cross-cell state through reconciliation workers and backups before cutover.
+- Full architecture: [CELL-ARCHITECTURE.md](CELL-ARCHITECTURE.md). Validate with `node scripts/verify-cells.mjs`.
+
+### 8.3 Multi-region disaster recovery (M5)
+
+- Active-passive topology across `us-east-1` and `eu-west-1`, configured via `REGIONS_ENABLED`, `REGION_ID`, and `REGION_ROUTING_TABLE_PATH`/`REGION_ROUTING_TABLE`.
+- The `x-region` header is stripped at ingress and injected by the gateway from trusted regional routing.
+- Regional failover uses `scripts/region-failover.sh`; restore validation uses `scripts/backup-restore-drill.sh`.
+- Full runbook: [MULTI-REGION-DR.md](MULTI-REGION-DR.md). Validate with `node scripts/verify-multi-region.mjs`.
+
+### 8.4 Evidence honesty
+
+Live-cluster actions (canary runs, failover drills, benchmark measurements, Karpenter provisioning) are not provable statically. Record them under `infrastructure/evidence/` and report unexecuted checks as `runtime-validation-required` per [HYPERSCALE-VALIDATION-EVIDENCE.md](HYPERSCALE-VALIDATION-EVIDENCE.md).

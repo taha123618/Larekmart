@@ -41,8 +41,8 @@ async function runRedisStockGatekeeperTests(): Promise<void> {
     );
     assert.equal(
       claimKey,
-      "stock:claim:{tenant_pk:pk_khi_01}:ref_slot_test",
-      "Claim key must share the exact hash tag {tenant:wh}",
+      "stock:claim:{tenant_pk:pk_khi_01}:99901:var_flash_01:ref_slot_test",
+      "Claim key must share the exact hash tag {tenant:wh} and be scoped to the SKU",
     );
 
     const stockTag = extractClusterHashTag(stockKey);
@@ -245,14 +245,17 @@ async function runRedisStockGatekeeperTests(): Promise<void> {
     await redisStockGatekeeper.setStockCounter(testKey, 5);
 
     const concurrentShoppers = 10;
-    const promises = Array.from({ length: concurrentShoppers }, (_, idx) => {
-      const shopperRef = `ref_shopper_${idx}_${Date.now()}`;
-      return redisStockGatekeeper.precheckAndClaim({
+    const shopperRefs = Array.from(
+      { length: concurrentShoppers },
+      (_, idx) => `ref_shopper_${idx}_${Date.now()}`,
+    );
+    const promises = shopperRefs.map((shopperRef) =>
+      redisStockGatekeeper.precheckAndClaim({
         itemKey: testKey,
         quantity: 1,
         referenceId: shopperRef,
-      });
-    });
+      }),
+    );
 
     const results = await Promise.all(promises);
     const successfulClaims = results.filter((r) => r.success);
@@ -279,6 +282,15 @@ async function runRedisStockGatekeeperTests(): Promise<void> {
     console.log(
       "  ✓ Exactly 5/10 shoppers claimed stock; oversell strictly prevented (stock = 0)",
     );
+
+    // Finalize the winning claims so the next counter reset is not blocked by
+    // the active-claim protection guard.
+    for (let i = 0; i < results.length; i++) {
+      const result = results[i];
+      if (result?.success) {
+        await redisStockGatekeeper.finalizeClaim(shopperRefs[i]!, testKey);
+      }
+    }
 
     // -------------------------------------------------------------------------
     // TEST 4: Compensation Rollback on Database Failure
@@ -419,7 +431,9 @@ async function runRedisStockGatekeeperTests(): Promise<void> {
       "  ✓ Distributed stock bucket partitioning eliminates hot key Redis CPU saturation",
     );
 
-    // Clean up bucket keys
+    // Clean up bucket keys and active claims
+    await redisStockGatekeeper.finalizeClaim("ref_bucket_01", hotSkuKey);
+    await redisStockGatekeeper.finalizeClaim("ref_bucket_02", hotSkuKey);
     for (let b = 0; b < 4; b++) {
       await redisStockGatekeeper.invalidateCounter({
         ...hotSkuKey,

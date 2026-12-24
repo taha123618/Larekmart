@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: larekmart-api-gateway
+spec:
+  template:
+    spec:
+      containers:
+        - name: api-gateway
+          env:
+            - name: REGIONS_ENABLED
+              value: "true"
+            - name: REGION_ID
+              value: "us-east-1"
+            - name: REGION_ROUTING_TABLE_PATH
+              value: /etc/larekmart-region/region-routing-table.json
+            - name: REGION_ROUTING_TABLE
+              value: ""
+          volumeMounts:
+            - name: region-routing-table
+              mountPath: /etc/larekmart-region
+              readOnly: true
+      volumes:
+        - name: region-routing-table
+          configMap:
+            name: region-routing-table

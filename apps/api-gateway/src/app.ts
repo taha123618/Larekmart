@@ -23,6 +23,7 @@ import {
   metrics,
   gatewayRequestsTotal,
   gatewayRequestDurationSeconds,
+  gatewayInflightRequests,
   gateway4xxTotal,
   gateway5xxTotal,
 } from "./observability/metrics.js";
@@ -54,7 +55,10 @@ export async function buildApp(): Promise<FastifyInstance> {
   app.setErrorHandler(globalErrorHandler);
 
   // Request telemetry metrics (bounded route label prevents Prometheus cardinality OOM)
+  let inflightRequests = 0;
   app.addHook("onRequest", async (request) => {
+    inflightRequests += 1;
+    gatewayInflightRequests.set(inflightRequests);
     gatewayRequestsTotal.inc({
       method: request.method,
       route: normalizeGatewayRoute(request.url, request.routeOptions?.url),
@@ -62,6 +66,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   app.addHook("onResponse", async (request, reply) => {
+    inflightRequests = Math.max(0, inflightRequests - 1);
+    gatewayInflightRequests.set(inflightRequests);
     const elapsed = reply.elapsedTime / 1000;
     gatewayRequestDurationSeconds.observe(
       {

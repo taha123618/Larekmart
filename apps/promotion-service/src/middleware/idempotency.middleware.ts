@@ -4,6 +4,7 @@ import {
   commitIdempotencyResponse,
   releaseIdempotencyLock,
   computeRequestHash,
+  isRedisClientUsable,
 } from "@repo/redis";
 import { stateRedis } from "../utils/redis.js";
 import { logger } from "../observability/metrics.js";
@@ -20,10 +21,7 @@ export const idempotencyMiddleware = createMiddleware(async (c, next) => {
   }
 
   // Gracefully pass through if State Redis is disconnected
-  if (
-    stateRedis.client.status !== "ready" &&
-    stateRedis.client.status !== "connect"
-  ) {
+  if (!isRedisClientUsable(stateRedis.client)) {
     return next();
   }
 

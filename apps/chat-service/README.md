@@ -40,3 +40,7 @@ pnpm --filter chat-service dev
 ```bash
 pnpm --filter chat-service test
 ```
+
+## Environment Variables
+
+See `.env.example` for the full list. Notable keys: `DATABASE_URL`/`DIRECT_URL` (PgBouncer and direct URLs), `REDIS_URL`, `REDIS_STATE_URL`, `KAFKA_BROKERS`, `INTERNAL_SERVICE_SECRET` (placeholder in examples — never commit real secrets), Clerk keys, and CORS origin URLs. Redis state plane and cell/region topology setup are documented in [docs/DATA-PLANE-SCALING.md](../../docs/DATA-PLANE-SCALING.md) and [docs/CELL-ARCHITECTURE.md](../../docs/CELL-ARCHITECTURE.md).

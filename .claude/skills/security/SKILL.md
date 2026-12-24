@@ -171,6 +171,8 @@ This document specifies the mandatory cybersecurity standards and implementation
 - Production `NODE_ENV`/`APP_ENV` must be set explicitly (`production`) so startup
   validation and dev-bypass gates actually engage. Setting only one of them is not enough
   for Go services that check both.
+- Keep local `.env` files append-only when syncing new keys from `.env.example`; never print, log, or overwrite existing secret values.
+- Cell/region routing tables (`CELL_ROUTING_TABLE_PATH`, `REGION_ROUTING_TABLE_PATH`) are gateway-trusted config mounted read-only; client-supplied `x-cell-id` and `x-region` headers are stripped and replaced only with gateway-resolved values. Multi-region data ownership and failover tables are authoritative in `docs/MULTI-REGION-DR.md`.
 
 ---
 

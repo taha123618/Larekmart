@@ -575,3 +575,14 @@ buyer (Browse Seller Store) ── GET /api/v1/sellers/slug/:slug ──▶ sell
 - Kafka broker addresses are hardcoded in `@repo/kafka` for local development; there is
   no configuration layer for clustered/managed Kafka yet.
 - `email-service` has no health endpoint or HTTP server.
+
+## Hyperscale Topology (M1–M6)
+
+The single-region platform scales out through layered milestones documented in dedicated guides:
+
+- **Data plane** — `docs/DATA-PLANE-SCALING.md`: sharded Redis stock gatekeeper (`REDIS_STOCK_SHARD_URLS`, `REDIS_STOCK_SHARD_WEIGHTS`, `INVENTORY_BUCKET_COUNT`, claim TTLs), Redis cache/state split with Sentinel options (`REDIS_STATE_SENTINELS`), PostgreSQL read replicas + PgBouncer connection budgets, inventory table partitioning, MongoDB sharding with the seller-order projection (`ORDER_SELLER_PROJECTION_ENABLED`), and Kafka tiered retention (`KAFKA_DEFAULT_RETENTION_MS`, `KAFKA_TIER1/2/3_RETENTION_MS`, `KAFKA_DLQ_RETENTION_MS`).
+- **Reliability** — `docs/SLO.md`: browsing/search/inventory/checkout SLOs, multi-window burn-rate alerts, error-budget policy, and scheduled Chaos Mesh drills.
+- **Delivery** — `docs/PROGRESSIVE-DELIVERY.md` and `docs/BENCHMARK-HARNESS.md`: gated Argo Rollouts canary for `api-gateway`, `scripts/rollback-deployment.sh`, and staged benchmarks with honest evidence collection under `infrastructure/evidence/`.
+- **Cells** — `docs/CELL-ARCHITECTURE.md`: cell overlays/namespaces, gateway cell routing (`CELLS_ENABLED`, `CELL_ID`, `CELL_ROUTING_TABLE` / `CELL_ROUTING_TABLE_PATH`), weighted rendezvous placement, cross-cell reconciliation, and Argo CD app-of-apps.
+- **Multi-region DR** — `docs/MULTI-REGION-DR.md`: active-passive `us-east-1` (cell-a) and `eu-west-1` (cell-b) with gateway region routing (`REGIONS_ENABLED`, `REGION_ID`, `REGION_ROUTING_TABLE` / `REGION_ROUTING_TABLE_PATH`), per-cell PostgreSQL/MongoDB backups, `scripts/region-failover.sh`, and `scripts/backup-restore-drill.sh`.
+- **Evidence & gates** — `docs/HYPERSCALE-VALIDATION-EVIDENCE.md`: static gates `verify-karpenter.sh`, `verify-capacity-budgets.mjs`, `verify-scaling-policies.mjs`, `verify-slo-and-chaos.mjs`, `verify-progressive-delivery.mjs`, `verify-benchmark-harness.mjs`, `verify-cells.mjs`, `verify-multi-region.mjs`, `verify-hyperscale-evidence.mjs`, and `verify-ci-governance.mjs`. Unexecuted runtime checks are reported as `runtime-validation-required`.

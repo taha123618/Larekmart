@@ -54,3 +54,18 @@ module "security" {
 
   environment = var.environment
 }
+
+module "karpenter" {
+  source = "./modules/karpenter"
+  count  = var.enable_karpenter ? 1 : 0
+
+  cluster_name            = module.eks.cluster_name
+  aws_region              = var.aws_region
+  environment             = var.environment
+  oidc_provider_arn       = module.eks.oidc_provider_arn
+  oidc_provider_url       = module.eks.oidc_provider_url
+  karpenter_version       = var.karpenter_version
+  interruption_queue_name = var.karpenter_interruption_queue_name
+
+  depends_on = [module.eks]
+}

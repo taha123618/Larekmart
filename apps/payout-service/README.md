@@ -96,3 +96,7 @@ pnpm --filter payout-service test
 # Static type check
 pnpm --filter payout-service check-types
 ```
+
+## Environment Variables
+
+See `.env.example` for defaults. New/updated keys: `HOST` and `CORS_ORIGIN` (allowed browser origins).

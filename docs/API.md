@@ -1677,3 +1677,11 @@ Centralized edge routing, operations, and dynamic runtime governance endpoints.
 | `recommendation-service` | `POST /api/v1/recommendations/experiments`, `GET /api/v1/recommendations/experiments/{id}/assign`, `POST /api/v1/recommendations/experiments/{id}/attribution`, `GET /api/v1/recommendations/experiments/{id}/results`                         |
 | `notification-service`   | `FrequencyDigestManager` (hourly/daily caps, digest queue, retry visibility) in `internal/services/digest_frequency.go`                                                                                                                        |
 | `analytic-service`       | `GET /analytics/insights` (cohort retention, funnel conversion, seller profitability) in `internal/handlers/insights.go`; `GET/POST /analytics/unique-views` (Redis HyperLogLog unique viewer tracking) in `internal/handlers/unique_views.go` |
+
+## Gateway Topology Headers (Cells & Multi-Region)
+
+`api-gateway` resolves region routing before cell routing and strips all client-supplied topology headers (`x-cell-id`, `x-region`) on ingress. Downstream services receive only gateway-resolved values:
+
+- **`x-cell-id`** — injected when `CELLS_ENABLED=true` from the validated `CELL_ROUTING_TABLE` / `CELL_ROUTING_TABLE_PATH`; Prometheus records `gateway_cell_routed_requests_total{cell,service}` and cross-cell operations reconcile through the cell reconciler. See `docs/CELL-ARCHITECTURE.md`.
+- **`x-region`** — injected from the validated `REGION_ROUTING_TABLE` / `REGION_ROUTING_TABLE_PATH` (active-passive or opt-in active-active); Prometheus records `gateway_region_routed_requests_total{region,service,role,failover}`. See `docs/MULTI-REGION-DR.md`.
+- **Safety headers** — existing gateway headers (`x-request-id`, `x-force-primary` for LSN read-your-writes, verified identity headers) are unchanged; cell/region headers are never trusted from clients.

@@ -282,6 +282,18 @@ pnpm audit:devsecops    # Validate K8s PSS, Helm, Terraform, types, and DAST
 pnpm audit:mlops        # Validate MLOps K8s/Compose, Trivy IaC, and ML pytest suites
 pnpm e2e                # Run Playwright browser tests (@repo/e2e)
 bash hooks/self-check.sh # Verify safety hook rules
+
+# Hyperscale static verification gates (M1–M6, see docs/HYPERSCALE-VALIDATION-EVIDENCE.md)
+bash scripts/verify-karpenter.sh
+node scripts/verify-capacity-budgets.mjs
+node scripts/verify-scaling-policies.mjs
+node scripts/verify-slo-and-chaos.mjs
+node scripts/verify-progressive-delivery.mjs
+node scripts/verify-benchmark-harness.mjs
+node scripts/verify-cells.mjs
+node scripts/verify-multi-region.mjs
+node scripts/verify-hyperscale-evidence.mjs
+node scripts/verify-ci-governance.mjs
 ```
 
 ### Troubleshooting
@@ -313,6 +325,7 @@ bash hooks/self-check.sh # Verify safety hook rules
 - `payment-service` multi-provider adapters (`STRIPE`, `JAZZCASH`, `EASYPAISA`, `COD`) and durable PostgreSQL COD/reconciliation ledger (`payment_db`) with idempotent transaction keys and row-level remittance locking wired across `api-gateway`, `client`, `seller`, and `admin`.
 - Kubernetes Kustomize overlays (32 PDBs, 29 HPAs with 300s scale-down stabilization, PgBouncer `:6432`, isolated `redis-state` `:6380`, Strimzi KRaft Kafka in `namespace: kafka`, zero-trust Ingress), hardened Helm chart, Terraform modules, MLOps (`fraud-service`, `recommendation-service`) pipelines, and CI/CD workflows passing type checks, unit/contract suites, DAST, `kubectl kustomize`, `trivy config` (0 HIGH/CRITICAL), and `helm lint`.
 - Full-stack P0/P1/P2 architectural hardening verified and tracked in [docs/ARCHITECTURE-AUDIT-LEDGER.md](docs/ARCHITECTURE-AUDIT-LEDGER.md).
+- Hyperscale milestones M1–M6 implemented and gate-verified: sharded Redis stock gatekeeper and data-plane scaling ([docs/DATA-PLANE-SCALING.md](docs/DATA-PLANE-SCALING.md)), SLO/error-budget alerting and chaos schedules ([docs/SLO.md](docs/SLO.md)), gated canary + rollback ([docs/PROGRESSIVE-DELIVERY.md](docs/PROGRESSIVE-DELIVERY.md)), staged benchmark harness ([docs/BENCHMARK-HARNESS.md](docs/BENCHMARK-HARNESS.md)), cell architecture ([docs/CELL-ARCHITECTURE.md](docs/CELL-ARCHITECTURE.md)), active-passive multi-region DR ([docs/MULTI-REGION-DR.md](docs/MULTI-REGION-DR.md)), and honest evidence reporting ([docs/HYPERSCALE-VALIDATION-EVIDENCE.md](docs/HYPERSCALE-VALIDATION-EVIDENCE.md)). Runtime-only measurements require a live cluster and are marked `runtime-validation-required` until executed.
 
 ### Environment-Dependent / Sandbox Implementations
 
@@ -330,6 +343,7 @@ If you are an AI coding assistant or a developer exploring a specific area, star
 - **Architecture, Scalability & Audit Index**: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/SCALABILITY-ROADMAP.md](docs/SCALABILITY-ROADMAP.md), [docs/CODEBASE-CONTEXT-INDEX.md](docs/CODEBASE-CONTEXT-INDEX.md), [docs/ARCHITECTURE-FINDINGS-REPORT.md](docs/ARCHITECTURE-FINDINGS-REPORT.md), [docs/ARCHITECTURE-AUDIT-LEDGER.md](docs/ARCHITECTURE-AUDIT-LEDGER.md), [docs/API.md](docs/API.md), [docs/EVENT-DRIVEN-ARCHITECTURE.md](docs/EVENT-DRIVEN-ARCHITECTURE.md), [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md)
 - **Development & Testing**: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/CONVENTIONS.md](docs/CONVENTIONS.md), [docs/TESTING.md](docs/TESTING.md), [docs/CI-CD.md](docs/CI-CD.md)
 - **Containers, Cloud & Operations**: [docs/DOCKER.md](docs/DOCKER.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [infrastructure/kubernetes/README.md](infrastructure/kubernetes/README.md)
+- **Hyperscale & Reliability (M1–M6)**: [docs/DATA-PLANE-SCALING.md](docs/DATA-PLANE-SCALING.md), [docs/SLO.md](docs/SLO.md), [docs/PROGRESSIVE-DELIVERY.md](docs/PROGRESSIVE-DELIVERY.md), [docs/BENCHMARK-HARNESS.md](docs/BENCHMARK-HARNESS.md), [docs/CELL-ARCHITECTURE.md](docs/CELL-ARCHITECTURE.md), [docs/MULTI-REGION-DR.md](docs/MULTI-REGION-DR.md), [docs/HYPERSCALE-VALIDATION-EVIDENCE.md](docs/HYPERSCALE-VALIDATION-EVIDENCE.md), [docs/runbooks/INDEX.md](docs/runbooks/INDEX.md)
 - **Security & ML**: [docs/SECURITY.md](docs/SECURITY.md), [docs/DEVSECOPS-ARCHITECTURE-AND-COMPLIANCE.md](docs/DEVSECOPS-ARCHITECTURE-AND-COMPLIANCE.md), [docs/MLOPS-ARCHITECTURE-AND-RUNBOOKS.md](docs/MLOPS-ARCHITECTURE-AND-RUNBOOKS.md)
 - **Design Plans**: [docs/plans/README.md](docs/plans/README.md)
 

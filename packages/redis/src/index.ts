@@ -44,6 +44,9 @@ export {
   closeRedisClient,
   closeAllRedisClients,
   checkRedisConnection,
+  isRedisClientUsable,
+  parseRedisSentinelUrls,
+  resolveStateRedisConfig,
 } from "./client.js";
 
 // Rate limiting
@@ -91,8 +94,10 @@ export {
   commitIdempotencyResponse,
   releaseIdempotencyLock,
   renewIdempotencyLease,
+  startIdempotencyLeaseRenewal,
   claimEventIdempotency,
   computeRequestHash,
+  IdempotencyLeaseLostError,
   DEFAULT_LOCK_TTL_MS,
   DEFAULT_RETENTION_TTL_SEC,
 } from "./idempotency.js";
@@ -102,6 +107,8 @@ export type {
   StoredIdempotencyRecord,
   AcquireLockResult,
   IdempotencyOptions,
+  LeaseRenewalOptions,
+  LeaseRenewalHandle,
 } from "./idempotency.js";
 
 // Distributed cluster lock & Redlock consensus
@@ -185,6 +192,7 @@ export type {
 export type {
   RedisClientConfig,
   RedisLogger,
+  RedisSentinelNode,
   RateLimitOptions,
   RateLimitResult,
 } from "./types.js";

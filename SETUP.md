@@ -91,3 +91,9 @@ is new or has been removed.
 In Grafana (http://localhost:3001), the "Larekmart — Service Health"
 dashboard has an "Application Logs (Loki)" panel backed by
 `{job="larekmart"}`, and the same query works in Explore.
+
+## Environment Variables & Hyperscale Verification
+
+- `pnpm setup:env` (`scripts/setup-env.js`) creates missing `.env` files from each workspace's `.env.example`. It does not merge keys into `.env` files that already exist. After pulling changes that add variables, add the new keys to your existing `.env` files append-only without overwriting or printing existing values; see `docs/DEVELOPMENT.md`.
+- Hyperscale variables live in the same files: Redis stock shards (`REDIS_STOCK_SHARD_URLS`, `REDIS_STOCK_SHARD_WEIGHTS`), Redis Sentinel state plane (`REDIS_STATE_SENTINELS`, `REDIS_STATE_SENTINEL_NAME`, `REDIS_STATE_SENTINEL_PASSWORD`), Prisma pool limits (`PRISMA_CONNECTION_LIMIT`, `PRISMA_POOL_TIMEOUT` on `*-db` packages), Kafka tiered retention (`KAFKA_*_RETENTION_MS`), and gateway topology flags (`CELLS_ENABLED`, `REGIONS_ENABLED` and routing tables).
+- To validate the M1–M6 infrastructure and docs locally without a cluster, run the static gates listed in `README.md` ("Hyperscale static verification gates") or `AGENTS.md § 4.7`. Runtime-only drills remain `runtime-validation-required` unless executed on a live cluster.

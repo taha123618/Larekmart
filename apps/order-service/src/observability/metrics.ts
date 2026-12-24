@@ -7,6 +7,7 @@
  */
 import {
   createCacheMetrics,
+  createCounter,
   createLogger,
   createMetricsRegistry,
 } from "@repo/monitoring";
@@ -26,3 +27,30 @@ export const metrics = createMetricsRegistry(SERVICE_NAME);
  * owns that classification for every service.
  */
 export const cacheMetrics = createCacheMetrics(metrics);
+
+/**
+ * Idempotency observability counters.
+ *
+ * `idempotency_lease_lost_total` fires when a Redis lease could not be renewed
+ * while the handler was running (the request then fails closed).
+ * `idempotency_durable_conflicts_total` counts requests rejected by the durable
+ * uniqueness guard, and `idempotency_durable_replays_total` counts responses
+ * replayed straight from MongoDB after a Redis restart or cold cache.
+ */
+export const idempotencyMetrics = {
+  leaseLostTotal: createCounter(
+    metrics,
+    "idempotency_lease_lost_total",
+    "Idempotency locks whose Redis lease was lost before completion",
+  ),
+  durableConflictsTotal: createCounter(
+    metrics,
+    "idempotency_durable_conflicts_total",
+    "Requests rejected by the durable idempotency uniqueness guard",
+  ),
+  durableReplaysTotal: createCounter(
+    metrics,
+    "idempotency_durable_replays_total",
+    "Responses replayed from the durable idempotency store",
+  ),
+};

@@ -46,12 +46,15 @@ owns it; don't centralize everything in one file.
 
 ## When to update what
 
-| You changed…                           | Update                                                                       |
-| -------------------------------------- | ---------------------------------------------------------------------------- |
-| A new/changed service, app, or package | root `README.md` + `AGENTS.md` tables, the workspace README/AGENTS           |
-| A Kafka topic or payload               | `docs/EVENT-DRIVEN-ARCHITECTURE.md`, `@repo/types`, the affected `AGENTS.md` |
-| A public package export                | the package README                                                           |
-| Package dependency direction           | `docs/DEPENDENCIES.md`                                                       |
-| An env var                             | the workspace `.env.example` and `docs/DEVELOPMENT.md`                       |
-| A cross-cutting convention             | `docs/CONVENTIONS.md` and/or root `AGENTS.md`                                |
-| A durable design decision              | a new entry in `docs/adr/`                                                   |
+| You changed…                                     | Update                                                                                                                                                                                                     |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A new/changed service, app, or package           | root `README.md` + `AGENTS.md` tables, the workspace README/AGENTS                                                                                                                                         |
+| A Kafka topic or payload                         | `docs/EVENT-DRIVEN-ARCHITECTURE.md`, `@repo/types`, the affected `AGENTS.md`                                                                                                                               |
+| A public package export                          | the package README                                                                                                                                                                                         |
+| Package dependency direction                     | `docs/DEPENDENCIES.md`                                                                                                                                                                                     |
+| An env var                                       | the workspace `.env.example` and `docs/DEVELOPMENT.md`                                                                                                                                                     |
+| A cross-cutting convention                       | `docs/CONVENTIONS.md` and/or root `AGENTS.md`                                                                                                                                                              |
+| A durable design decision                        | a new entry in `docs/adr/`                                                                                                                                                                                 |
+| Scaling, cells, regions, SLO or delivery changes | `docs/DATA-PLANE-SCALING.md`, `docs/CELL-ARCHITECTURE.md`, `docs/MULTI-REGION-DR.md`, `docs/SLO.md`, `docs/PROGRESSIVE-DELIVERY.md`, `docs/BENCHMARK-HARNESS.md`, `docs/HYPERSCALE-VALIDATION-EVIDENCE.md` |
+
+Hyperscale docs are checked by `scripts/verify-*.mjs` and `scripts/verify-karpenter.sh` for required tokens, so keep edits additive and rerun the gates (`docs/HYPERSCALE-VALIDATION-EVIDENCE.md`).

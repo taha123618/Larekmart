@@ -78,3 +78,7 @@ pnpm --filter commission-service test
 # Static type check
 pnpm --filter commission-service check-types
 ```
+
+## Environment Variables
+
+See `.env.example` for defaults. New/updated key: `CORS_ORIGIN` for the allowed browser origins.

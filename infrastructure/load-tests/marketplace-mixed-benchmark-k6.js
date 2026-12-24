@@ -40,8 +40,18 @@ const hotSkuFastRejectLatency = new Trend(
   true,
 );
 const unexpectedErrorRate = new Rate("marketplace_unexpected_error_rate");
+const timeoutRate = new Rate("marketplace_timeout_rate");
 const hotSkuAccepted = new Counter("marketplace_hot_sku_accepted_total");
 const hotSkuRejected = new Counter("marketplace_hot_sku_rejected_total");
+
+// A status of 0 or k6 error_code 1050 (request timeout) counts as a timeout.
+function recordTimeout(res) {
+  const isTimeout =
+    res.status === 0 ||
+    res.error_code === 1050 ||
+    (typeof res.error === "string" && /timeout/i.test(res.error));
+  timeoutRate.add(isTimeout);
+}
 
 function scaledRate(baseRps) {
   return Math.max(1, Math.round(baseRps * SCALE_FACTOR));
@@ -102,6 +112,7 @@ export const options = {
     marketplace_checkout_duration_ms: ["p(95)<800"],
     marketplace_hot_sku_fast_reject_ms: ["p(95)<50"],
     marketplace_unexpected_error_rate: ["rate<0.01"],
+    marketplace_timeout_rate: ["rate<0.01"],
   },
 };
 
@@ -160,6 +171,7 @@ export function browseScenario() {
     tags: { workload: "product_browsing" },
   });
   browseLatency.add(res.timings.duration);
+  recordTimeout(res);
   const ok = res.status === 200;
   unexpectedErrorRate.add(!ok);
   check(res, { "browse status 200": () => ok });
@@ -172,6 +184,7 @@ export function searchScenario() {
     { tags: { workload: "search_requests" } },
   );
   searchLatency.add(res.timings.duration);
+  recordTimeout(res);
   const ok = res.status === 200;
   unexpectedErrorRate.add(!ok);
   check(res, { "search status 200": () => ok });
@@ -184,6 +197,7 @@ export function cartScenario() {
     tags: { workload: "cart_operations" },
   });
   cartLatency.add(res.timings.duration);
+  recordTimeout(res);
   const ok = res.status === 200 || res.status === 404;
   unexpectedErrorRate.add(!ok);
   check(res, { "cart read succeeded": () => ok });
@@ -241,6 +255,8 @@ export function checkoutScenario() {
     },
   );
 
+  recordTimeout(quoteRes);
+  recordTimeout(orderRes);
   const duration = Date.now() - started;
   checkoutLatency.add(duration);
 
@@ -277,6 +293,8 @@ export function hotSkuScenario() {
       tags: { workload: "hot_sku_contention" },
     },
   );
+
+  recordTimeout(res);
 
   // 200/201/202 = stock granted; 409 = controlled oversell prevention fast-reject
   const isExpected =

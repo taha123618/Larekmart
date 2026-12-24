@@ -1,0 +1,61 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: larekmart-cells
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - list:
+        elements:
+          - cell: cell-a
+            region: us-east-1
+            autoPrune: true
+            selfHeal: true
+          - cell: cell-b
+            region: eu-west-1
+            autoPrune: true
+            selfHeal: true
+  template:
+    metadata:
+      name: "larekmart-{{.cell}}"
+      namespace: argocd
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+      labels:
+        app.kubernetes.io/part-of: larekmart
+        larekmart.io/component: cell
+        larekmart.io/cell: "{{.cell}}"
+        larekmart.io/region: "{{.region}}"
+    spec:
+      project: larekmart
+      source:
+        repoURL: "https://github.com/taha123618/Larekmart.git"
+        targetRevision: HEAD
+        path: "infrastructure/kubernetes/cells/overlays/{{.cell}}"
+        kustomize:
+          buildOptions: "--load-restrictor=LoadRestrictionsNone"
+      destination:
+        server: "https://kubernetes.default.svc"
+        namespace: "larekmart-{{.cell}}"
+      syncPolicy:
+        automated:
+          prune: "{{.autoPrune}}"
+          selfHeal: "{{.selfHeal}}"
+          allowEmpty: false
+        syncOptions:
+          - CreateNamespace=true
+          - PrunePropagationPolicy=foreground
+          - PruneLast=true
+        retry:
+          limit: 5
+          backoff:
+            duration: 5s
+            factor: 2
+            maxDuration: 3m
+      ignoreDifferences:
+        - group: apps
+          kind: Deployment
+          jsonPointers:
+            - /spec/replicas

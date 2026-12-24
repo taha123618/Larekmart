@@ -18,6 +18,7 @@ interface ParsedScaledObject {
   name: string;
   targetName: string;
   maxReplicaCount: number;
+  triggerTypes: string[];
   triggers: Array<{
     consumerGroup: string;
     topic: string;
@@ -47,6 +48,15 @@ function parseKedaScaledObjects(yamlText: string): ParsedScaledObject[] {
     assert.ok(targetMatch?.[1], "ScaledObject must have scaleTargetRef.name");
     assert.ok(maxReplicaMatch?.[1], "ScaledObject must have maxReplicaCount");
 
+    const triggersIdx = doc.search(/^ {2}triggers:\s*$/m);
+    const triggersSection = triggersIdx === -1 ? "" : doc.slice(triggersIdx);
+    const triggerTypes: string[] = [];
+    for (const match of triggersSection.matchAll(
+      /^\s*-\s+type:\s*([^\s#]+)/gm,
+    )) {
+      if (match[1]) triggerTypes.push(match[1]);
+    }
+
     const triggers: ParsedScaledObject["triggers"] = [];
     const triggerBlocks = doc.split(/-\s+type:\s*kafka/).slice(1);
     for (const block of triggerBlocks) {
@@ -66,6 +76,7 @@ function parseKedaScaledObjects(yamlText: string): ParsedScaledObject[] {
       name: nameMatch[1],
       targetName: targetMatch[1],
       maxReplicaCount: Number.parseInt(maxReplicaMatch[1], 10),
+      triggerTypes,
       triggers,
     });
   }
@@ -107,9 +118,25 @@ function runPartitionKedaAlignmentTests() {
 
   for (const so of scaledObjects) {
     assert.ok(
-      so.triggers.length > 0,
-      `ScaledObject ${so.name} must define at least one kafka trigger`,
+      so.triggerTypes.length > 0,
+      `ScaledObject ${so.name} must define at least one trigger`,
     );
+
+    // Some workloads are intentionally not Kafka-lag bound (for example the
+    // WebSocket-connection-bound chat-service). They must still scale on an
+    // explicit non-Kafka signal; all Kafka triggers remain partition-checked.
+    if (so.triggers.length === 0) {
+      assert.ok(
+        so.triggerTypes.some((type) =>
+          ["prometheus", "cpu", "memory"].includes(type),
+        ),
+        `ScaledObject ${so.name} defines no kafka trigger and no supported non-kafka trigger`,
+      );
+      console.log(
+        `  ✓ ${so.name} (maxReplicaCount=${so.maxReplicaCount}): non-kafka triggers [${so.triggerTypes.join(", ")}]`,
+      );
+      continue;
+    }
 
     for (const trigger of so.triggers) {
       assert.ok(
@@ -131,7 +158,7 @@ function runPartitionKedaAlignmentTests() {
     }
 
     console.log(
-      `  ✓ ${so.name} (maxReplicaCount=${so.maxReplicaCount}): all ${so.triggers.length} trigger topics have partitions >= ${so.maxReplicaCount}`,
+      `  ✓ ${so.name} (maxReplicaCount=${so.maxReplicaCount}): all ${so.triggers.length} kafka trigger topics have partitions >= ${so.maxReplicaCount}`,
     );
   }
 
@@ -226,9 +253,16 @@ function runPartitionKedaAlignmentTests() {
     "inventory-service",
     "payment-service",
   ]) {
+    const so = scaledObjects.find(
+      (candidate) => candidate.targetName === requiredTarget,
+    );
     assert.ok(
-      scaledObjects.some((so) => so.targetName === requiredTarget),
+      so,
       `Missing KEDA ScaledObject for critical consumer deployment "${requiredTarget}"`,
+    );
+    assert.ok(
+      so.triggers.length > 0,
+      `Critical consumer deployment "${requiredTarget}" must define at least one kafka trigger`,
     );
   }
 

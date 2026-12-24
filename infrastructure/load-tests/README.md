@@ -115,6 +115,26 @@ ALLOCATED_STOCK=250 \
 
 ---
 
+## Staged Benchmark Harness & Evidence Artifacts
+
+For capacity proof runs, use the staged harness:
+
+```bash
+GATEWAY_URL=https://staging-api.larekmart.com \
+AUTH_TOKEN="$STAGING_USER_JWT" ADMIN_TOKEN="$STAGING_ADMIN_JWT" \
+STAGES=smoke,baseline,target,sustained FAILURE_INJECTION=1 \
+  ./infrastructure/load-tests/staged-benchmark.sh
+```
+
+Each stage records k6 summaries plus infrastructure/ledger evidence under
+`infrastructure/load-tests/results/<run-id>/` (HTTP RPS, iteration rate,
+dropped iterations, p50/p95/p99, error/timeout rates, DB/Redis/Kafka/cluster
+signals, durable reservation/order counts, and the exact inventory invariant
+`availableQuantity + reservedQuantity + soldQuantity = quantity`). See
+[`docs/BENCHMARK-HARNESS.md`](../../docs/BENCHMARK-HARNESS.md).
+
+---
+
 ## Live Monitoring During Flash Sale
 
 Open Grafana (`http://monitoring.localhost` or `http://localhost:3001`):

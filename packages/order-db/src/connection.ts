@@ -75,6 +75,32 @@ export interface OrderDBConnectionOptions {
   minPoolSize?: number;
 }
 
+/**
+ * Verifies the connected MongoDB topology can run multi-document transactions.
+ *
+ * Transactions require a replica set or a sharded cluster (mongos). Saving an
+ * order and its outbox event non-transactionally in production can leave them
+ * permanently inconsistent, so production startup fails fast on standalone.
+ */
+export const assertOrderDBTransactionSupport = async (): Promise<void> => {
+  const adminDb = mongoose.connection.db?.admin();
+  if (!adminDb) {
+    throw new Error(
+      "Order database connection is not ready to verify transaction support",
+    );
+  }
+
+  const hello = await adminDb.command({ hello: 1 });
+  const supportsTransactions =
+    typeof hello.setName === "string" || hello.msg === "isdbgrid";
+
+  if (!supportsTransactions) {
+    throw new Error(
+      "Order service requires MongoDB transaction support (replica set or sharded cluster) in production",
+    );
+  }
+};
+
 export const connectOrderDB = async (options?: OrderDBConnectionOptions) => {
   if (isConnected) return;
 
@@ -97,6 +123,16 @@ export const connectOrderDB = async (options?: OrderDBConnectionOptions) => {
 
   try {
     await mongoose.connect(mongoUrl, connectOptions);
+
+    if (process.env.NODE_ENV === "production") {
+      try {
+        await assertOrderDBTransactionSupport();
+      } catch (txSupportError) {
+        await mongoose.disconnect().catch(() => {});
+        throw txSupportError;
+      }
+    }
+
     isConnected = true;
     console.log("Connected to MongoDB database successfully");
 
@@ -135,16 +171,61 @@ export const ensureOrderCollectionSharded = async (): Promise<{
     }
 
     const dbName = mongoose.connection.name || "order_db";
-    await adminDb.command({ enableSharding: dbName });
-    await adminDb.command({
-      shardCollection: `${dbName}.orders`,
-      key: { userId: "hashed" },
-    });
+    try {
+      await adminDb.command({ enableSharding: dbName });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!message.includes("already enabled")) {
+        throw error;
+      }
+    }
 
-    console.log(
-      `[order-db] Sharding enabled for ${dbName}.orders on { userId: "hashed" }`,
-    );
-    return { sharded: true };
+    const collections = [
+      { name: `${dbName}.orders`, key: { userId: "hashed" } },
+      {
+        name: `${dbName}.seller_order_projections`,
+        key: { sellerId: "hashed" },
+      },
+    ];
+    let shardedCount = 0;
+    const failures: string[] = [];
+
+    for (const collection of collections) {
+      try {
+        await adminDb.command({
+          shardCollection: collection.name,
+          key: collection.key,
+        });
+        shardedCount++;
+        console.log(
+          `[order-db] Sharding enabled for ${collection.name} on ${JSON.stringify(collection.key)}`,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (message.includes("already sharded")) {
+          shardedCount++;
+        } else {
+          failures.push(`${collection.name}: ${message}`);
+        }
+      }
+    }
+
+    if (failures.length > 0) {
+      console.warn(
+        "[order-db] Some collections were not sharded:",
+        failures.join("; "),
+      );
+    }
+    if (shardedCount === 0) {
+      return {
+        sharded: false,
+        reason: failures.join("; ") || "No collections sharded",
+      };
+    }
+    return {
+      sharded: true,
+      ...(failures.length > 0 ? { reason: failures.join("; ") } : {}),
+    };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (

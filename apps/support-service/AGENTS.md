@@ -68,3 +68,8 @@ pnpm --filter support-service test
 # TypeScript type check
 pnpm --filter support-service check-types
 ```
+
+## Environment Notes
+
+- CORS uses `CORS_ORIGIN` (alongside existing `ALLOWED_ORIGINS`).
+- Direct Clerk Bearer token verification may be configured with commented `CLERK_JWT_KEY` / `CLERK_JWT_HMAC_KEY` overrides in `.env.example`; never commit real values.

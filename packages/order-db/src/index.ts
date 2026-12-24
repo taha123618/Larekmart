@@ -1,5 +1,16 @@
 export { Order, type OrderSchemaType, OrderStatus } from "./order-model";
 export {
+  SellerOrderProjection,
+  buildSellerOrderProjections,
+  upsertSellerOrderProjections,
+  listSellerOrderProjections,
+  toSellerOrderFromProjection,
+  type SellerOrderProjectionInput,
+  type SellerOrderProjectionOrder,
+  type SellerOrderProjectionSchemaType,
+  type SellerProjectionSource,
+} from "./seller-order-projection-model";
+export {
   OrderIdempotency,
   type OrderIdempotencySchemaType,
 } from "./order-idempotency-model";

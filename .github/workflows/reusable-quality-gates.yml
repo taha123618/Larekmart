@@ -175,12 +175,12 @@ jobs:
 
       - name: Python Ruff Linter & Formatting (Recommendation & Fraud Services)
         run: |
-          cd apps/recommendation-service && (uvx ruff check . || true)
-          cd ../../apps/fraud-service && (uvx ruff check . || true)
+          cd apps/recommendation-service && uvx ruff check .
+          cd ../../apps/fraud-service && uvx ruff check .
 
       - name: Python Mypy Static Type Analysis
         working-directory: apps/recommendation-service
-        run: uv run mypy app/ --ignore-missing-imports || true
+        run: uv run mypy app/ --ignore-missing-imports
 
       - name: Recommendation Service Pytest Suite
         working-directory: apps/recommendation-service
@@ -248,6 +248,16 @@ jobs:
       - name: Validate Production Kustomize Overlay
         run: kustomize build infrastructure/kubernetes/overlays/production > /dev/null
 
+      - name: Validate Cell Kustomize Overlays
+        run: |
+          kustomize build --load-restrictor LoadRestrictionsNone infrastructure/kubernetes/cells/overlays/cell-a > /dev/null
+          kustomize build --load-restrictor LoadRestrictionsNone infrastructure/kubernetes/cells/overlays/cell-b > /dev/null
+
+      - name: Validate Multi-Region Kustomize Overlays
+        run: |
+          kustomize build --load-restrictor LoadRestrictionsNone infrastructure/kubernetes/multi-region/overlays/us-east-1 > /dev/null
+          kustomize build --load-restrictor LoadRestrictionsNone infrastructure/kubernetes/multi-region/overlays/eu-west-1 > /dev/null
+
       - name: Lint and Validate Enterprise Helm Chart
         run: helm lint infrastructure/helm/larekmart
 
@@ -264,3 +274,17 @@ jobs:
         run: |
           node --check infrastructure/load-tests/flash-sale-k6.js
           bash -n infrastructure/load-tests/*.sh
+
+      - name: Run Hyperscale Architecture Verification Gates
+        run: |
+          bash -n scripts/verify-karpenter.sh scripts/verify-mongodb-sharding.sh scripts/rollback-deployment.sh scripts/apply-branch-protection.sh scripts/region-failover.sh scripts/backup-restore-drill.sh
+          bash scripts/verify-karpenter.sh
+          node scripts/verify-capacity-budgets.mjs
+          node scripts/verify-scaling-policies.mjs
+          node scripts/verify-slo-and-chaos.mjs
+          node scripts/verify-progressive-delivery.mjs
+          node scripts/verify-benchmark-harness.mjs
+          node scripts/verify-cells.mjs
+          node scripts/verify-multi-region.mjs
+          node scripts/verify-hyperscale-evidence.mjs
+          node scripts/verify-ci-governance.mjs

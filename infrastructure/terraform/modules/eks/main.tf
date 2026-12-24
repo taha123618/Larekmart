@@ -58,6 +58,8 @@ resource "aws_security_group" "cluster" {
 
   tags = {
     Name = "${var.cluster_name}-cluster-sg"
+    # Karpenter EC2NodeClass securityGroup selector discovery tag
+    "karpenter.sh/discovery" = var.cluster_name
   }
 }
 
