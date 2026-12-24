@@ -104,3 +104,105 @@ variable "karpenter_interruption_queue_name" {
   type        = string
   default     = "larekmart-karpenter-interruption"
 }
+
+variable "enable_cloudfront_waf" {
+  description = "Create a CLOUDFRONT-scoped WAF v2 Web ACL for the edge CDN (must be managed in us-east-1)"
+  type        = bool
+  default     = false
+}
+
+variable "enable_cdn" {
+  description = "Create the CloudFront edge distribution"
+  type        = bool
+  default     = false
+}
+
+variable "cdn_origin_domain_name" {
+  description = "Origin hostname (ingress or gateway) CloudFront forwards to"
+  type        = string
+  default     = ""
+}
+
+variable "cdn_certificate_arn" {
+  description = "Optional ACM certificate ARN in us-east-1 for CloudFront custom aliases"
+  type        = string
+  default     = null
+}
+
+variable "cdn_aliases" {
+  description = "Custom domain aliases served by CloudFront"
+  type        = list(string)
+  default     = []
+}
+
+variable "enable_dns" {
+  description = "Create Route 53 failover records for the regional gateways"
+  type        = bool
+  default     = false
+}
+
+variable "dns_domain_name" {
+  description = "Apex domain for the Route 53 hosted zone"
+  type        = string
+  default     = "larekmart.com"
+}
+
+variable "dns_create_zone" {
+  description = "Create the Route 53 hosted zone (set false to use dns_zone_id)"
+  type        = bool
+  default     = false
+}
+
+variable "dns_zone_id" {
+  description = "Existing Route 53 hosted zone ID when dns_create_zone is false"
+  type        = string
+  default     = ""
+}
+
+variable "dns_record_name" {
+  description = "Failover record name (for example api.larekmart.com)"
+  type        = string
+  default     = "api.larekmart.com"
+}
+
+variable "dns_primary_target" {
+  description = "Primary region gateway hostname"
+  type        = string
+  default     = ""
+}
+
+variable "dns_secondary_target" {
+  description = "Passive/failover region gateway hostname"
+  type        = string
+  default     = ""
+}
+
+variable "enable_media_bucket" {
+  description = "Create the encrypted S3 media bucket"
+  type        = bool
+  default     = false
+}
+
+variable "media_bucket_name" {
+  description = "Globally unique media bucket name"
+  type        = string
+  default     = ""
+}
+
+variable "media_kms_key_arn" {
+  description = "Optional KMS key ARN for SSE-KMS on the media bucket"
+  type        = string
+  default     = null
+}
+
+variable "media_enable_replication" {
+  description = "Create a replica bucket and enable cross-region replication for media"
+  type        = bool
+  default     = false
+}
+
+variable "media_replica_region" {
+  description = "Replica region for the media bucket"
+  type        = string
+  default     = "eu-west-1"
+}

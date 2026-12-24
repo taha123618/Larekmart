@@ -8,3 +8,9 @@ variable "rate_limit_requests" {
   type        = number
   default     = 2000
 }
+
+variable "enable_cloudfront_waf" {
+  description = "Create a CLOUDFRONT-scoped WAF v2 Web ACL for the edge CDN (must be managed in us-east-1)"
+  type        = bool
+  default     = false
+}

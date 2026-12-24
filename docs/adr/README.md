@@ -12,6 +12,7 @@ This directory documents the significant architectural decisions made in Larekma
 | [0004](./0004-product-reviews-and-reputation-engine.md)            | Product Reviews, Reputation Engine & Verified Purchase Architecture      | Accepted | 2026-10-14 |
 | [0005](./0005-seller-vendor-management-and-delegated-authority.md) | Seller and Vendor Management, Platform Controls, and Delegated Authority | Accepted | 2026-10-25 |
 | [0007](./0007-search-engine-opensearch-vs-typesense.md)            | Search Engine Selection (OpenSearch vs. Typesense vs. Elasticsearch)     | Accepted | 2026-12-07 |
+| [0008](./0008-zero-trust-workload-identity.md)                     | Zero-Trust Workload Identity Between Cells and Regions                   | Proposed | 2026-12-25 |
 
 ## Adding an ADR
 

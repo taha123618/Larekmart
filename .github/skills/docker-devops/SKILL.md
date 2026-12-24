@@ -45,6 +45,9 @@ Before making any infrastructure or deployment change:
 
 ```text
 infrastructure/
+├── argocd/
+│   ├── applications/           # App-of-apps: cells-root, observability, observability-secrets, prod/dev/staging
+│   └── cells/apps/             # Per-cell Applications (cell-a, cell-b) + kafka-mirror-maker
 ├── kubernetes/
 │   ├── base/                   # Namespace, ConfigMaps, Secrets, all Deployments/Services
 │   │   ├── configmaps/         # common-config.yaml
@@ -57,12 +60,17 @@ infrastructure/
 │   │   ├── network-policies/   # Zero-trust isolation rules
 │   │   ├── ingress.yaml        # NGINX Ingress with TLS, CORS, WebSocket (routes all backend services + 3 frontends)
 │   │   └── kustomization.yaml
+│   ├── cells/                  # Isolated cell base + cell-a/cell-b overlays (build with LoadRestrictionsNone)
+│   ├── multi-region/           # Active-passive overlays, failover tables, mirror/ (KafkaMirrorMaker2), examples/
+│   ├── delivery/               # Argo Rollouts canary + AnalysisTemplates
+│   ├── observability/secrets/  # ExternalSecret for Grafana admin credentials
 │   ├── ingress-controller/     # ingress-nginx-values.yaml (Tuned Helm values for staging & prod)
 │   └── overlays/
 │       ├── development/        # 1 replica, local hostnames, :dev tags
 │       ├── staging/            # staging hostnames, :staging tags
 │       └── production/         # 2+ replicas, immutable SHA tags, full HA
-│
+├── terraform/                  # VPC, EKS, DB, Argo CD, security, karpenter, cdn, dns, s3 modules
+├── chaos/                      # Chaos Mesh schedules and drill findings
 └── observability/
     ├── prometheus/             # prometheus.yml + rules/alerts.yml
     ├── alertmanager/           # alertmanager.yml (Slack + PagerDuty)
@@ -75,7 +83,9 @@ docker-compose.observability.yml # Prometheus, Grafana, Alertmanager, Loki, Prom
 .github/workflows/
 ├── ci.yml                      # Full CI/CD pipeline
 ├── migrate.yml                 # Manual-trigger DB migrations
-└── security.yml                # Weekly Trivy/Snyk/pnpm audit
+├── security.yml                # Weekly Trivy/Snyk/pnpm audit
+├── performance-gate.yml        # Nightly/manual staged benchmark regression gate (PERF_* secrets)
+└── terraform.yml               # Terraform fmt/validate + Trivy IaC scan
 ```
 
 ---
@@ -314,6 +324,7 @@ push to main/develop
 
 - `migrate.yml` — manually trigger Prisma DB migrations per environment
 - `security.yml` — weekly Trivy/Snyk scan (runs automatically Mon 03:00 UTC)
+- `performance-gate.yml` — nightly/manual staged k6 benchmark gate; requires `PERF_*` secrets and fails closed when missing or when evidence is not `live`
 
 ---
 
@@ -340,6 +351,14 @@ POSTGRES_PASSWORD, MONGODB_URI, MONGODB_CART_URI,
 CLERK_SECRET_KEY, CLERK_PUBLISHABLE_KEY,
 STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
 ```
+
+Dedicated ExternalSecrets use the cluster-scoped `larekmart-cluster-secret-store`:
+`grafana-admin-credentials` (`infrastructure/kubernetes/observability/secrets/`,
+key `production/larekmart/observability`) and `mm2-replication-credentials`
+(`infrastructure/kubernetes/multi-region/mirror/`, key
+`production/larekmart/messaging`). Never commit default passwords or provider
+credentials; observability charts read the Grafana admin secret via
+`grafana.admin.existingSecret`.
 
 ---
 
@@ -636,7 +655,7 @@ For production Kubernetes deployments, use declarative GitOps to enforce environ
 - **Automated Drift Detection**: GitOps controller (ArgoCD/Flux) detects discrepancies between live cluster state and git manifests.
 - **Immutability**: Manifests reference immutable container tags (`sha-<commit>`), never mutable `:latest`.
 - **Fast Rollbacks**: Rolling back a deployment is achieved by reverting the git commit referencing the image tag; GitOps automatically reconciles the cluster to the prior state within seconds.
-- **App-of-apps (M4/M5)**: Argo CD applications under `infrastructure/argocd/applications` manage cells, observability, and multi-region overlays; cell/region overlays compose shared base manifests outside their Kustomize root, so build with `--load-restrictor=LoadRestrictionsNone` (`node scripts/verify-cells.mjs`, `node scripts/verify-multi-region.mjs`).
+- **App-of-apps (M4/M5)**: Argo CD applications under `infrastructure/argocd/applications` manage cells, observability, and multi-region overlays; cell/region overlays compose shared base manifests outside their Kustomize root, so build with `--load-restrictor=LoadRestrictionsNone` (`node scripts/verify-cells.mjs`, `node scripts/verify-multi-region.mjs`). `infrastructure/argocd/cells/apps/kafka-mirror-maker.yaml` deploys the cross-region MirrorMaker 2 kustomization into `larekmart-cell-b`.
 - **Progressive delivery (M3)**: `infrastructure/kubernetes/delivery` defines the opt-in Argo Rollouts canary for `api-gateway` (10% → 25% → 50% → 75% → 100%) with automated AnalysisRun abort. Use `scripts/rollback-deployment.sh <workload> [revision]` (supports `--dry-run`) for both Rollout and Deployment rollbacks; see `docs/PROGRESSIVE-DELIVERY.md` and `node scripts/verify-progressive-delivery.mjs`.
 
 ---
@@ -678,6 +697,6 @@ When working with ML services (`fraud-service`, `recommendation-service`) or ML 
 - **Debezium CDC Parity**: Both `infrastructure/cdc/debezium/*/application.properties` and `infrastructure/kubernetes/base/messaging/debezium-cdc.yaml` enforce RF=3 offset storage, `acks=all`, `enable.idempotence=true`, `filtered` publication mode, `heartbeat.interval.ms=10000`, `x-event-id` header placement, K8s `larekmart-secrets` + `POSTGRES_HOST`, and `/q/health/{started,live,ready}` probes.
 - **Database Connection Budget**: Shared PostgreSQL (`max_connections=300`) behind PgBouncer (`max_user_connections=250`, shared pool sum `244`, `query_wait_timeout=15s`, >= 50 reserved headroom) — enforced by `packages/kafka/tests/architecture-governance.test.ts`.
 - **100% K8s Deployment Compliance**: All 36/36 base K8s Deployments (including `email-service` on `:8030` with `RollingUpdate`) enforce CPU/memory requests/limits, `livenessProbe`, `readinessProbe`, and non-root `securityContext`.
-- **Hyperscale Topology Docs (M1–M6)**: `docs/DATA-PLANE-SCALING.md` (sharded Redis stock gatekeeper, read replicas, PgBouncer budgets, partitioning, Mongo sharding, Kafka retention), `docs/SLO.md` (SLO catalog + burn alerts + chaos schedules), `docs/CELL-ARCHITECTURE.md` (cells, gateway routing, reconciliation, Argo CD), `docs/MULTI-REGION-DR.md` (active-passive DR, failover/restore scripts), `docs/PROGRESSIVE-DELIVERY.md`, `docs/BENCHMARK-HARNESS.md`, `docs/HYPERSCALE-VALIDATION-EVIDENCE.md`. Runtime-only claims must be marked `runtime-validation-required` until a live run is recorded.
+- **Hyperscale Topology Docs (M1–M6)**: `docs/DATA-PLANE-SCALING.md` (sharded Redis stock gatekeeper, read replicas, PgBouncer budgets, partitioning, Mongo sharding, Kafka retention), `docs/SLO.md` (SLO catalog + burn alerts + chaos schedules), `docs/CELL-ARCHITECTURE.md` (cells, gateway routing, reconciliation, Argo CD), `docs/MULTI-REGION-DR.md` (active-passive DR, MirrorMaker 2, EU data-residency example, failover/restore scripts), `docs/PROGRESSIVE-DELIVERY.md`, `docs/BENCHMARK-HARNESS.md`, `docs/HYPERSCALE-VALIDATION-EVIDENCE.md`, `docs/FINOPS.md` (per-cell budgets, OpenCost/Kubecost), `docs/runbooks/online-schema-change.md` (expand/migrate/contract), and `docs/adr/0008-zero-trust-workload-identity.md` (proposed mTLS/SPIFFE). Runtime-only claims must be marked `runtime-validation-required` until a live run is recorded.
 - **Phase 2/3 Load & Chaos Suites**: Run `infrastructure/load-tests/{flash-sale,gateway-and-home,checkout-and-db-saturation,websocket-concurrency}-k6.js` and `infrastructure/chaos/{kafka-broker-kill,redis-state-failover,...}.yaml`.
 - **Tracked IaC / CI Open Hotspots (see `docs/CODEBASE-CONTEXT-INDEX.md`)**: Fix Terraform/Ansible hardcoded `10.0.0.0/16` CIDRs (dev `10.10.0.0/16`, prod `10.20.0.0/16`), CD migration `DATABASE_URL`/`MYSQL_URL` bindings, `production.yml` `curl || true` dead rollback, `fraud-service` Docker context, Go `1.27`/`1.22` skew, `commission-service` root Dockerfile, PgBouncer baked `userlist.txt`, and bypassed CI security gates.

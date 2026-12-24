@@ -1,5 +1,9 @@
 # Incident Runbooks Index
 
+Operational runbooks not tied to a single alert (such as
+[online-schema-change.md](./online-schema-change.md)) live alongside the alert
+runbooks below.
+
 Alertmanager annotations link to `https://docs.larekmart.com/runbooks/<slug>`.
 Every alert defined in `infrastructure/observability/prometheus/rules/*.yml` maps
 to a runbook below. Coverage is enforced in CI by

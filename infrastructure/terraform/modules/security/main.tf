@@ -114,3 +114,73 @@ resource "aws_wafv2_web_acl" "main" {
     Project     = "Larekmart"
   }
 }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CloudFront-scoped WAF v2 Web ACL for the edge CDN
+# ─────────────────────────────────────────────────────────────────────────────
+resource "aws_wafv2_web_acl" "cloudfront" {
+  count       = var.enable_cloudfront_waf ? 1 : 0
+  name        = "larekmart-cloudfront-waf-${var.environment}"
+  description = "CloudFront edge WAF with rate limiting and managed OWASP rules"
+  scope       = "CLOUDFRONT"
+
+  default_action {
+    allow {}
+  }
+
+  rule {
+    name     = "CloudFrontRateLimitPerIP"
+    priority = 1
+
+    action {
+      block {}
+    }
+
+    statement {
+      rate_based_statement {
+        limit              = 20000
+        aggregate_key_type = "IP"
+      }
+    }
+
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "CloudFrontRateLimitPerIP"
+      sampled_requests_enabled   = true
+    }
+  }
+
+  rule {
+    name     = "CloudFrontAWSManagedRulesCommonRuleSet"
+    priority = 2
+
+    override_action {
+      none {}
+    }
+
+    statement {
+      managed_rule_group_statement {
+        name        = "AWSManagedRulesCommonRuleSet"
+        vendor_name = "AWS"
+      }
+    }
+
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "CloudFrontAWSManagedRulesCommonRuleSet"
+      sampled_requests_enabled   = true
+    }
+  }
+
+  visibility_config {
+    cloudwatch_metrics_enabled = true
+    metric_name                = "LarekmartCloudFrontWafAcl"
+    sampled_requests_enabled   = true
+  }
+
+  tags = {
+    Environment = var.environment
+    ManagedBy   = "Terraform"
+    Project     = "Larekmart"
+  }
+}

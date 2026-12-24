@@ -216,6 +216,8 @@ If an issue is detected after pipeline completion:
 
 - **MLOps CT Workflow (`.github/workflows/mlops-ct-pipeline.yml`)**: Runs Ruff linting, Pytest ML suites, hyperparameter tuning (`tune_isolation_forest`), dataset validation, model evaluation quality gates (`separation_margin >= 0.02`, `NDCG@K`), SHA-256 artifact manifests, and blocking Trivy scans (`exit-code: 1`).
 - **DevSecOps Security Pipeline (`.github/workflows/devsecops-pipeline.yml`)**: Runs Gitleaks secret scanning, Semgrep SAST, Trivy IaC scanning, DAST (`pnpm test:dast`), CycloneDX SBOM generation, and Cosign signing.
+- **Performance Regression Gate (`.github/workflows/performance-gate.yml`)**: Nightly (`0 3 * * *`) and manual `workflow_dispatch` gate that runs `infrastructure/load-tests/staged-benchmark.sh` for the chosen `smoke|baseline|target|sustained` stage with optional fault injection. It fails closed when required `PERF_*` repository secrets are missing, rejects non-`live` evidence, fails when the durable inventory invariant has any violations, and uploads the evidence artifact.
+- **Terraform CI/CD (`.github/workflows/terraform.yml`)**: Runs `terraform fmt -check -recursive`, `terraform init -backend=false`, `terraform validate`, and a blocking Trivy IaC scan (`CRITICAL,HIGH`) on changes under `infrastructure/terraform/**`.
 - **Local Verification Gates**: Run `pnpm audit:devsecops` and `pnpm audit:mlops` prior to opening pull requests.
 
 ---

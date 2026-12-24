@@ -18,6 +18,7 @@ spec:
       values: |
         alertmanager:
           alertmanagerSpec:
+            replicas: 2
             storage:
               volumeClaimTemplate:
                 spec:
@@ -26,12 +27,18 @@ spec:
                     requests:
                       storage: 10Gi
         grafana:
-          adminPassword: "admin"
+          # Admin credentials are never committed to Git; the chart reads the
+          # Secret produced by infrastructure/kubernetes/observability/secrets.
+          admin:
+            existingSecret: grafana-admin-credentials
+            userKey: admin-user
+            passwordKey: admin-password
           persistence:
             enabled: true
             size: 10Gi
         prometheus:
           prometheusSpec:
+            replicas: 2
             retention: 15d
             storageSpec:
               volumeClaimTemplate:

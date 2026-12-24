@@ -1,0 +1,72 @@
+# Cross-region Kafka replication for the active-passive DR topology.
+#
+# MirrorMaker 2 runs in the passive cell (eu-west-1 / cell-b) and continuously
+# mirrors transactional and projection topics from the active cell (us-east-1 /
+# cell-a). It is intentionally separate from the cell overlays so it is deployed
+# exactly once per DR pair and never forms a replication loop.
+#
+# Prerequisites before applying:
+#   - Both cells expose a routable Kafka bootstrap service.
+#   - TLS certificates are copied into the passive namespace as
+#     `mm2-active-cluster-ca-cert` and `mm2-passive-cluster-ca-cert`.
+#   - `mm2-replication-credentials` is synced by ExternalSecret with a SASL
+#     SCRAM principal that has READ on source topics and WRITE on target topics.
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaMirrorMaker2
+metadata:
+  name: larekmart-mm2
+  namespace: larekmart-cell-b
+  labels:
+    app.kubernetes.io/name: larekmart-mm2
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: multi-region
+    strimzi.io/cluster: cell-kafka
+spec:
+  version: 3.8.0
+  replicas: 2
+  connectCluster: "eu-west-1"
+  clusters:
+    - alias: "us-east-1"
+      bootstrapServers: "cell-kafka-kafka-bootstrap.larekmart-cell-a.svc.cluster.local:9092"
+      config:
+        securityProtocol: SASL_SSL
+        sasl:
+          mechanism: SCRAM-SHA-512
+          username: mm2-replication
+          passwordSecret:
+            secretName: mm2-replication-credentials
+            password: password
+        tls:
+          trustedCertificates:
+            - secretName: mm2-active-cluster-ca-cert
+              certificate: ca.crt
+    - alias: "eu-west-1"
+      bootstrapServers: "cell-kafka-kafka-bootstrap.larekmart-cell-b.svc.cluster.local:9092"
+      config:
+        securityProtocol: SASL_SSL
+        sasl:
+          mechanism: SCRAM-SHA-512
+          username: mm2-replication
+          passwordSecret:
+            secretName: mm2-replication-credentials
+            password: password
+        tls:
+          trustedCertificates:
+            - secretName: mm2-passive-cluster-ca-cert
+              certificate: ca.crt
+  mirrors:
+    - sourceCluster: "us-east-1"
+      targetCluster: "eu-west-1"
+      sourceConnector:
+        config:
+          replication.factor: 3
+          offset-syncs.topic.replication.factor: 3
+          sync.topic.acls.enabled: "false"
+      heartbeatConnector:
+        config:
+          heartbeats.topic.replication.factor: 3
+      checkpointConnector:
+        config:
+          checkpoints.topic.replication.factor: 3
+      topicsPattern: "^(orders|payments|inventory|catalog|users|finance|search|media|cell)\\..*"
+      groupsPattern: ".*"

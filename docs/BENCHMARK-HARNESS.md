@@ -81,6 +81,18 @@ FAILURE_INJECTION=1 \
 
 For local use, `PROMETHEUS_URL` defaults to `http://localhost:9090`.
 
+### CI performance regression gate
+
+`.github/workflows/performance-gate.yml` runs the same harness on a nightly
+schedule (`0 3 * * *`) and on manual `workflow_dispatch` with a choice of stage
+(`smoke`, `baseline`, `target`, `sustained`) and optional fault injection. It
+maps repository secrets (`PERF_GATEWAY_URL`, `PERF_AUTH_TOKEN`,
+`PERF_ADMIN_TOKEN`, `PERF_PROMETHEUS_URL`, `PERF_INVENTORY_DATABASE_URL`,
+`PERF_MONGODB_URI`) into the harness environment and fails closed when any
+required value is missing. After the run, it rejects evidence whose
+`executionMode` is not `live` or whose `summary.inventoryInvariant.violations`
+is non-zero, then uploads the run directory as an artifact.
+
 ## Verification
 
 ```bash

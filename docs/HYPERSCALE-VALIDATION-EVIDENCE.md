@@ -127,3 +127,6 @@ are not treated as proof of the remaining live validations.
 - [MULTI-REGION-DR.md](MULTI-REGION-DR.md)
 - [CI-CD.md](CI-CD.md)
 - [SCALABILITY-ROADMAP.md](SCALABILITY-ROADMAP.md)
+- [FINOPS.md](FINOPS.md)
+- [runbooks/online-schema-change.md](runbooks/online-schema-change.md)
+- [adr/0008-zero-trust-workload-identity.md](adr/0008-zero-trust-workload-identity.md)

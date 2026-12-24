@@ -114,6 +114,16 @@ declared consistency model:
 - `regionAssignments` pins sticky routing for catalog/search/media identities
   (for example `catalog:tenant-eu-1 -> eu-west-1`).
 
+### Data residency example (EU)
+
+`infrastructure/kubernetes/multi-region/examples/eu-data-residency-routing-table.yaml`
+demonstrates the opt-in pattern for keeping EU shopper-facing domains (`catalog`,
+`search`, `media`, `users`) owned by `eu-west-1` while commerce and finance
+single-writer domains stay owned by the primary region and reconcile through sagas.
+The file is an example only and is not included in any overlay; adopting it
+requires reviewing the data-residency contract in `region-consistency-policy.yaml`
+and the matching RPO/RTO table.
+
 ## 5. Regional inventory allocation and financial reconciliation
 
 `apps/api-gateway/src/regions/regional-allocation.ts`:
@@ -208,13 +218,58 @@ traffic back to `us-east-1`, and verifies the primary gateway health endpoint.
 The rollback table keeps `failover.enabled: false` and no `promotedRegion`, so
 all domains return to their canonical `us-east-1` owner.
 
-## 8. Validation
+Edge/DNS switching support: `infrastructure/terraform/modules/dns` (opt-in via
+`enable_dns`) provisions Route53 primary/secondary failover CNAME records guarded
+by an HTTPS health check on the primary target and exports `dns_name_servers`.
+Provide a DNS or edge switch command through `EDGE_TRAFFIC_SWITCH_CMD` (and
+`EDGE_TRAFFIC_SWITCH_BACK_CMD` for rollback) so promotion stays scripted; when
+they are unset, `scripts/region-failover.sh` logs that manual switching is
+required.
+
+## 8. Cross-region Kafka replication (MirrorMaker 2)
+
+Event continuity across regions is provided by a Strimzi `KafkaMirrorMaker2`
+resource in the passive cell:
+
+- Manifest: `infrastructure/kubernetes/multi-region/mirror/kafka-mirror-maker.yaml`
+  (`KafkaMirrorMaker2/larekmart-mm2`, namespace `larekmart-cell-b`), applied with
+  its own Kustomize root so it is deployed once per active-passive pair and never
+  loops.
+- It mirrors transactional and projection topics from the active cell
+  (`us-east-1` / `cell-kafka` in `larekmart-cell-a`) to the passive cell
+  (`eu-west-1` / `cell-kafka` in `larekmart-cell-b`) using the topic pattern
+  `^(orders|payments|inventory|catalog|users|finance|search|media|cell)\..*$`
+  and mirrors consumer groups with `groupsPattern: ".*"`.
+- Replication uses `SASL_SSL` with a dedicated `mm2-replication` principal and
+  per-cluster CA certificates. The password is synced by
+  `mm2-replication-externalsecret.yaml` from the `larekmart-cluster-secret-store`
+  (`production/larekmart/messaging` → `mm2_replication_password`); no password is
+  committed.
+- Argo CD deploys the mirror through
+  `infrastructure/argocd/cells/apps/kafka-mirror-maker.yaml` (Application
+  `larekmart-kafka-mirror-maker`, destination `larekmart-cell-b`), which is
+  discovered by the `larekmart-cells` app-of-apps.
+- MirrorMaker 2 is additive to the data-layer replication listed in the
+  `dataOwnership` table (MongoDB replica sets, PostgreSQL streaming
+  replication, OpenSearch snapshot restore, object-storage replication). It
+  carries event handoff such as `cell.reconciliation.requested` so the passive
+  region can rebuild projections before promotion.
+
+```bash
+kubectl kustomize infrastructure/kubernetes/multi-region/mirror > /dev/null
+```
+
+Replication lag, checkpoint health, and failover correctness remain
+`Runtime Validation Required` until measured on a deployed active-passive pair.
+
+## 9. Validation
 
 ```bash
 kubectl kustomize --load-restrictor=LoadRestrictionsNone \
   infrastructure/kubernetes/multi-region/overlays/us-east-1 > /dev/null
 kubectl kustomize --load-restrictor=LoadRestrictionsNone \
   infrastructure/kubernetes/multi-region/overlays/eu-west-1 > /dev/null
+kubectl kustomize infrastructure/kubernetes/multi-region/mirror > /dev/null
 bash -n scripts/region-failover.sh scripts/backup-restore-drill.sh
 ./scripts/region-failover.sh promote --dry-run
 ./scripts/region-failover.sh revert --dry-run

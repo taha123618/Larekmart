@@ -57,3 +57,28 @@ output "karpenter_node_instance_profile_name" {
   description = "Instance profile attached to Karpenter-provisioned EC2 nodes"
   value       = var.enable_karpenter ? module.karpenter[0].node_instance_profile_name : null
 }
+
+output "cloudfront_waf_acl_arn" {
+  description = "ARN of the CLOUDFRONT-scoped WAF v2 Web ACL when enabled"
+  value       = module.security.cloudfront_waf_acl_arn
+}
+
+output "cdn_distribution_id" {
+  description = "CloudFront distribution ID when the edge CDN is enabled"
+  value       = var.enable_cdn ? module.cdn[0].distribution_id : null
+}
+
+output "cdn_domain_name" {
+  description = "CloudFront distribution domain name when the edge CDN is enabled"
+  value       = var.enable_cdn ? module.cdn[0].domain_name : null
+}
+
+output "dns_name_servers" {
+  description = "Route 53 hosted zone name servers when this stack creates the zone"
+  value       = var.enable_dns ? module.dns[0].name_servers : null
+}
+
+output "media_bucket_arn" {
+  description = "ARN of the encrypted S3 media bucket when enabled"
+  value       = var.enable_media_bucket ? module.s3[0].bucket_arn : null
+}

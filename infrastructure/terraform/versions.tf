@@ -40,6 +40,12 @@ provider "aws" {
   }
 }
 
+# Used by the optional S3 media replication bucket in the DR region.
+provider "aws" {
+  alias  = "replica"
+  region = var.media_replica_region
+}
+
 provider "kubernetes" {
   host                   = module.eks.cluster_endpoint
   cluster_ca_certificate = base64decode(module.eks.cluster_certificate_authority_data)

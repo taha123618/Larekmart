@@ -1,0 +1,119 @@
+name: "Performance Regression Gate"
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "Benchmark stage to run"
+        required: true
+        default: "smoke"
+        type: choice
+        options:
+          - smoke
+          - baseline
+          - target
+          - sustained
+      failure_injection:
+        description: "Inject a pod-kill during the sustained stage"
+        required: false
+        default: false
+        type: boolean
+  schedule:
+    # Nightly smoke + baseline regression check against staging.
+    - cron: "0 3 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-gate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  staged-benchmark:
+    name: "Staged k6 Benchmark Regression Gate"
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GATEWAY_URL: ${{ secrets.PERF_GATEWAY_URL }}
+      AUTH_TOKEN: ${{ secrets.PERF_AUTH_TOKEN }}
+      ADMIN_TOKEN: ${{ secrets.PERF_ADMIN_TOKEN }}
+      PROMETHEUS_URL: ${{ secrets.PERF_PROMETHEUS_URL }}
+      INVENTORY_DATABASE_URL: ${{ secrets.PERF_INVENTORY_DATABASE_URL }}
+      MONGODB_URI: ${{ secrets.PERF_MONGODB_URI }}
+      BENCHMARK_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Require benchmark target configuration
+        run: |
+          set -euo pipefail
+          for var in GATEWAY_URL AUTH_TOKEN ADMIN_TOKEN; do
+            if [ -z "${!var:-}" ]; then
+              echo "::error::Missing required secret for ${var}. Configure the PERF_* repository secrets before running the performance gate."
+              exit 1
+            fi
+          done
+
+      - name: Run staged benchmark
+        env:
+          STAGE: ${{ github.event.inputs.stage || 'smoke' }}
+          FAILURE_INJECTION: ${{ github.event.inputs.failure_injection == true && '1' || '0' }}
+        run: |
+          set -euo pipefail
+          STAGES="${STAGE}" \
+          FAILURE_INJECTION="${FAILURE_INJECTION}" \
+            ./infrastructure/load-tests/staged-benchmark.sh
+
+      - name: Enforce live evidence and inventory invariant
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'EOF'
+          import { readdirSync, readFileSync } from "node:fs";
+          import { join } from "node:path";
+
+          const runId = process.env.BENCHMARK_RUN_ID;
+          const dir = join("infrastructure/load-tests/results", runId);
+          const files = readdirSync(dir).filter((f) => f.endsWith("-evidence.json"));
+          if (files.length === 0) {
+            console.error(`No -evidence.json artifacts produced in ${dir}`);
+            process.exit(1);
+          }
+          let failed = false;
+          for (const file of files) {
+            const evidence = JSON.parse(readFileSync(join(dir, file), "utf8"));
+            const mode = evidence.executionMode;
+            const violations = evidence.summary?.inventoryInvariant?.violations;
+            console.log(`${file}: executionMode=${mode} invariantViolations=${violations}`);
+            if (mode !== "live") {
+              console.error(`::error::${file} is not live evidence (executionMode=${mode})`);
+              failed = true;
+            }
+            if (violations !== 0) {
+              console.error(`::error::${file} reports ${violations} inventory invariant violation(s)`);
+              failed = true;
+            }
+          }
+          if (failed) process.exit(1);
+          EOF
+        env:
+          BENCHMARK_RUN_ID: ${{ env.BENCHMARK_RUN_ID }}
+
+      - name: Upload benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance-evidence-${{ github.run_id }}
+          path: infrastructure/load-tests/results/${{ env.BENCHMARK_RUN_ID }}
+          if-no-files-found: error
+          retention-days: 30
