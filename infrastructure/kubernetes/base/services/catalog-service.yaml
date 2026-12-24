@@ -68,9 +68,9 @@ spec:
             - name: PORT
               value: "8010"
             - name: DATABASE_URL
-              value: "postgresql://postgres:$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/catalog_db?schema=public"
+              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/catalog_db?schema=public"
             - name: DATABASE_READ_REPLICA_URL
-              value: "postgresql://postgres:$(POSTGRES_READ_REPLICA_PASSWORD)@$(POSTGRES_READ_REPLICA_HOST):$(POSTGRES_PORT)/catalog_db?schema=public"
+              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_READ_REPLICA_PASSWORD)@$(POSTGRES_READ_REPLICA_HOST):$(POSTGRES_PORT)/catalog_db?schema=public"
             - name: REDIS_KEY_PREFIX
               value: "catalog:v1:"
           resources:

@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Prometheus Operator-native monitoring assets for the kube-prometheus-stack
+# release. Every object carries the `release: kube-prometheus-stack` label the
+# chart's Prometheus selects on and lives in the `observability` namespace.
+resources:
+  - servicemonitors-platform.yaml
+  - servicemonitors-data.yaml
+  - podmonitors-cdc.yaml
+  - prometheusrule-platform.yaml
+  - dashboards.yaml
+  - alertmanager-externalsecret.yaml

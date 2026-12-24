@@ -68,7 +68,7 @@ spec:
             - name: PORT
               value: "8008"
             - name: DATABASE_URL
-              value: "postgresql+asyncpg://postgres:$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/recommendation_db"
+              value: "postgresql+asyncpg://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/recommendation_db"
             - name: CELERY_BROKER_URL
               value: "$(REDIS_URL)/1"
             - name: CELERY_RESULT_BACKEND

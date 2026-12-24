@@ -23,6 +23,16 @@ output "postgres_endpoint" {
   value       = module.database.postgres_endpoint
 }
 
+output "postgres_reader_endpoint" {
+  description = "PostgreSQL read replica hostname (falls back to primary when db_create_read_replica is false)"
+  value       = module.database.postgres_reader_endpoint
+}
+
+output "postgres_admin_username" {
+  description = "PostgreSQL admin username (POSTGRES_USER in the production ConfigMap)"
+  value       = module.database.postgres_admin_username
+}
+
 output "postgres_db_name" {
   description = "Initial PostgreSQL database name"
   value       = module.database.postgres_db_name
@@ -31,6 +41,11 @@ output "postgres_db_name" {
 output "redis_primary_endpoint" {
   description = "ElastiCache Redis primary endpoint address"
   value       = module.database.redis_primary_endpoint
+}
+
+output "redis_reader_endpoint" {
+  description = "ElastiCache Redis reader endpoint address"
+  value       = module.database.redis_reader_endpoint
 }
 
 output "argocd_helm_status" {

@@ -1,0 +1,31 @@
+# =============================================================================
+# Production egress to the managed VPC data plane
+#
+# The base `allow-cluster-egress` policy only permits internet 443 (excluding
+# RFC1918) and same-namespace pods. In production the data plane is managed AWS
+# inside the VPC (RDS, ElastiCache, OpenSearch, optional S3 gateway endpoint),
+# so pods need explicit egress to the VPC CIDR on the service ports.
+#
+# `10.20.0.0/16` matches `vpc_cidr` in environments/prod/terraform.tfvars — keep
+# them in sync if the production VPC CIDR changes.
+# =============================================================================
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-to-managed-data-plane
+  namespace: larekmart
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.20.0.0/16
+      ports:
+        - protocol: TCP
+          port: 5432 # RDS PostgreSQL (primary + read replica)
+        - protocol: TCP
+          port: 6379 # ElastiCache Redis (TLS)
+        - protocol: TCP
+          port: 443 # OpenSearch HTTPS / S3 interface endpoint / AWS APIs

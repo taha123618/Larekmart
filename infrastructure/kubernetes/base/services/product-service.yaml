@@ -68,7 +68,7 @@ spec:
             - name: PORT
               value: "8000"
             - name: DATABASE_URL
-              value: "postgresql://postgres:$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/product_db?schema=public"
+              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/product_db?schema=public"
           resources:
             requests:
               cpu: 100m

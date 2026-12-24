@@ -151,72 +151,45 @@ spec:
   policyTypes:
     - Ingress
   ingress:
-    # Allow Prometheus scrapers to poll metrics
+    # Allow Prometheus scrapers (both the legacy `monitoring` namespace and the
+    # Prometheus Operator stack in `observability`) to poll metrics.
     - from:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: monitoring
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
       ports:
         - protocol: TCP
-          port: 8080
+          port: 8080 # API Gateway / service metrics
         - protocol: TCP
-          port: 9090
+          port: 9090 # Prometheus self
         - protocol: TCP
-          port: 9122
+          port: 9121 # redis-exporter (redis-master sidecar)
+        - protocol: TCP
+          port: 9122 # redis-exporter (redis-state / redis-cluster)
+        - protocol: TCP
+          port: 9127 # pgbouncer-exporter
+        - protocol: TCP
+          port: 9187 # postgres-exporter
+        - protocol: TCP
+          port: 9200 # OpenSearch metrics
+        - protocol: TCP
+          port: 9216 # mongodb-exporter
+        - protocol: TCP
+          port: 9308 # kafka-exporter
+        - protocol: TCP
+          port: 9363 # clickhouse-exporter
+        - protocol: TCP
+          port: 8030 # email-service metrics
+        - protocol: TCP
+          port: 8081 # Schema Registry
+        - protocol: TCP
+          port: 9000 # MinIO
         - protocol: TCP
           port: 8000
-        - protocol: TCP
-          port: 8001
-        - protocol: TCP
-          port: 8002
-        - protocol: TCP
-          port: 8003
-        - protocol: TCP
-          port: 8004
-        - protocol: TCP
-          port: 8005
-        - protocol: TCP
-          port: 8006
-        - protocol: TCP
-          port: 8007
-        - protocol: TCP
-          port: 8008
-        - protocol: TCP
-          port: 8009
-        - protocol: TCP
-          port: 8010
-        - protocol: TCP
-          port: 8011
-        - protocol: TCP
-          port: 8012
-        - protocol: TCP
-          port: 8013
-        - protocol: TCP
-          port: 8014
-        - protocol: TCP
-          port: 8015
-        - protocol: TCP
-          port: 8016
-        - protocol: TCP
-          port: 8017
-        - protocol: TCP
-          port: 8018
-        - protocol: TCP
-          port: 8019
-        - protocol: TCP
-          port: 8020
-        - protocol: TCP
-          port: 8021
-        - protocol: TCP
-          port: 8022
-        - protocol: TCP
-          port: 8023
-        - protocol: TCP
-          port: 8024
-        - protocol: TCP
-          port: 8025
-        - protocol: TCP
-          port: 8026
+          endPort: 8026
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -233,33 +206,37 @@ spec:
         - podSelector: {}
       ports:
         - protocol: TCP
-          port: 9092   # Kafka
+          port: 9092 # Kafka
         - protocol: TCP
-          port: 6379   # Redis Cache (volatile)
+          port: 6379 # Redis Cache (volatile)
         - protocol: TCP
-          port: 6380   # Redis State (noeviction)
+          port: 6380 # Redis State (noeviction)
         - protocol: TCP
-          port: 6432   # PgBouncer
+          port: 6432 # PgBouncer (writer)
         - protocol: TCP
-          port: 5432   # PostgreSQL
+          port: 6433 # PgBouncer (read replica)
         - protocol: TCP
-          port: 27017  # MongoDB
+          port: 5432 # PostgreSQL
         - protocol: TCP
-          port: 3306   # MySQL
+          port: 8123 # ClickHouse HTTP
         - protocol: TCP
-          port: 9200   # OpenSearch
+          port: 27017 # MongoDB
         - protocol: TCP
-          port: 8081   # Schema Registry
+          port: 3306 # MySQL
         - protocol: TCP
-          port: 4317   # OTel Collector gRPC
+          port: 9200 # OpenSearch
         - protocol: TCP
-          port: 4318   # OTel Collector HTTP
+          port: 8081 # Schema Registry
         - protocol: TCP
-          port: 3100   # Loki
+          port: 4317 # OTel Collector gRPC
         - protocol: TCP
-          port: 8080   # API Gateway
+          port: 4318 # OTel Collector HTTP
         - protocol: TCP
-          port: 9000   # MinIO S3 Object Storage
+          port: 3100 # Loki
+        - protocol: TCP
+          port: 8080 # API Gateway
+        - protocol: TCP
+          port: 9000 # MinIO S3 Object Storage
         - protocol: TCP
           port: 8000
           endPort: 8026 # Internal backend microservices (gateway -> backend)
@@ -270,9 +247,9 @@ spec:
               kubernetes.io/metadata.name: kafka
       ports:
         - protocol: TCP
-          port: 9092   # Strimzi internal plain listener
+          port: 9092 # Strimzi internal plain listener
         - protocol: TCP
-          port: 9093   # Strimzi internal TLS listener
+          port: 9093 # Strimzi internal TLS listener
     # Allow HTTPS egress for external third-party APIs (Stripe, Clerk, Resend)
     - to:
         - ipBlock:
@@ -303,3 +280,58 @@ spec:
       ports:
         - protocol: TCP
           port: 6380
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-data-plane-ingress
+  namespace: larekmart
+spec:
+  # Data-plane components (Postgres, PgBouncer, Redis, MongoDB, OpenSearch, MinIO,
+  # ClickHouse) were left unreachable under default-deny-all except for Redis
+  # state. Allow same-namespace workloads (services, workers, exporters,
+  # maintenance jobs) to reach them on their native ports.
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values:
+          - database-primary
+          - database-read-replica
+          - database-pooler
+          - database-read-pooler
+          - cache
+          - state-store
+          - cache-cluster
+          - search-engine
+          - object-storage
+          - columnar-analytics
+          - mongodb-config-server
+          - mongodb-shard
+          - mongodb-mongos
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 5432 # PostgreSQL
+        - protocol: TCP
+          port: 6432 # PgBouncer (writer)
+        - protocol: TCP
+          port: 6433 # PgBouncer (read replica)
+        - protocol: TCP
+          port: 6379 # Redis
+        - protocol: TCP
+          port: 6380 # Redis state
+        - protocol: TCP
+          port: 26379 # Redis Sentinel
+        - protocol: TCP
+          port: 27017 # MongoDB
+        - protocol: TCP
+          port: 9200 # OpenSearch
+        - protocol: TCP
+          port: 9000 # MinIO API / ClickHouse native
+        - protocol: TCP
+          port: 8123 # ClickHouse HTTP

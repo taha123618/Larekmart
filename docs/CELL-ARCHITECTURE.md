@@ -132,6 +132,17 @@ between cells.
   ApplicationSet for clusters that prefer generator-based cell rollout.
 - Overlays reference `base` service manifests outside their root, so builds and
   Argo sources use `buildOptions: "--load-restrictor=LoadRestrictionsNone"`.
+- Each cell owns its storage: `cells/base/cell-storage.yaml` deploys a dedicated
+  `cell-minio` and `cell-clickhouse` StatefulSet (20Gi PVC each) plus the
+  `cell-clickhouse-config` ConfigMap (Prometheus metrics on `9363`, ClickHouse
+  Kafka engine pointed at `cell-kafka-kafka-bootstrap:9092`). The per-cell
+  `common-config-patch.yaml` injects `MINIO_ENDPOINT`, `CLICKHOUSE_HOST` and
+  `CLICKHOUSE_PORT`.
+- Secrets are per-cell: `overlays/cell-a/external-secret.yaml` and
+  `overlays/cell-b/external-secret.yaml` create the `larekmart-secrets`
+  ExternalSecret in each cell namespace from the shared
+  `larekmart-cluster-secret-store`, reading isolated Vault paths
+  `production/larekmart/cells/cell-{a,b}/{database,auth,payments,cache,search,storage,analytics,security}`.
 
 ## 7. Validating
 

@@ -91,3 +91,22 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: email-service
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: email-service
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/part-of: larekmart
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8030
+      targetPort: http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: email-service

@@ -67,13 +67,11 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v5
-
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "22"
           cache: ${{ hashFiles('pnpm-lock.yaml') != '' && 'pnpm' || '' }}
@@ -163,30 +161,26 @@ jobs:
     runs-on: ubuntu-latest
     needs: [build-and-tag-images, migrate-production]
     environment: main
+    env:
+      KUBECONFIG_DATA: ${{ secrets.KUBECONFIG_PRODUCTION }}
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v5
-
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Setup Kustomize
-        uses: imranismail/setup-kustomize@v3
+        uses: imranismail/setup-kustomize@53f941b41dca13ed61874bbc6b4b6e1562877530 # v3
         with:
           kustomize-version: "5.4.1"
 
       - name: Setup Kubectl
-        uses: azure/setup-kubectl@v4
-
+        uses: azure/setup-kubectl@776406bce94f63e41d621b960d78ee25c8b76ede # v4
       - name: Configure Production Kubeconfig
         if: env.KUBECONFIG_DATA != ''
-        env:
-          KUBECONFIG_DATA: ${{ secrets.KUBECONFIG_PRODUCTION }}
         run: |
           mkdir -p $HOME/.kube
           echo "${KUBECONFIG_DATA}" | base64 -d > $HOME/.kube/config
           chmod 600 $HOME/.kube/config
 
       - name: Deploy Production Manifests & Zero-Downtime Rollout
-        env:
-          KUBECONFIG_DATA: ${{ secrets.KUBECONFIG_PRODUCTION }}
         run: |
           SHA_SHORT="${GITHUB_SHA::8}"
           cd infrastructure/kubernetes/overlays/production
@@ -278,7 +272,6 @@ jobs:
 
       - name: Verify Production Endpoints & Readiness
         env:
-          KUBECONFIG_DATA: ${{ secrets.KUBECONFIG_PRODUCTION }}
           PROD_API_URL: ${{ secrets.PROD_API_URL || 'https://api.larekmart.com' }}
           PROD_STORE_URL: ${{ secrets.PROD_STORE_URL || 'https://larekmart.com' }}
         run: |
@@ -296,8 +289,6 @@ jobs:
 
       - name: Automated Rollback on Production Failure
         if: failure() && env.KUBECONFIG_DATA != ''
-        env:
-          KUBECONFIG_DATA: ${{ secrets.KUBECONFIG_PRODUCTION }}
         run: |
           echo "EMERGENCY: Production deployment or post-deploy health check failed!"
           echo "Initiating zero-downtime rollback to previous known-good revision across all workloads..."
@@ -335,8 +326,16 @@ jobs:
             chat-service
             email-service
           )
+          FAILED=0
           for dep in "${DEPLOYMENTS[@]}"; do
             echo "Rolling back: ${dep}..."
-            kubectl rollout undo deployment/"${dep}" -n larekmart || true
+            if ! kubectl rollout undo deployment/"${dep}" -n larekmart; then
+              echo "::error::Rollback failed for deployment/${dep} in larekmart"
+              FAILED=1
+            fi
           done
+          if [ "${FAILED}" -ne 0 ]; then
+            echo "::error::One or more production rollbacks failed. Alerting on-call engineering team for manual recovery."
+            exit 1
+          fi
           echo "Rollback initiated. Alerting on-call engineering team."

@@ -125,6 +125,35 @@ resource "aws_db_instance" "postgres" {
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
+# RDS PostgreSQL Read Replica (read path for catalog/inventory/etc.)
+# ─────────────────────────────────────────────────────────────────────────────
+resource "aws_db_instance" "postgres_replica" {
+  count = var.create_read_replica ? 1 : 0
+
+  identifier            = "larekmart-postgres-reader-${var.environment}"
+  replicate_source_db   = aws_db_instance.postgres.identifier
+  instance_class        = var.db_instance_class
+  allocated_storage     = var.db_allocated_storage
+  max_allocated_storage = var.db_allocated_storage * 3
+  storage_type          = "gp3"
+  storage_encrypted     = true
+  kms_key_id            = aws_kms_key.db.arn
+
+  db_subnet_group_name   = aws_db_subnet_group.rds.name
+  vpc_security_group_ids = [aws_security_group.rds.id]
+  publicly_accessible    = false
+
+  auto_minor_version_upgrade = true
+  deletion_protection        = var.environment == "prod" ? true : false
+  skip_final_snapshot        = var.environment == "prod" ? false : true
+  final_snapshot_identifier  = "larekmart-postgres-reader-${var.environment}-final-snap"
+
+  tags = {
+    Name = "larekmart-postgres-reader-${var.environment}"
+  }
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
 # ElastiCache Redis Cluster
 # ─────────────────────────────────────────────────────────────────────────────
 resource "aws_elasticache_replication_group" "redis" {

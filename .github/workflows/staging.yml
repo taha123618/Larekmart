@@ -62,13 +62,11 @@ jobs:
       SUPPORT_DATABASE_URL: ${{ secrets.STAGING_SUPPORT_DATABASE_URL }}
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v5
-
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "22"
           cache: ${{ hashFiles('pnpm-lock.yaml') != '' && 'pnpm' || '' }}
@@ -158,30 +156,26 @@ jobs:
     runs-on: ubuntu-latest
     needs: [build-and-push, migrate-staging]
     environment: staging
+    env:
+      KUBECONFIG_DATA: ${{ secrets.KUBECONFIG_STAGING }}
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v5
-
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Setup Kustomize
-        uses: imranismail/setup-kustomize@v3
+        uses: imranismail/setup-kustomize@53f941b41dca13ed61874bbc6b4b6e1562877530 # v3
         with:
           kustomize-version: "5.4.1"
 
       - name: Setup Kubectl
-        uses: azure/setup-kubectl@v4
-
+        uses: azure/setup-kubectl@776406bce94f63e41d621b960d78ee25c8b76ede # v4
       - name: Configure Staging Kubeconfig
         if: env.KUBECONFIG_DATA != ''
-        env:
-          KUBECONFIG_DATA: ${{ secrets.KUBECONFIG_STAGING }}
         run: |
           mkdir -p $HOME/.kube
           echo "${KUBECONFIG_DATA}" | base64 -d > $HOME/.kube/config
           chmod 600 $HOME/.kube/config
 
       - name: Apply Staging Kustomize Overlay & Monitor Rollouts
-        env:
-          KUBECONFIG_DATA: ${{ secrets.KUBECONFIG_STAGING }}
         run: |
           SHA_SHORT="${GITHUB_SHA::8}"
           cd infrastructure/kubernetes/overlays/staging
@@ -273,7 +267,6 @@ jobs:
 
       - name: Run Synthetic Ingress Traffic Verification
         env:
-          KUBECONFIG_DATA: ${{ secrets.KUBECONFIG_STAGING }}
           STAGING_INGRESS_URL: ${{ secrets.STAGING_INGRESS_URL || 'https://staging.larekmart.com' }}
         run: |
           if [ -n "${KUBECONFIG_DATA}" ]; then
@@ -285,11 +278,10 @@ jobs:
 
       - name: Automated Rollback on Staging Failure
         if: failure() && env.KUBECONFIG_DATA != ''
-        env:
-          KUBECONFIG_DATA: ${{ secrets.KUBECONFIG_STAGING }}
         run: |
           echo "CRITICAL ALERT: Staging deployment or health probe failed. Executing automatic rollback..."
           DEPLOYMENTS=(
+            staging-larekmart-api-gateway
             staging-client
             staging-admin
             staging-seller
@@ -312,10 +304,26 @@ jobs:
             staging-promotion-service
             staging-tax-service
             staging-return-service
+            staging-pricing-service
+            staging-vendor-service
+            staging-seller-service
+            staging-commission-service
+            staging-payout-service
+            staging-fraud-service
+            staging-support-service
+            staging-chat-service
             staging-email-service
           )
+          FAILED=0
           for dep in "${DEPLOYMENTS[@]}"; do
             echo "Rolling back deployment: ${dep}..."
-            kubectl rollout undo deployment/"${dep}" -n larekmart-staging || true
+            if ! kubectl rollout undo deployment/"${dep}" -n larekmart-staging; then
+              echo "::error::Rollback failed for deployment/${dep} in larekmart-staging"
+              FAILED=1
+            fi
           done
+          if [ "${FAILED}" -ne 0 ]; then
+            echo "::error::One or more staging rollbacks failed; manual intervention required."
+            exit 1
+          fi
           echo "Automated rollback commands completed."

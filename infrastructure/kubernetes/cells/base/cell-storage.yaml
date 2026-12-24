@@ -1,0 +1,354 @@
+# =============================================================================
+# Per-cell object storage and columnar analytics
+#
+# Every cell owns an independent MinIO bucket store (media, exports) and
+# ClickHouse columnar warehouse (analytic-service). Neither is shared across
+# cells: a cell can fail, drain or be re-homed without touching sibling cells.
+# Cell overlays point MINIO_ENDPOINT / CLICKHOUSE_HOST at these Services.
+# =============================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cell-clickhouse-config
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-clickhouse
+    app.kubernetes.io/component: columnar-analytics
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: cell-storage
+data:
+  prometheus.xml: |
+    <clickhouse>
+        <prometheus>
+            <endpoint>/metrics</endpoint>
+            <port>9363</port>
+            <metrics>true</metrics>
+            <events>true</events>
+            <asynchronous_metrics>true</asynchronous_metrics>
+            <errors>true</errors>
+        </prometheus>
+    </clickhouse>
+  init.sql: |
+    CREATE DATABASE IF NOT EXISTS analytics_db;
+
+    CREATE TABLE IF NOT EXISTS analytics_db.analytics_events (
+        id         UUID DEFAULT generateUUIDv4(),
+        event_type LowCardinality(String),
+        user_id    String DEFAULT '',
+        entity_id  String DEFAULT '',
+        amount     Float64 DEFAULT 0.0,
+        metadata   String DEFAULT '{}',
+        timestamp  DateTime64(3, 'UTC') DEFAULT now64(),
+        created_at DateTime DEFAULT now()
+    ) ENGINE = ReplacingMergeTree()
+    PARTITION BY toYYYYMM(timestamp)
+    ORDER BY (event_type, timestamp, id)
+    SETTINGS index_granularity = 8192,
+             parts_to_delay_insert = 300,
+             parts_to_throw_insert = 600,
+             max_parts_in_total = 1000;
+
+    CREATE TABLE IF NOT EXISTS analytics_db.analytics_daily_summary (
+        date          Date,
+        event_type    LowCardinality(String),
+        total_events  UInt64,
+        total_revenue Float64
+    ) ENGINE = SummingMergeTree((total_events, total_revenue))
+    PARTITION BY toYYYYMM(date)
+    ORDER BY (date, event_type);
+
+    -- Short broker name resolves inside the cell namespace because the cell
+    -- Kafka cluster runs in the same namespace as ClickHouse.
+    CREATE TABLE IF NOT EXISTS analytics_db.kafka_analytics_events_queue (
+        event_type String,
+        user_id    Nullable(String),
+        entity_id  Nullable(String),
+        amount     Nullable(Float64),
+        metadata   Nullable(String),
+        timestamp  Nullable(DateTime64(3, 'UTC'))
+    ) ENGINE = Kafka
+    SETTINGS kafka_broker_list = 'cell-kafka-kafka-bootstrap:9092',
+             kafka_topic_list = 'order.created,payment.successful,cart.updated,inventory.stock.sold,user.created,review.created,pricing.price.updated',
+             kafka_group_name = 'clickhouse-analytics-ingestion-group',
+             kafka_format = 'JSONEachRow',
+             kafka_num_consumers = 3,
+             kafka_max_block_size = 10000,
+             kafka_poll_timeout_ms = 500,
+             kafka_skip_broken_messages = 100;
+
+    CREATE MATERIALIZED VIEW IF NOT EXISTS analytics_db.mv_kafka_to_analytics_events
+    TO analytics_db.analytics_events AS
+    SELECT
+        generateUUIDv4() AS id,
+        event_type,
+        coalesce(user_id, '') AS user_id,
+        coalesce(entity_id, '') AS entity_id,
+        coalesce(amount, 0.0) AS amount,
+        coalesce(metadata, '{}') AS metadata,
+        coalesce(timestamp, now64()) AS timestamp,
+        now() AS created_at
+    FROM analytics_db.kafka_analytics_events_queue;
+
+    CREATE MATERIALIZED VIEW IF NOT EXISTS analytics_db.mv_kafka_to_daily_summary
+    TO analytics_db.analytics_daily_summary AS
+    SELECT
+        toDate(coalesce(timestamp, now64())) AS date,
+        event_type,
+        count() AS total_events,
+        sum(coalesce(amount, 0.0)) AS total_revenue
+    FROM analytics_db.kafka_analytics_events_queue
+    GROUP BY date, event_type;
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: cell-minio
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-minio
+    app.kubernetes.io/component: object-storage
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: cell-storage
+spec:
+  serviceName: cell-minio
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cell-minio
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cell-minio
+        app.kubernetes.io/component: object-storage
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: minio
+          image: minio/minio:RELEASE.2024-12-18T13-15-44Z
+          imagePullPolicy: IfNotPresent
+          args:
+            - server
+            - /data
+            - --console-address
+            - ":9001"
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: larekmart-secrets
+                  key: MINIO_ROOT_USER
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: larekmart-secrets
+                  key: MINIO_ROOT_PASSWORD
+            - name: MINIO_PROMETHEUS_AUTH_TYPE
+              value: public
+          ports:
+            - name: http
+              containerPort: 9000
+              protocol: TCP
+            - name: console
+              containerPort: 9001
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 1Gi
+          livenessProbe:
+            httpGet:
+              path: /minio/health/live
+              port: 9000
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /minio/health/ready
+              port: 9000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cell-minio
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-minio
+    larekmart.io/component: cell-storage
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 9000
+      targetPort: 9000
+      protocol: TCP
+    - name: console
+      port: 9001
+      targetPort: 9001
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: cell-minio
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: cell-clickhouse
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-clickhouse
+    app.kubernetes.io/component: columnar-analytics
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: cell-storage
+spec:
+  serviceName: cell-clickhouse
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cell-clickhouse
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cell-clickhouse
+        app.kubernetes.io/component: columnar-analytics
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: clickhouse
+          image: clickhouse/clickhouse-server:24.8-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8123
+              protocol: TCP
+            - name: tcp
+              containerPort: 9000
+              protocol: TCP
+            - name: metrics
+              containerPort: 9363
+              protocol: TCP
+          env:
+            - name: CLICKHOUSE_DB
+              value: analytics_db
+            - name: CLICKHOUSE_USER
+              value: default
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: larekmart-secrets
+                  key: CLICKHOUSE_PASSWORD
+            - name: CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT
+              value: "1"
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 2Gi
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: 8123
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: 8123
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/clickhouse
+            - name: initdb
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+            - name: configd
+              mountPath: /etc/clickhouse-server/config.d
+              readOnly: true
+      volumes:
+        - name: initdb
+          configMap:
+            name: cell-clickhouse-config
+            items:
+              - key: init.sql
+                path: init.sql
+        - name: configd
+          configMap:
+            name: cell-clickhouse-config
+            items:
+              - key: prometheus.xml
+                path: prometheus.xml
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cell-clickhouse
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-clickhouse
+    larekmart.io/component: cell-storage
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8123
+      targetPort: 8123
+      protocol: TCP
+    - name: tcp
+      port: 9000
+      targetPort: 9000
+      protocol: TCP
+    - name: metrics
+      port: 9363
+      targetPort: 9363
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: cell-clickhouse

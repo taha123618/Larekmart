@@ -75,6 +75,12 @@ variable "db_allocated_storage" {
   default     = 50
 }
 
+variable "db_create_read_replica" {
+  description = "Create a same-region RDS read replica for the read path (POSTGRES_READ_REPLICA_HOST)"
+  type        = bool
+  default     = false
+}
+
 variable "redis_node_type" {
   description = "ElastiCache Redis node type"
   type        = string

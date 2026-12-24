@@ -1,0 +1,877 @@
+# ServiceMonitors for every HTTP workload in the `larekmart` namespace.
+# One monitor per Service keeps selectors narrow (frontends are deliberately
+# excluded: they expose health ports named `http` but are not Prometheus
+# targets). jobLabel maps the Service label to the Prometheus `job` label so
+# `up{job="product-service"}` matches the Compose stack job names, and the
+# relabeling copies the same value into the `service` label used by all
+# SLO recording rules and ServiceDown/HighErrorRate alerts.
+# Generated set is checked by scripts/verify-slo-and-chaos.mjs.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: analytic-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: analytic-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: analytic-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: auth-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: auth-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: auth-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: cart-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: cart-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cart-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: catalog-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: catalog-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: catalog-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: chat-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: chat-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: chat-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: commission-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: commission-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: commission-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: fraud-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: fraud-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fraud-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: inventory-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: inventory-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: inventory-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: media-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: media-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: media-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: notification-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: notification-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: notification-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: order-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: order-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: order-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: payment-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: payment-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: payment-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: payout-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: payout-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: payout-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: pricing-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: pricing-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pricing-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: product-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: product-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: product-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: promotion-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: promotion-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: promotion-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: recommendation-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: recommendation-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: recommendation-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: return-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: return-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: return-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: review-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: review-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: review-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: search-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: search-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: search-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: seller-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: seller-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: seller-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: shipping-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: shipping-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: shipping-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: support-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: support-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: support-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: tax-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: tax-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tax-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: user-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: user-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: user-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: vendor-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: vendor-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: vendor-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: wishlist-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: wishlist-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: wishlist-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: email-service
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: email-service
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: email-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_name
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: api-gateway
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: api-gateway
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/component
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: api-gateway
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_service_label_app_kubernetes_io_component
+          targetLabel: service
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace

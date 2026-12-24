@@ -17,8 +17,107 @@ spec:
     helm:
       values: |
         alertmanager:
+          # Alertmanager config is rendered verbatim (no Helm tpl) so the Go
+          # notification templates in `{{ }}` reach Alertmanager unchanged.
+          tplConfig: false
+          config:
+            global:
+              resolve_timeout: 5m
+              # Credentials are files mounted from the Secret produced by
+              # infrastructure/kubernetes/observability/monitoring/alertmanager-externalsecret.yaml.
+              slack_api_url_file: /etc/alertmanager/secrets/observability/alertmanager-webhook-credentials/slack_webhook_url
+            route:
+              group_by: ["alertname", "service", "namespace"]
+              group_wait: 30s
+              group_interval: 5m
+              repeat_interval: 4h
+              receiver: default-receiver
+              routes:
+                - matchers:
+                    - tier="security"
+                  receiver: secops-incident-channel
+                  continue: true
+                - matchers:
+                    - severity="critical"
+                  receiver: pagerduty-critical
+                  continue: true
+                - matchers:
+                    - severity="critical"
+                  receiver: slack-critical
+                - matchers:
+                    - severity="warning"
+                  receiver: slack-warnings
+            receivers:
+              - name: default-receiver
+                slack_configs:
+                  - channel: "#larekmart-alerts"
+                    title: "{{ .GroupLabels.alertname }}"
+                    text: |
+                      *Alert:* {{ .GroupLabels.alertname }}
+                      *Severity:* {{ .CommonLabels.severity }}
+                      {{ range .Alerts }}
+                      *Description:* {{ .Annotations.description }}
+                      *Runbook:* https://docs.larekmart.com/runbooks/{{ .Labels.alertname }}
+                      {{ end }}
+                    send_resolved: true
+              - name: secops-incident-channel
+                slack_configs:
+                  - channel: "#larekmart-secops"
+                    title: "SECURITY THREAT: {{ .GroupLabels.alertname }}"
+                    text: |
+                      *Threat Severity:* {{ .CommonLabels.severity }}
+                      {{ range .Alerts }}
+                      *Summary:* {{ .Annotations.summary }}
+                      *Description:* {{ .Annotations.description }}
+                      *Action:* Inspect Loki Falco logs or Gateway access logs immediately.
+                      {{ end }}
+                    send_resolved: true
+              - name: slack-critical
+                slack_configs:
+                  - channel: "#larekmart-critical"
+                    title: "CRITICAL: {{ .GroupLabels.alertname }}"
+                    text: |
+                      {{ range .Alerts }}
+                      *Service:* {{ .Labels.service }}
+                      *Summary:* {{ .Annotations.summary }}
+                      *Description:* {{ .Annotations.description }}
+                      {{ end }}
+                    send_resolved: true
+              - name: slack-warnings
+                slack_configs:
+                  - channel: "#larekmart-alerts"
+                    title: "WARNING: {{ .GroupLabels.alertname }}"
+                    text: |
+                      {{ range .Alerts }}
+                      *Summary:* {{ .Annotations.summary }}
+                      {{ end }}
+                    send_resolved: true
+              - name: pagerduty-critical
+                pagerduty_configs:
+                  - routing_key_file: /etc/alertmanager/secrets/observability/alertmanager-webhook-credentials/pagerduty_routing_key
+                    description: |
+                      {{ .GroupLabels.alertname }}
+                      {{ range .Alerts }}{{ .Annotations.summary }}{{ end }}
+                    severity: critical
+            inhibit_rules:
+              - source_matchers:
+                  - alertname="ServiceDown"
+                target_matchers:
+                  - alertname=~"HighErrorRate|HighLatencyP99"
+                equal: ["service"]
+              - source_matchers:
+                  - severity="critical"
+                  - alertname="LowMemoryAvailable"
+                target_matchers:
+                  - severity="warning"
+                  - alertname="HighCPUUsage"
+                equal: ["instance"]
           alertmanagerSpec:
             replicas: 2
+            # Mounts the ExternalSecret-managed credentials at
+            # /etc/alertmanager/secrets/observability/<secret-name>/<key>.
+            secrets:
+              - alertmanager-webhook-credentials
             storage:
               volumeClaimTemplate:
                 spec:
@@ -36,10 +135,22 @@ spec:
           persistence:
             enabled: true
             size: 10Gi
+          sidecar:
+            dashboards:
+              enabled: true
+              label: grafana_dashboard
+              labelValue: "1"
+              searchNamespace: ALL
         prometheus:
           prometheusSpec:
             replicas: 2
             retention: 15d
+            # Cross-cluster remote write is opt-in only. Credentials and the
+            # endpoint are never committed; enable by adding entries whose
+            # `authorization`/`bearerToken` reference an out-of-band Secret
+            # (see infrastructure/observability/README.md). The empty list
+            # replaces the previously dangling `central-prometheus` target.
+            remoteWrite: []
             storageSpec:
               volumeClaimTemplate:
                 spec:

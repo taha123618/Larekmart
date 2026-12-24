@@ -6,12 +6,12 @@ global:
     environment: development
 
 # rule_files removed: Prometheus runs in agent mode, which does not support
-# local rule evaluation. Alert rules are evaluated by the central Prometheus.
-# For local standard-mode testing, re-add: rule_files: ["/etc/prometheus/rules/*.yml"]
-
-# NOTE: Prometheus runs in agent mode (--enable-feature=agent), which does not
-# support local alerting. Alerting is handled by the central Prometheus /
-# Alertmanager. Keep scrape_configs below; alert rules in rules/ are forwarded.
+# local rule evaluation. For local standard-mode testing, re-add:
+# rule_files: ["/etc/prometheus/rules/*.yml"]
+#
+# In Kubernetes the same rule files are evaluated by the kube-prometheus-stack
+# Prometheus Operator (infrastructure/kubernetes/observability/monitoring/
+# prometheusrule-platform.yaml). This Compose Prometheus only scrapes.
 
 scrape_configs:
   # ──────────────────────────────────────────
@@ -370,5 +370,12 @@ scrape_configs:
         labels:
           component: cdc-outbox
 
-remote_write:
-  - url: "http://central-prometheus:9090/api/v1/write"
+# Remote write is intentionally disabled in the local stack: the previous
+# `http://central-prometheus:9090/api/v1/write` target does not exist in any
+# Compose profile and made Prometheus log delivery failures. Enable it only
+# when a remote-write receiver is actually deployed, e.g.:
+# remote_write:
+#   - url: "http://<central-prometheus-host>:9090/api/v1/write"
+#     authorization:
+#       credentials_file: /etc/prometheus/secrets/remote-write-token
+remote_write: []

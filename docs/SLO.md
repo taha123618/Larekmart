@@ -59,14 +59,17 @@ Every alert carries `runbook_url` pointing at `docs/runbooks/error-budget-burn.m
 
 ## 4. Deployment of rules
 
-- **Prometheus Operator / kube-prometheus-stack**: `PrometheusRule`
-  `observability/larekmart-slo-rules` (generated from the two YAML files above,
-  labeled `release: kube-prometheus-stack`) is part of the base kustomization and
-  applied by Argo CD (`infrastructure/argocd/applications/observability.yaml`).
-- **Standalone Prometheus**: mount `slo-recording.yml`, `slo-alerts.yml`, and
-  `alerts.yml` under `/etc/prometheus/rules/` and re-enable `rule_files` (the
-  local compose config runs Prometheus in agent mode where rules are evaluated
-  by the central Prometheus via `remote_write`).
+- **Prometheus Operator / kube-prometheus-stack**: two `PrometheusRule` objects
+  labeled `release: kube-prometheus-stack` are applied by Argo CD
+  (`infrastructure/argocd/applications/observability-monitoring.yaml`):
+  - `observability/larekmart-slo-rules` — generated from the two YAML files above.
+  - `observability/larekmart-platform-rules` — `infrastructure/kubernetes/observability/monitoring/prometheusrule-platform.yaml`,
+    a mirror of `alerts.yml`.
+- **Standalone Prometheus (Docker Compose)**: mount `slo-recording.yml`,
+  `slo-alerts.yml`, and `alerts.yml` under `/etc/prometheus/rules/` and re-enable
+  `rule_files` (the local compose config runs Prometheus in agent mode with
+  `remote_write: []`; add a central write endpoint in `prometheus.yml` or in the
+  Helm values `prometheus.remoteWrite` when one exists).
 - Keep `PrometheusRule`, rule YAML files, runbooks, and this doc synchronized:
   `node scripts/verify-slo-and-chaos.mjs` checks alert/runbook coverage and rule
   parity in CI.

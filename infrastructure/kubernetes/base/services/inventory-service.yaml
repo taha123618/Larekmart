@@ -68,9 +68,9 @@ spec:
             - name: PORT
               value: "8007"
             - name: DATABASE_URL
-              value: "postgresql://postgres:$(POSTGRES_PASSWORD)@$(PGBOUNCER_HOST):$(PGBOUNCER_PORT)/inventory_db?schema=public&pgbouncer=true&statement_cache_size=0"
+              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(PGBOUNCER_HOST):$(PGBOUNCER_PORT)/inventory_db?schema=public&pgbouncer=true&statement_cache_size=0"
             - name: DIRECT_URL
-              value: "postgresql://postgres:$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/inventory_db?schema=public"
+              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/inventory_db?schema=public"
           resources:
             requests:
               cpu: 100m

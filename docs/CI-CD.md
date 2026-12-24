@@ -218,6 +218,11 @@ If an issue is detected after pipeline completion:
 - **DevSecOps Security Pipeline (`.github/workflows/devsecops-pipeline.yml`)**: Runs Gitleaks secret scanning, Semgrep SAST, Trivy IaC scanning, DAST (`pnpm test:dast`), CycloneDX SBOM generation, and Cosign signing.
 - **Performance Regression Gate (`.github/workflows/performance-gate.yml`)**: Nightly (`0 3 * * *`) and manual `workflow_dispatch` gate that runs `infrastructure/load-tests/staged-benchmark.sh` for the chosen `smoke|baseline|target|sustained` stage with optional fault injection. It fails closed when required `PERF_*` repository secrets are missing, rejects non-`live` evidence, fails when the durable inventory invariant has any violations, and uploads the evidence artifact.
 - **Terraform CI/CD (`.github/workflows/terraform.yml`)**: Runs `terraform fmt -check -recursive`, `terraform init -backend=false`, `terraform validate`, and a blocking Trivy IaC scan (`CRITICAL,HIGH`) on changes under `infrastructure/terraform/**`.
+- **CI Hardening & Supply-Chain Controls**:
+  - Every `uses:` reference across `.github/workflows/*.yml` is pinned to a full 40-character commit SHA with a trailing version comment.
+  - Security gates are blocking: Semgrep runs a tag+digest-pinned image (`semgrep/semgrep:1.190.0@sha256:…`), the Trivy filesystem scan fails on `CRITICAL,HIGH` (`exit-code: 1`, `ignore-unfixed: true`), `license-checker` fails on violations, Snyk and the SBOM upload steps no longer set `continue-on-error`, and CycloneDX SBOM generation is required to succeed.
+  - Automated rollback (`deploy-staging` / `deploy-production` failure step) rolls back the full deployment list — including `api-gateway` and the feature services — and fails the job with `::error::` annotations if any `kubectl rollout undo` fails instead of swallowing errors with `|| true`.
+  - The kubeconfig secret is exposed as a job-level `KUBECONFIG_DATA` environment variable so the `if: env.KUBECONFIG_DATA != ''` step conditions evaluate correctly.
 - **Local Verification Gates**: Run `pnpm audit:devsecops` and `pnpm audit:mlops` prior to opening pull requests.
 
 ---

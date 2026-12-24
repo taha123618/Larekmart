@@ -72,9 +72,9 @@ spec:
             - name: DATABASE_URL
               value: "postgresql+asyncpg://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(PGBOUNCER_HOST):$(PGBOUNCER_PORT)/fraud_db"
             - name: REDIS_URL
-              value: "redis://redis-master.larekmart.svc.cluster.local:6379/4"
+              value: "$(REDIS_URL)/4"
             - name: REDIS_STATE_URL
-              value: "redis://redis-state.larekmart.svc.cluster.local:6380/4"
+              value: "$(REDIS_STATE_URL)/4"
             - name: KAFKA_BOOTSTRAP_SERVERS
               value: "kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092"
             - name: KAFKA_ENABLED
@@ -128,4 +128,3 @@ spec:
       protocol: TCP
   selector:
     app.kubernetes.io/name: fraud-service
-

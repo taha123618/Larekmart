@@ -68,7 +68,7 @@ spec:
             - name: PORT
               value: "8014"
             - name: DATABASE_URL
-              value: "postgresql://postgres:$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/review_db?sslmode=disable"
+              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/review_db?sslmode=disable"
           resources:
             requests:
               cpu: 100m

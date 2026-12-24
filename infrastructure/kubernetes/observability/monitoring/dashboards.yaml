@@ -1,0 +1,829 @@
+# Grafana dashboards provisioned through the kube-prometheus-stack Grafana
+# sidecar (label grafana_dashboard=1, searchNamespace=ALL). Source of truth is
+# infrastructure/observability/grafana/dashboards/*.json; keep in sync.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: larekmart-dashboard-distributed-tracing-and-sagas
+  namespace: observability
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/name: larekmart-dashboard-distributed-tracing-and-sagas
+    app.kubernetes.io/part-of: larekmart
+data:
+  distributed-tracing-and-sagas.json: |
+    {
+      "title": "Larekmart — Distributed Tracing & Saga Waterfall",
+      "uid": "larekmart-distributed-tracing",
+      "schemaVersion": 36,
+      "version": 1,
+      "refresh": "10s",
+      "time": { "from": "now-1h", "to": "now" },
+      "tags": ["larekmart", "tracing", "tempo", "saga", "opentelemetry"],
+      "panels": [
+        {
+          "id": 1,
+          "title": "Order Checkout Saga Duration (P95 / P99)",
+          "type": "timeseries",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+          "datasource": "Prometheus",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "color": { "mode": "palette-classic" },
+              "custom": { "fillOpacity": 15, "lineWidth": 2 }
+            }
+          },
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.95, sum(rate(larekmart_http_request_duration_seconds_bucket{route=~\"/api/v1/orders.*|/api/v1/payments.*\"}[5m])) by (le, route))",
+              "legendFormat": "P95: {{route}}",
+              "refId": "A"
+            },
+            {
+              "expr": "histogram_quantile(0.99, sum(rate(larekmart_http_request_duration_seconds_bucket{route=~\"/api/v1/orders.*|/api/v1/payments.*\"}[5m])) by (le, route))",
+              "legendFormat": "P99: {{route}}",
+              "refId": "B"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "title": "Cross-Service Trace Volume (Spans / sec)",
+          "type": "timeseries",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+          "datasource": "Prometheus",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "color": { "mode": "palette-classic" },
+              "custom": { "fillOpacity": 20, "lineWidth": 2 }
+            }
+          },
+          "targets": [
+            {
+              "expr": "sum(rate(larekmart_spans_emitted_total[1m])) by (service)",
+              "legendFormat": "{{service}}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "title": "Distributed Traces & Waterfall Explorer (Tempo)",
+          "type": "traces",
+          "gridPos": { "h": 14, "w": 24, "x": 0, "y": 8 },
+          "datasource": "Tempo",
+          "options": {
+            "showTraceGraph": true,
+            "showSpans": true
+          },
+          "targets": [
+            {
+              "queryType": "search",
+              "refId": "A"
+            }
+          ]
+        }
+      ]
+    }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: larekmart-dashboard-infrastructure
+  namespace: observability
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/name: larekmart-dashboard-infrastructure
+    app.kubernetes.io/part-of: larekmart
+data:
+  infrastructure.json: |
+    {
+      "title": "Larekmart — Infrastructure",
+      "uid": "larekmart-infra",
+      "schemaVersion": 36,
+      "version": 1,
+      "refresh": "30s",
+      "time": { "from": "now-1h", "to": "now" },
+      "tags": ["larekmart", "infrastructure", "node"],
+      "panels": [
+        {
+          "id": 1,
+          "title": "Node CPU Usage (%)",
+          "type": "gauge",
+          "gridPos": { "h": 6, "w": 8, "x": 0, "y": 0 },
+          "datasource": "Prometheus",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  { "color": "green", "value": null },
+                  { "color": "yellow", "value": 70 },
+                  { "color": "red", "value": 90 }
+                ]
+              }
+            }
+          },
+          "targets": [
+            {
+              "expr": "(1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))) * 100",
+              "legendFormat": "CPU %",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "title": "Node Memory Available (%)",
+          "type": "gauge",
+          "gridPos": { "h": 6, "w": 8, "x": 8, "y": 0 },
+          "datasource": "Prometheus",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  { "color": "red", "value": null },
+                  { "color": "yellow", "value": 15 },
+                  { "color": "green", "value": 30 }
+                ]
+              }
+            }
+          },
+          "targets": [
+            {
+              "expr": "(node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100",
+              "legendFormat": "Memory Available %",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "title": "Cache Redis Memory Usage (%)",
+          "type": "gauge",
+          "gridPos": { "h": 6, "w": 8, "x": 16, "y": 0 },
+          "datasource": "Prometheus",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  { "color": "green", "value": null },
+                  { "color": "yellow", "value": 70 },
+                  { "color": "red", "value": 90 }
+                ]
+              }
+            }
+          },
+          "targets": [
+            {
+              "expr": "(redis_memory_used_bytes{job=\"redis\"} / redis_memory_max_bytes{job=\"redis\"}) * 100",
+              "legendFormat": "Cache Redis Memory %",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "title": "PostgreSQL Active Connections",
+          "type": "timeseries",
+          "gridPos": { "h": 7, "w": 12, "x": 0, "y": 6 },
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "pg_stat_activity_count",
+              "legendFormat": "Active Connections",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "title": "Kafka Consumer Group Lag",
+          "type": "timeseries",
+          "gridPos": { "h": 7, "w": 12, "x": 12, "y": 6 },
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "kafka_consumergroup_lag_sum",
+              "legendFormat": "{{topic}} / {{consumergroup}}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "title": "State Redis (noeviction) Memory Usage (%)",
+          "type": "gauge",
+          "gridPos": { "h": 7, "w": 8, "x": 0, "y": 13 },
+          "datasource": "Prometheus",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  { "color": "green", "value": null },
+                  { "color": "yellow", "value": 65 },
+                  { "color": "red", "value": 80 }
+                ]
+              }
+            }
+          },
+          "targets": [
+            {
+              "expr": "(redis_memory_used_bytes{job=\"redis-state\"} / redis_memory_max_bytes{job=\"redis-state\"}) * 100",
+              "legendFormat": "State Redis Memory %",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 7,
+          "title": "Payment & Inventory Outbox Events (5m rate)",
+          "type": "timeseries",
+          "gridPos": { "h": 7, "w": 16, "x": 8, "y": 13 },
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "sum by (outcome) (increase(payment_outbox_events_total[5m]))",
+              "legendFormat": "payment:{{outcome}}",
+              "refId": "A"
+            },
+            {
+              "expr": "sum by (outcome) (increase(inventory_outbox_events_total[5m]))",
+              "legendFormat": "inventory:{{outcome}}",
+              "refId": "B"
+            }
+          ]
+        }
+      ]
+    }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: larekmart-dashboard-kafka-and-dlq-lag
+  namespace: observability
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/name: larekmart-dashboard-kafka-and-dlq-lag
+    app.kubernetes.io/part-of: larekmart
+data:
+  kafka-and-dlq-lag.json: |
+    {
+      "title": "Larekmart — Kafka Consumer Lag & DLQ Backlog",
+      "uid": "larekmart-kafka-dlq-lag",
+      "schemaVersion": 36,
+      "version": 1,
+      "refresh": "10s",
+      "time": { "from": "now-30m", "to": "now" },
+      "tags": ["larekmart", "kafka", "dlq", "lag"],
+      "panels": [
+        {
+          "id": 1,
+          "title": "Active DLQ Backlog (Unread Dead Letters)",
+          "type": "stat",
+          "gridPos": { "h": 6, "w": 8, "x": 0, "y": 0 },
+          "datasource": "Prometheus",
+          "fieldConfig": {
+            "defaults": {
+              "color": { "mode": "thresholds" },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  { "color": "green", "value": null },
+                  { "color": "yellow", "value": 1 },
+                  { "color": "red", "value": 10 }
+                ]
+              }
+            }
+          },
+          "targets": [
+            {
+              "expr": "sum(larekmart_kafka_dlq_unread_messages)",
+              "legendFormat": "Unread DLQ Total",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "title": "Kafka Event Throughput (msgs/sec)",
+          "type": "timeseries",
+          "gridPos": { "h": 6, "w": 8, "x": 8, "y": 0 },
+          "datasource": "Prometheus",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "custom": { "fillOpacity": 15, "lineWidth": 2 }
+            }
+          },
+          "targets": [
+            {
+              "expr": "sum(rate(larekmart_kafka_events_consumed_total[1m])) by (topic)",
+              "legendFormat": "{{topic}}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "title": "Dead-Letter Rate (Poison Pills & Terminal Retries)",
+          "type": "timeseries",
+          "gridPos": { "h": 6, "w": 8, "x": 16, "y": 0 },
+          "datasource": "Prometheus",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "color": { "mode": "palette-classic" },
+              "custom": { "fillOpacity": 20, "lineWidth": 2 }
+            }
+          },
+          "targets": [
+            {
+              "expr": "sum(rate(larekmart_kafka_dlq_messages_total[1m])) by (dlqTopic)",
+              "legendFormat": "{{dlqTopic}}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "title": "Consumer Group Lag by Topic",
+          "type": "timeseries",
+          "gridPos": { "h": 8, "w": 24, "x": 0, "y": 6 },
+          "datasource": "Prometheus",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": { "fillOpacity": 10, "lineWidth": 2 }
+            }
+          },
+          "targets": [
+            {
+              "expr": "sum(larekmart_kafka_consumer_lag) by (consumergroup, topic)",
+              "legendFormat": "{{consumergroup}} - {{topic}}",
+              "refId": "A"
+            }
+          ]
+        }
+      ]
+    }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: larekmart-dashboard-mlops-observability
+  namespace: observability
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/name: larekmart-dashboard-mlops-observability
+    app.kubernetes.io/part-of: larekmart
+data:
+  mlops-observability.json: |
+    {
+      "title": "Larekmart - MLOps Model Health, Drift & Inference Observability",
+      "uid": "larekmart-mlops-obs",
+      "tags": ["mlops", "fraud", "recommendations", "drift"],
+      "timezone": "utc",
+      "schemaVersion": 39,
+      "version": 1,
+      "panels": [
+        {
+          "id": 1,
+          "title": "Fraud Feature Drift (PSI)",
+          "type": "timeseries",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+          "targets": [
+            {
+              "expr": "ml_feature_drift_psi{service=\"fraud-service\"}",
+              "legendFormat": "{{feature}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  { "color": "green", "value": null },
+                  { "color": "yellow", "value": 0.1 },
+                  { "color": "red", "value": 0.25 }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": 2,
+          "title": "ML Inference Latency (P95 Seconds)",
+          "type": "timeseries",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.95, sum(rate(ml_inference_latency_seconds_bucket[5m])) by (le, service, model_name))",
+              "legendFormat": "{{service}} - {{model_name}}"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "title": "Continuous Training (CT) Runs by Status",
+          "type": "stat",
+          "gridPos": { "h": 6, "w": 12, "x": 0, "y": 8 },
+          "targets": [
+            {
+              "expr": "sum by (service, status) (ml_model_training_runs_total)",
+              "legendFormat": "{{service}} ({{status}})"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "title": "Recommendation Quality (NDCG@K & Catalog Coverage)",
+          "type": "timeseries",
+          "gridPos": { "h": 6, "w": 12, "x": 12, "y": 8 },
+          "targets": [
+            {
+              "expr": "ml_recommendation_ndcg_at_k",
+              "legendFormat": "NDCG@{{k}} ({{model_name}})"
+            },
+            {
+              "expr": "ml_recommendation_catalog_coverage",
+              "legendFormat": "Coverage ({{model_name}})"
+            }
+          ]
+        }
+      ]
+    }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: larekmart-dashboard-security-posture
+  namespace: observability
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/name: larekmart-dashboard-security-posture
+    app.kubernetes.io/part-of: larekmart
+data:
+  security-posture.json: |
+    {
+      "annotations": {
+        "list": []
+      },
+      "editable": true,
+      "fiscalYearStartMonth": 0,
+      "graphTooltip": 1,
+      "id": null,
+      "links": [],
+      "liveNow": false,
+      "panels": [
+        {
+          "collapsed": false,
+          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+          "id": 1,
+          "title": "Perimeter & Authentication Security Posture",
+          "type": "row"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": {
+            "defaults": {
+              "color": { "mode": "palette-classic" },
+              "custom": {
+                "axisCenteredZero": false,
+                "drawStyle": "line",
+                "lineInterpolation": "smooth"
+              },
+              "unit": "reqps"
+            }
+          },
+          "gridPos": { "h": 8, "w": 8, "x": 0, "y": 1 },
+          "id": 2,
+          "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
+          "title": "Authentication Failures (401 Unauthorized)",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "sum(rate(http_requests_total{status=\"401\"}[1m])) by (service)",
+              "legendFormat": "{{service}} (401)",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": {
+            "defaults": {
+              "color": { "mode": "palette-classic" },
+              "custom": {
+                "axisCenteredZero": false,
+                "drawStyle": "line",
+                "lineInterpolation": "smooth"
+              },
+              "unit": "reqps"
+            }
+          },
+          "gridPos": { "h": 8, "w": 8, "x": 8, "y": 1 },
+          "id": 3,
+          "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
+          "title": "Authorization Rejections (403 Forbidden / IDOR Probing)",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "sum(rate(http_requests_total{status=\"403\"}[1m])) by (service)",
+              "legendFormat": "{{service}} (403)",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": {
+            "defaults": {
+              "color": { "mode": "palette-classic" },
+              "custom": {
+                "axisCenteredZero": false,
+                "drawStyle": "line",
+                "lineInterpolation": "smooth"
+              },
+              "unit": "reqps"
+            }
+          },
+          "gridPos": { "h": 8, "w": 8, "x": 16, "y": 1 },
+          "id": 4,
+          "options": { "legend": { "displayMode": "list", "placement": "bottom" } },
+          "title": "Rate Limit Violations (429 Too Many Requests)",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "sum(rate(http_requests_total{status=\"429\"}[1m])) by (service)",
+              "legendFormat": "{{service}} (429)",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "collapsed": false,
+          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 9 },
+          "id": 5,
+          "title": "Runtime Intrusion Detection (Falco eBPF) & WAF",
+          "type": "row"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": {
+            "defaults": {
+              "color": { "mode": "thresholds" },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  { "color": "green", "value": null },
+                  { "color": "orange", "value": 1 },
+                  { "color": "red", "value": 5 }
+                ]
+              }
+            }
+          },
+          "gridPos": { "h": 6, "w": 12, "x": 0, "y": 10 },
+          "id": 6,
+          "title": "Falco Runtime Security Events (by Priority)",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "sum(increase(falco_events[15m])) by (priority)",
+              "legendFormat": "Priority: {{priority}}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": {
+            "defaults": {
+              "color": { "mode": "palette-classic" },
+              "unit": "short"
+            }
+          },
+          "gridPos": { "h": 6, "w": 12, "x": 12, "y": 10 },
+          "id": 7,
+          "title": "WAF Blocked Malicious Requests (by Rule)",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "sum(rate(aws_wafv2_blocked_requests_total[5m])) by (rule_name)",
+              "legendFormat": "Rule: {{rule_name}}",
+              "refId": "A"
+            }
+          ]
+        }
+      ],
+      "refresh": "30s",
+      "schemaVersion": 38,
+      "style": "dark",
+      "tags": ["security", "siem", "devsecops", "falco", "waf"],
+      "time": { "from": "now-6h", "to": "now" },
+      "timepicker": {},
+      "timezone": "browser",
+      "title": "Security Posture & DevSecOps SIEM",
+      "version": 1
+    }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: larekmart-dashboard-service-health
+  namespace: observability
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/name: larekmart-dashboard-service-health
+    app.kubernetes.io/part-of: larekmart
+data:
+  service-health.json: |
+    {
+      "title": "Larekmart — Service Health",
+      "uid": "larekmart-service-health",
+      "schemaVersion": 36,
+      "version": 1,
+      "refresh": "30s",
+      "time": { "from": "now-1h", "to": "now" },
+      "tags": ["larekmart", "services", "health"],
+      "annotations": {
+        "list": []
+      },
+      "panels": [
+        {
+          "id": 1,
+          "title": "Services UP / DOWN",
+          "type": "stat",
+          "gridPos": { "h": 4, "w": 24, "x": 0, "y": 0 },
+          "datasource": "Prometheus",
+          "fieldConfig": {
+            "defaults": {
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "1": { "text": "UP", "color": "green" },
+                    "0": { "text": "DOWN", "color": "red" }
+                  }
+                }
+              ],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  { "color": "red", "value": null },
+                  { "color": "green", "value": 1 }
+                ]
+              }
+            }
+          },
+          "targets": [
+            {
+              "expr": "up",
+              "legendFormat": "{{job}}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "title": "HTTP Request Rate (req/s)",
+          "type": "timeseries",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "sum by(service) (rate(http_requests_total[5m]))",
+              "legendFormat": "{{service}}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "title": "HTTP 5xx Error Rate (%)",
+          "type": "timeseries",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+          "datasource": "Prometheus",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  { "color": "green", "value": null },
+                  { "color": "yellow", "value": 0.01 },
+                  { "color": "red", "value": 0.05 }
+                ]
+              }
+            }
+          },
+          "targets": [
+            {
+              "expr": "sum by(service) (rate(http_requests_total{status=~\"5..\"}[5m])) / sum by(service) (rate(http_requests_total[5m]))",
+              "legendFormat": "{{service}} 5xx rate",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "title": "P50 / P95 / P99 Latency",
+          "type": "timeseries",
+          "gridPos": { "h": 8, "w": 24, "x": 0, "y": 12 },
+          "datasource": "Prometheus",
+          "fieldConfig": { "defaults": { "unit": "s" } },
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.50, sum by(service, le) (rate(http_request_duration_seconds_bucket[5m])))",
+              "legendFormat": "{{service}} p50",
+              "refId": "A"
+            },
+            {
+              "expr": "histogram_quantile(0.95, sum by(service, le) (rate(http_request_duration_seconds_bucket[5m])))",
+              "legendFormat": "{{service}} p95",
+              "refId": "B"
+            },
+            {
+              "expr": "histogram_quantile(0.99, sum by(service, le) (rate(http_request_duration_seconds_bucket[5m])))",
+              "legendFormat": "{{service}} p99",
+              "refId": "C"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "title": "Application Logs (Loki)",
+          "type": "logs",
+          "gridPos": { "h": 10, "w": 24, "x": 0, "y": 20 },
+          "datasource": "Loki",
+          "options": {
+            "showTime": true,
+            "wrapLogMessage": true,
+            "sortOrder": "Descending",
+            "enableLogDetails": true,
+            "dedupStrategy": "none"
+          },
+          "targets": [
+            {
+              "expr": "{job=\"larekmart\"}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "title": "Synthetic Canary Prober — Journey SLA (%)",
+          "type": "stat",
+          "gridPos": { "h": 5, "w": 12, "x": 0, "y": 30 },
+          "datasource": "Prometheus",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  { "color": "red", "value": null },
+                  { "color": "yellow", "value": 95 },
+                  { "color": "green", "value": 99 }
+                ]
+              }
+            }
+          },
+          "targets": [
+            {
+              "expr": "canary_probe_sla_percentage",
+              "legendFormat": "{{scenario}} SLA",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 7,
+          "title": "Synthetic Canary Prober — Consecutive Failures & Duration",
+          "type": "timeseries",
+          "gridPos": { "h": 5, "w": 12, "x": 12, "y": 30 },
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "canary_probe_consecutive_failures",
+              "legendFormat": "{{scenario}} consecutive failures",
+              "refId": "A"
+            },
+            {
+              "expr": "canary_probe_duration_seconds",
+              "legendFormat": "{{scenario}} duration (s)",
+              "refId": "B"
+            }
+          ]
+        }
+      ]
+    }

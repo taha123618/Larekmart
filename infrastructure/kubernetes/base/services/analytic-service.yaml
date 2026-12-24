@@ -70,11 +70,15 @@ spec:
             - name: APP_ENV
               value: "production"
             - name: DATABASE_URL
-              value: "postgresql://postgres:$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/analytics_db?sslmode=disable"
+              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/analytics_db?sslmode=disable"
             - name: REDIS_URL
               value: "$(REDIS_URL)"
             - name: REDIS_KEY_PREFIX
               value: "analytics:v1:"
+            - name: CLICKHOUSE_ENABLED
+              value: "true"
+            - name: CLICKHOUSE_URL
+              value: "http://default:$(CLICKHOUSE_PASSWORD)@$(CLICKHOUSE_HOST):$(CLICKHOUSE_PORT)/analytics_db"
             - name: KAFKA_BROKERS
               value: "$(KAFKA_BROKERS)"
             - name: KAFKA_GROUP_ID

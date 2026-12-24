@@ -36,6 +36,7 @@ module "database" {
   eks_worker_subnet_ids = module.vpc.private_subnet_ids
   db_instance_class     = var.db_instance_class
   db_allocated_storage  = var.db_allocated_storage
+  create_read_replica   = var.db_create_read_replica
   redis_node_type       = var.redis_node_type
 }
 

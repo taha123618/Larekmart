@@ -68,9 +68,9 @@ spec:
             - name: PORT
               value: "8013"
             - name: DATABASE_URL
-              value: "postgresql://postgres:$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/media_db?sslmode=disable"
+              value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/media_db?sslmode=disable"
             - name: S3_ENDPOINT
-              value: "http://minio.larekmart.svc.cluster.local:9000"
+              value: "$(MINIO_ENDPOINT)"
             - name: S3_REGION
               value: "us-east-1"
             - name: S3_BUCKET

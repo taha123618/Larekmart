@@ -162,3 +162,8 @@ spec:
           port: 8025
         - protocol: TCP
           port: 8026
+        # Cell-local MinIO (http 9000) and ClickHouse (metrics 9363)
+        - protocol: TCP
+          port: 9000
+        - protocol: TCP
+          port: 9363

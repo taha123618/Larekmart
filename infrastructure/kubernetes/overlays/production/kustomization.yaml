@@ -6,6 +6,9 @@ kind: Kustomization
 resources:
   - ../../base
   - kafka-namespace.yaml
+  - redis-metrics-exporter.yaml
+  - postgres-bootstrap-job.yaml
+  - network-policies-external.yaml
 
 images:
   - name: larekmart/api-gateway
@@ -79,3 +82,4 @@ patches:
   - path: hpa-gateway.yaml
   - path: hpa-inventory.yaml
   - path: hpa-order.yaml
+  - path: data-external-services.yaml

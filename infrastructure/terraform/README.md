@@ -53,6 +53,44 @@ environments plan cleanly. Enable them with:
 The `aws.replica` provider alias is configured from `media_replica_region` and is
 only used when `media_enable_replication = true`.
 
+### Mapping to the production Kubernetes data plane
+
+The production overlay (`infrastructure/kubernetes/overlays/production`) is the
+**hybrid** data plane: ClickHouse stays in-cluster, while PostgreSQL, Redis,
+OpenSearch and object storage are mapped to managed AWS services through
+`data-external-services.yaml`. It replaces the in-cluster StatefulSet Services
+with `ExternalName` Services and scales the matching StatefulSets to `replicas: 0`.
+The hostnames below are placeholders (`*.replace-me.*`) — replace them with the
+real Terraform outputs before the first production sync:
+
+| Kubernetes Service (`larekmart`) | Type           | Placeholder externalName                                           | Source                                                                                                                             |
+| -------------------------------- | -------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `postgres-cluster`               | `ExternalName` | `larekmart-postgres.replace-me.us-east-1.rds.amazonaws.com`        | `terraform output postgres_endpoint` (`module.database` RDS primary)                                                               |
+| `postgres-replica`               | `ExternalName` | `larekmart-postgres-reader.replace-me.us-east-1.rds.amazonaws.com` | `terraform output postgres_reader_endpoint` (RDS read replica, `db_create_read_replica = true` in prod; falls back to the primary) |
+| `redis-master`                   | `ExternalName` | `larekmart-redis.replace-me.use1.cache.amazonaws.com`              | `terraform output redis_primary_endpoint` (ElastiCache primary; TLS-only)                                                          |
+| `opensearch`                     | `ExternalName` | `search-larekmart.replace-me.us-east-1.es.amazonaws.com`           | Managed OpenSearch domain (provision separately)                                                                                   |
+| `minio`                          | `ExternalName` | `s3.us-east-1.amazonaws.com`                                       | `enable_media_bucket` (S3 media bucket)                                                                                            |
+
+The same file patches `common-config`:
+
+- `MINIO_ENDPOINT` → `https://s3.us-east-1.amazonaws.com`
+- `POSTGRES_READ_HOST` / `POSTGRES_READ_REPLICA_HOST` → `terraform output postgres_reader_endpoint`
+- `POSTGRES_USER` → `terraform output postgres_admin_username` (`larekmart_admin`; base services expand `$(POSTGRES_USER)`)
+- `REDIS_HOST`, `REDIS_URL`, `REDIS_CACHE_URL` → the ElastiCache endpoint with `rediss://` (required because `transit_encryption_enabled = true` and the certificate matches the AWS hostname)
+
+Two overlay files carry production-only placeholders to replace alongside the
+Service hostnames:
+
+- `overlays/production/redis-metrics-exporter.yaml` — `REDIS_ADDR` = `rediss://<terraform output redis_primary_endpoint>:6379`
+- `overlays/production/postgres-bootstrap-job.yaml` — creates the 20 per-service
+  databases on RDS (`larekmart_main` is the only database Terraform creates) and
+  enables `pgvector` on `recommendation_db`.
+
+`module.database` always outputs `postgres_reader_endpoint` (the replica address
+when `db_create_read_replica = true`, otherwise the primary) and
+`redis_reader_endpoint` (ElastiCache reader endpoint). Development and staging
+overlays keep the in-cluster StatefulSets (`infrastructure/kubernetes/base/data/`).
+
 ---
 
 ## Deployment Instructions

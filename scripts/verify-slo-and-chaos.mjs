@@ -136,6 +136,157 @@ for (const alert of extractNames(sloAlerts, "alert")) {
 }
 ok("PrometheusRule manifest matches SLO recording + alert rule files");
 
+// 3b. Platform alert PrometheusRule parity (Kubernetes Prometheus Operator)
+const platformRule = read(
+  "infrastructure/kubernetes/observability/monitoring/prometheusrule-platform.yaml",
+);
+if (!platformRule.includes("kind: PrometheusRule")) {
+  fail("prometheusrule-platform.yaml is not a PrometheusRule");
+}
+if (!platformRule.includes("namespace: observability")) {
+  fail("platform PrometheusRule must be in the observability namespace");
+}
+if (!platformRule.includes("release: kube-prometheus-stack")) {
+  fail(
+    "platform PrometheusRule missing release=kube-prometheus-stack label selector",
+  );
+}
+let platformRuleComplete = true;
+for (const alert of extractNames(baseAlerts, "alert")) {
+  if (!platformRule.includes(`- alert: ${alert}`)) {
+    fail(`platform PrometheusRule out of sync: missing alert ${alert}`);
+    platformRuleComplete = false;
+  }
+}
+if (platformRuleComplete) {
+  ok("Platform PrometheusRule mirrors every alert in alerts.yml");
+}
+
+// 3c. Data-plane exporter, ServiceMonitor and NetworkPolicy parity
+const exportersFile =
+  "infrastructure/kubernetes/base/data/metrics-exporters.yaml";
+const exporters = read(exportersFile);
+const dataMonitors = read(
+  "infrastructure/kubernetes/observability/monitoring/servicemonitors-data.yaml",
+);
+const baseNetpol = read(
+  "infrastructure/kubernetes/base/network-policies/network-policies.yaml",
+);
+const prodKustomization = read(
+  "infrastructure/kubernetes/overlays/production/kustomization.yaml",
+);
+const prodDataPlane = read(
+  "infrastructure/kubernetes/overlays/production/data-external-services.yaml",
+);
+const prodRedisExporter = read(
+  "infrastructure/kubernetes/overlays/production/redis-metrics-exporter.yaml",
+);
+const prodBootstrap = read(
+  "infrastructure/kubernetes/overlays/production/postgres-bootstrap-job.yaml",
+);
+const prodEgress = read(
+  "infrastructure/kubernetes/overlays/production/network-policies-external.yaml",
+);
+
+if (!kustomization.includes("data/metrics-exporters.yaml")) {
+  fail("metrics-exporters.yaml not referenced in base kustomization");
+}
+if (!kustomization.includes("network-policies/network-policies.yaml")) {
+  fail("network-policies.yaml not referenced in base kustomization");
+}
+const exporterNames = [
+  "postgres-exporter",
+  "pgbouncer-exporter",
+  "mongodb-exporter",
+  "kafka-exporter",
+];
+for (const name of exporterNames) {
+  const matches = exporters.match(new RegExp(`name: ${name}\\b`, "g")) ?? [];
+  if (matches.length < 2) {
+    fail(
+      `metrics-exporters.yaml must define a Deployment and Service named ${name}`,
+    );
+  }
+  if (!dataMonitors.includes(`name: ${name}\n`)) {
+    fail(`servicemonitors-data.yaml missing ServiceMonitor ${name}`);
+  }
+  if (!dataMonitors.includes(`app.kubernetes.io/name: ${name}`)) {
+    fail(`servicemonitors-data.yaml selector does not target ${name}`);
+  }
+}
+if (/image:\s*\S+:latest\b/.test(exporters)) {
+  fail("metrics-exporters.yaml must pin exporter image tags (no :latest)");
+}
+for (const port of [
+  8080, 9090, 9121, 9122, 9127, 9187, 9200, 9216, 9308, 9363, 8030, 8081, 9000,
+]) {
+  if (!new RegExp(`port: ${port}\\b`).test(baseNetpol)) {
+    fail(
+      `base network-policies missing scrape/egress allowance for port ${port}`,
+    );
+  }
+}
+if (!baseNetpol.includes("kubernetes.io/metadata.name: observability")) {
+  fail("allow-prometheus-scrape must permit the observability namespace");
+}
+if (!baseNetpol.includes("name: allow-data-plane-ingress")) {
+  fail("base network-policies missing allow-data-plane-ingress policy");
+}
+if (!baseNetpol.includes("port: 6433") || !baseNetpol.includes("port: 8123")) {
+  fail(
+    "allow-cluster-egress missing pgbouncer-read (6433) or clickhouse (8123)",
+  );
+}
+
+// Production hybrid data-plane consistency
+if (!prodDataPlane.includes('POSTGRES_USER: "larekmart_admin"')) {
+  fail(
+    "production data-external-services must set POSTGRES_USER=larekmart_admin",
+  );
+}
+if (!/REDIS_URL: "rediss:\/\//.test(prodDataPlane)) {
+  fail("production data-external-services must use rediss:// for REDIS_URL");
+}
+for (const resource of [
+  "redis-metrics-exporter.yaml",
+  "postgres-bootstrap-job.yaml",
+  "network-policies-external.yaml",
+]) {
+  if (!prodKustomization.includes(resource)) {
+    fail(`production kustomization.yaml does not include ${resource}`);
+  }
+}
+if (
+  !prodRedisExporter.includes("kind: Deployment") ||
+  !prodRedisExporter.includes("rediss://")
+) {
+  fail("production redis-metrics-exporter must deploy a TLS redis-exporter");
+}
+if (!prodRedisExporter.includes("app.kubernetes.io/name: redis\n")) {
+  fail(
+    "production redis-exporter Service must carry app.kubernetes.io/name: redis",
+  );
+}
+if (
+  !prodBootstrap.includes("kind: Job") ||
+  !prodBootstrap.includes("recommendation_db")
+) {
+  fail(
+    "production postgres-bootstrap-job must create the per-service databases",
+  );
+}
+if (
+  !prodEgress.includes("10.20.0.0/16") ||
+  !prodEgress.includes("allow-egress-to-managed-data-plane")
+) {
+  fail(
+    "production network-policies-external must allow egress to the VPC CIDR",
+  );
+}
+ok(
+  "Data-plane exporters, ServiceMonitors, NetworkPolicies and production overlay are in sync",
+);
+
 // 4. Runbook coverage for every alert
 const allAlerts = new Set([
   ...extractNames(baseAlerts, "alert"),

@@ -1,0 +1,283 @@
+# =============================================================================
+# ClickHouse columnar analytics store (dev / staging / self-contained base)
+#
+# Serves the `clickhouse:8123` endpoint consumed by analytic-service
+# (`CLICKHOUSE_URL`). The SQL bootstrap mirrors docker/clickhouse/init.sql with
+# Kafka Engine broker addresses adapted to the in-cluster Strimzi listener.
+# =============================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clickhouse-config
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: clickhouse
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: columnar-analytics
+data:
+  prometheus.xml: |
+    <clickhouse>
+        <prometheus>
+            <endpoint>/metrics</endpoint>
+            <port>9363</port>
+            <metrics>true</metrics>
+            <events>true</events>
+            <asynchronous_metrics>true</asynchronous_metrics>
+            <errors>true</errors>
+        </prometheus>
+    </clickhouse>
+  init.sql: |
+    CREATE DATABASE IF NOT EXISTS analytics_db;
+
+    CREATE TABLE IF NOT EXISTS analytics_db.analytics_events (
+        id         UUID DEFAULT generateUUIDv4(),
+        event_type LowCardinality(String),
+        user_id    String DEFAULT '',
+        entity_id  String DEFAULT '',
+        amount     Float64 DEFAULT 0.0,
+        metadata   String DEFAULT '{}',
+        timestamp  DateTime64(3, 'UTC') DEFAULT now64(),
+        created_at DateTime DEFAULT now()
+    ) ENGINE = ReplacingMergeTree()
+    PARTITION BY toYYYYMM(timestamp)
+    ORDER BY (event_type, timestamp, id)
+    SETTINGS index_granularity = 8192,
+             parts_to_delay_insert = 300,
+             parts_to_throw_insert = 600,
+             max_parts_in_total = 1000;
+
+    CREATE TABLE IF NOT EXISTS analytics_db.analytics_daily_summary (
+        date          Date,
+        event_type    LowCardinality(String),
+        total_events  UInt64,
+        total_revenue Float64
+    ) ENGINE = SummingMergeTree((total_events, total_revenue))
+    PARTITION BY toYYYYMM(date)
+    ORDER BY (date, event_type);
+
+    CREATE TABLE IF NOT EXISTS analytics_db.kafka_analytics_events_queue (
+        event_type String,
+        user_id    Nullable(String),
+        entity_id  Nullable(String),
+        amount     Nullable(Float64),
+        metadata   Nullable(String),
+        timestamp  Nullable(DateTime64(3, 'UTC'))
+    ) ENGINE = Kafka
+    SETTINGS kafka_broker_list = 'kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092',
+             kafka_topic_list = 'order.created,payment.successful,cart.updated,inventory.stock.sold,user.created,review.created,pricing.price.updated',
+             kafka_group_name = 'clickhouse-analytics-ingestion-group',
+             kafka_format = 'JSONEachRow',
+             kafka_num_consumers = 3,
+             kafka_max_block_size = 10000,
+             kafka_poll_timeout_ms = 500,
+             kafka_skip_broken_messages = 100;
+
+    CREATE MATERIALIZED VIEW IF NOT EXISTS analytics_db.mv_kafka_to_analytics_events
+    TO analytics_db.analytics_events AS
+    SELECT
+        generateUUIDv4() AS id,
+        event_type,
+        coalesce(user_id, '') AS user_id,
+        coalesce(entity_id, '') AS entity_id,
+        coalesce(amount, 0.0) AS amount,
+        coalesce(metadata, '{}') AS metadata,
+        coalesce(timestamp, now64()) AS timestamp,
+        now() AS created_at
+    FROM analytics_db.kafka_analytics_events_queue;
+
+    CREATE MATERIALIZED VIEW IF NOT EXISTS analytics_db.mv_kafka_to_daily_summary
+    TO analytics_db.analytics_daily_summary AS
+    SELECT
+        toDate(coalesce(timestamp, now64())) AS date,
+        event_type,
+        count() AS total_events,
+        sum(coalesce(amount, 0.0)) AS total_revenue
+    FROM analytics_db.kafka_analytics_events_queue
+    GROUP BY date, event_type;
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: clickhouse
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: clickhouse
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: columnar-analytics
+spec:
+  serviceName: clickhouse-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: clickhouse
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: clickhouse
+        app.kubernetes.io/part-of: larekmart
+        app.kubernetes.io/component: columnar-analytics
+    spec:
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: clickhouse
+          image: clickhouse/clickhouse-server:24.8-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8123
+              protocol: TCP
+            - name: tcp
+              containerPort: 9000
+              protocol: TCP
+            - name: metrics
+              containerPort: 9363
+              protocol: TCP
+          env:
+            - name: CLICKHOUSE_DB
+              value: analytics_db
+            - name: CLICKHOUSE_USER
+              value: default
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: larekmart-secrets
+                  key: CLICKHOUSE_PASSWORD
+            - name: CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT
+              value: "1"
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            runAsUser: 101
+            runAsGroup: 101
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop:
+                - ALL
+          startupProbe:
+            tcpSocket:
+              port: 8123
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: 8123
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: 8123
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: 2000m
+              memory: 2Gi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/clickhouse
+            - name: initdb
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+            - name: configd
+              mountPath: /etc/clickhouse-server/config.d
+              readOnly: true
+      volumes:
+        - name: initdb
+          configMap:
+            name: clickhouse-config
+            items:
+              - key: init.sql
+                path: init.sql
+        - name: configd
+          configMap:
+            name: clickhouse-config
+            items:
+              - key: prometheus.xml
+                path: prometheus.xml
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          app.kubernetes.io/name: clickhouse
+          app.kubernetes.io/part-of: larekmart
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 100Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: clickhouse
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: clickhouse
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: columnar-analytics
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8123
+      targetPort: 8123
+      protocol: TCP
+    - name: tcp
+      port: 9000
+      targetPort: 9000
+      protocol: TCP
+    - name: metrics
+      port: 9363
+      targetPort: 9363
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: clickhouse
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: clickhouse-headless
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: clickhouse
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: columnar-analytics
+spec:
+  type: ClusterIP
+  clusterIP: None
+  publishNotReadyAddresses: true
+  ports:
+    - name: http
+      port: 8123
+      targetPort: 8123
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: clickhouse
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: clickhouse-pdb
+  namespace: larekmart
+spec:
+  maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: clickhouse

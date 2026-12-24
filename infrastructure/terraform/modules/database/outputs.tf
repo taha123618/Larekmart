@@ -29,7 +29,17 @@ output "postgres_admin_password" {
   sensitive   = true
 }
 
+output "postgres_reader_endpoint" {
+  description = "Hostname for the PostgreSQL RDS read replica (falls back to the primary when disabled)"
+  value       = try(aws_db_instance.postgres_replica[0].address, aws_db_instance.postgres.address)
+}
+
 output "redis_primary_endpoint" {
   description = "Primary endpoint address for Redis"
   value       = aws_elasticache_replication_group.redis.primary_endpoint_address
+}
+
+output "redis_reader_endpoint" {
+  description = "Reader endpoint address for Redis (round-robin across replicas)"
+  value       = try(aws_elasticache_replication_group.redis.reader_endpoint_address, aws_elasticache_replication_group.redis.primary_endpoint_address)
 }

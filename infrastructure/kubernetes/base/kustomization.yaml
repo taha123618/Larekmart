@@ -62,14 +62,20 @@ resources:
   - messaging/kafka-topics.yaml
   - messaging/schema-registry.yaml
   - messaging/debezium-cdc.yaml
+  - data/postgres-primary.yaml
+  - data/redis-master.yaml
   - data/redis-state.yaml
   - data/redis-cluster.yaml
+  - data/opensearch.yaml
+  - data/minio.yaml
+  - data/clickhouse.yaml
   - data/pgbouncer.yaml
   - data/pgbouncer-read.yaml
   - data/postgres-read-replica.yaml
   - data/partition-maintenance-cronjob.yaml
   - data/mongodb-sharded.yaml
   - data/mongodb-sharding-init.yaml
+  - data/metrics-exporters.yaml
 
 labels:
   - pairs:

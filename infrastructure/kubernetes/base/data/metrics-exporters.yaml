@@ -1,0 +1,471 @@
+# =============================================================================
+# Data-plane Prometheus exporters
+#
+# Mirrors the exporter services in docker-compose.observability.yml so the
+# Kubernetes alert rules in infrastructure/observability/prometheus/rules/
+# alerts.yml resolve to real time series:
+#   - postgres-exporter  (:9187) -> pg_up, pg_stat_activity_count, pg_settings_*
+#   - pgbouncer-exporter (:9127) -> pgbouncer_pools_client_waiting_connections,
+#                                   pgbouncer_pools_server_active_connections
+#   - mongodb-exporter   (:9216) -> mongodb_up
+#   - kafka-exporter     (:9308) -> kafka_consumergroup_lag_sum, kafka_brokers
+#
+# Redis metrics are exported by the redis-exporter sidecars already bundled in
+# redis-master.yaml (:9121), redis-state.yaml (:9122) and redis-cluster.yaml.
+#
+# Each exporter is scraped through the matching ServiceMonitor in
+# infrastructure/kubernetes/observability/monitoring/servicemonitors-data.yaml;
+# scripts/verify-slo-and-chaos.mjs fails CI if the pair drifts.
+# =============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-exporter
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: postgres-exporter
+    app.kubernetes.io/component: metrics-exporter
+    app.kubernetes.io/part-of: larekmart
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres-exporter
+        app.kubernetes.io/component: metrics-exporter
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres-exporter
+          image: prometheuscommunity/postgres-exporter:v0.15.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: metrics
+              containerPort: 9187
+              protocol: TCP
+          env:
+            # Used for $(VAR) expansion in DATA_SOURCE_URI below.
+            - name: POSTGRES_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: POSTGRES_HOST
+            - name: POSTGRES_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: POSTGRES_PORT
+            - name: DATA_SOURCE_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: POSTGRES_USER
+            - name: DATA_SOURCE_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: larekmart-secrets
+                  key: POSTGRES_PASSWORD
+            # sslmode=prefer keeps the in-cluster plain Postgres working while
+            # upgrading to TLS automatically against RDS in production.
+            - name: DATA_SOURCE_URI
+              value: "$(POSTGRES_HOST):$(POSTGRES_PORT)/postgres?sslmode=prefer"
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          startupProbe:
+            tcpSocket:
+              port: 9187
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            tcpSocket:
+              port: 9187
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: 9187
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-exporter
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: postgres-exporter
+    app.kubernetes.io/component: metrics-exporter
+    app.kubernetes.io/part-of: larekmart
+spec:
+  type: ClusterIP
+  ports:
+    - name: metrics
+      port: 9187
+      targetPort: metrics
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: postgres-exporter
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pgbouncer-exporter
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: pgbouncer-exporter
+    app.kubernetes.io/component: metrics-exporter
+    app.kubernetes.io/part-of: larekmart
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pgbouncer-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pgbouncer-exporter
+        app.kubernetes.io/component: metrics-exporter
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: pgbouncer-exporter
+          image: prometheuscommunity/pgbouncer-exporter:v0.7.0
+          imagePullPolicy: IfNotPresent
+          args:
+            # pgbouncer sets `ignore_startup_parameters = extra_float_digits,options`
+            # so the pgx driver used by this exporter can open the admin console.
+            - "--pgBouncer.connectionString=postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@pgbouncer.larekmart.svc.cluster.local:6432/pgbouncer?sslmode=disable"
+          ports:
+            - name: metrics
+              containerPort: 9127
+              protocol: TCP
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: larekmart-secrets
+                  key: POSTGRES_PASSWORD
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          startupProbe:
+            tcpSocket:
+              port: 9127
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            tcpSocket:
+              port: 9127
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: 9127
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pgbouncer-exporter
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: pgbouncer-exporter
+    app.kubernetes.io/component: metrics-exporter
+    app.kubernetes.io/part-of: larekmart
+spec:
+  type: ClusterIP
+  ports:
+    - name: metrics
+      port: 9127
+      targetPort: metrics
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: pgbouncer-exporter
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mongodb-exporter
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: mongodb-exporter
+    app.kubernetes.io/component: metrics-exporter
+    app.kubernetes.io/part-of: larekmart
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mongodb-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mongodb-exporter
+        app.kubernetes.io/component: metrics-exporter
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mongodb-exporter
+          image: percona/mongodb_exporter:0.41.2
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: metrics
+              containerPort: 9216
+              protocol: TCP
+          env:
+            - name: MONGO_ROOT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-sharded-auth
+                  key: rootUsername
+            - name: MONGO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-sharded-auth
+                  key: rootPassword
+            # mongodb-service is the stable alias for the mongos Deployment;
+            # MONGODB_URI is read natively by the Percona exporter.
+            - name: MONGODB_URI
+              value: "mongodb://$(MONGO_ROOT_USERNAME):$(MONGO_ROOT_PASSWORD)@mongodb-service.larekmart.svc.cluster.local:27017/admin?authSource=admin"
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          startupProbe:
+            tcpSocket:
+              port: 9216
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            tcpSocket:
+              port: 9216
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: 9216
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb-exporter
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: mongodb-exporter
+    app.kubernetes.io/component: metrics-exporter
+    app.kubernetes.io/part-of: larekmart
+spec:
+  type: ClusterIP
+  ports:
+    - name: metrics
+      port: 9216
+      targetPort: metrics
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: mongodb-exporter
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka-exporter
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: kafka-exporter
+    app.kubernetes.io/component: metrics-exporter
+    app.kubernetes.io/part-of: larekmart
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kafka-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kafka-exporter
+        app.kubernetes.io/component: metrics-exporter
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kafka-exporter
+          image: danielqsj/kafka-exporter:v1.8.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - "--kafka.server=$(KAFKA_BROKERS)"
+            - "--web.listen-address=:9308"
+          ports:
+            - name: metrics
+              containerPort: 9308
+              protocol: TCP
+          env:
+            - name: KAFKA_BROKERS
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: KAFKA_BROKERS
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          startupProbe:
+            tcpSocket:
+              port: 9308
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            tcpSocket:
+              port: 9308
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: 9308
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-exporter
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: kafka-exporter
+    app.kubernetes.io/component: metrics-exporter
+    app.kubernetes.io/part-of: larekmart
+spec:
+  type: ClusterIP
+  ports:
+    - name: metrics
+      port: 9308
+      targetPort: metrics
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: kafka-exporter

@@ -12,6 +12,7 @@ resources:
   - cell-cache.yaml
   - cell-database.yaml
   - cell-messaging.yaml
+  - cell-storage.yaml
   - cell-backup.yaml
   - ../../base/configmaps/common-config.yaml
   - ../../base/configmaps/workload-connection-budgets.yaml

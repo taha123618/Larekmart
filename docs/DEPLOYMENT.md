@@ -151,16 +151,36 @@ Production deployments follow a gated release process:
 6. **Live Production Health Verification**:
    - Probes storefront, admin, and core API health routes (`/api/v1/products/health`, `/api/v1/catalog/health`, etc.).
 
+### 5.3 Production Data Plane (Hybrid: In-Cluster ClickHouse + Managed AWS)
+
+The production overlay runs a hybrid data plane defined in `infrastructure/kubernetes/overlays/production/data-external-services.yaml`:
+
+- **Managed AWS via `ExternalName` Services**: `postgres-cluster`, `postgres-replica`, `redis-master`, `opensearch`, and `minio` are replaced with `ExternalName` Services pointing at RDS, ElastiCache, managed OpenSearch, and S3, and their in-cluster StatefulSets are scaled to `replicas: 0`.
+- **In-cluster**: ClickHouse and Kafka remain Deployments/StatefulSets inside EKS.
+- **Database credentials**: `POSTGRES_USER` is patched to `larekmart_admin` (the RDS master username from `module.database` / `terraform output postgres_admin_username`), and every service `DATABASE_URL` expands `$(POSTGRES_USER)` instead of a hardcoded `postgres` user.
+- **Redis TLS**: ElastiCache runs with `transit_encryption_enabled = true`; `REDIS_HOST`, `REDIS_URL`, and `REDIS_CACHE_URL` point directly at the ElastiCache endpoint with `rediss://` (the certificate matches the AWS hostname, not the `redis-master` Service alias). `fraud-service` derives its `/4` URL from `$(REDIS_URL)`.
+- **DB bootstrap Job**: `postgres-bootstrap-job.yaml` is an idempotent Job that creates the 20 per-service databases in RDS (which only provisions `larekmart_main`) and best-effort enables pgvector on `recommendation_db`.
+- **Managed data-plane metrics**: `redis-metrics-exporter.yaml` deploys a TLS `redis-exporter` Service labeled `app.kubernetes.io/name: redis` so the `redis-master` ServiceMonitor keeps scraping `job="redis"`. Base `data/metrics-exporters.yaml` provides `postgres-exporter`, `pgbouncer-exporter`, `mongodb-exporter`, and `kafka-exporter`.
+- **Egress**: `network-policies-external.yaml` allows pod egress to the production VPC CIDR (`10.20.0.0/16`, matching `environments/prod/terraform.tfvars`) on `5432`, `6379`, and `443` for RDS, ElastiCache, OpenSearch, and S3/VPC endpoints.
+- **Placeholders**: the hostnames `*.replace-me.*` in `data-external-services.yaml` and `redis-metrics-exporter.yaml` must be replaced with the Terraform outputs `postgres_endpoint`, `postgres_reader_endpoint`, and `redis_primary_endpoint` before the first production sync (mapping table in `infrastructure/terraform/README.md`).
+- **Dev/Staging**: both overlays keep the in-cluster data plane (`infrastructure/kubernetes/base/data/`, `:5432`/`:6379`/`:9200`/`:9000`/`:8123`) so preview environments stay self-contained.
+
+```bash
+# Confirm the production render resolves ExternalName services and 0-replica StatefulSets
+kubectl kustomize infrastructure/kubernetes/overlays/production | grep -E "kind: ExternalName|externalName:|replicas: 0" | head -20
+```
+
 ---
 
 ## 6. Rollback Procedures
 
 ### 6.1 Automated Rollback
 
-If a deployment fails readiness probes or health verification during CI/CD execution, the pipeline immediately runs:
+If a deployment fails readiness probes or health verification during CI/CD execution, the pipeline immediately runs a best-effort rollback across the full workload list and then fails the job if any rollback failed:
 
 ```bash
 DEPLOYMENTS=(
+  larekmart-api-gateway
   client admin seller product-service order-service payment-service auth-service
   analytic-service notification-service search-service inventory-service
   recommendation-service cart-service catalog-service shipping-service
@@ -168,9 +188,14 @@ DEPLOYMENTS=(
   tax-service return-service pricing-service vendor-service seller-service
   commission-service payout-service fraud-service support-service chat-service email-service
 )
+FAILED=0
 for dep in "${DEPLOYMENTS[@]}"; do
-  kubectl rollout undo deployment/"${dep}" -n larekmart
+  if ! kubectl rollout undo deployment/"${dep}" -n larekmart; then
+    echo "::error::Rollback failed for deployment/${dep}"
+    FAILED=1
+  fi
 done
+[ "${FAILED}" -eq 0 ] || exit 1
 ```
 
 ### 6.2 Manual Immediate Rollback
@@ -214,6 +239,11 @@ Before signing off on any production release:
 - [ ] Python recommendation service passes `uv run pytest tests/ -q` (34/34 passing).
 - [ ] All container images successfully built and scanned by Trivy without CRITICAL CVEs.
 - [ ] Kubernetes manifests validate with `kubectl kustomize infrastructure/kubernetes/overlays/production`.
+- [ ] `kubectl kustomize` also succeeds for `base`, `overlays/development`, `overlays/staging`, `cells/overlays/cell-a`, `cells/overlays/cell-b` (with `--load-restrictor=LoadRestrictionsNone`), and `observability/monitoring`.
+- [ ] Production `data-external-services.yaml` hostnames are real Terraform outputs (no `*.replace-me.*` placeholders remain, including the `redis-exporter` `REDIS_ADDR`) and `ExternalName` Services resolve to RDS, ElastiCache, OpenSearch and S3.
+- [ ] Production `postgres-bootstrap` Job completed and every per-service database exists in RDS (`pgvector` enabled on `recommendation_db`).
+- [ ] Observability assets are in sync: `node scripts/verify-slo-and-chaos.mjs` passes (alerts.yml ↔ `prometheusrule-platform.yaml` parity, exporter/ServiceMonitor/NetworkPolicy parity, runbook coverage).
+- [ ] Data-plane exporters are scraped: `pg_up`, `pgbouncer_pools_client_waiting_connections`, `mongodb_up`, `redis_up`, and `kafka_consumers` targets are `up` in Prometheus and the matching alerts resolve.
 - [ ] Declarative Chaos Mesh manifests validate with `kubectl kustomize infrastructure/chaos/`, and the mixed-traffic drill has a scheduled/recorded run.
 - [ ] Production env sets `NODE_ENV=production` and `APP_ENV=production`; `INTERNAL_SERVICE_SECRET` is a real random value (no placeholder); `CLERK_SECRET_KEY` is a real key; `CLERK_JWT_KEY` is configured where direct Bearer tokens are accepted.
 - [ ] `TRUST_PROXY` matches the deployment topology (`1` behind the ingress, `false` when directly exposed).
@@ -242,6 +272,7 @@ Production delivery extends the rolling-update runbook above with gated canary, 
 - Cells isolate failure domains per regional deployment; gateway routes requests using `CELLS_ENABLED`, `CELL_ID`, and `CELL_ROUTING_TABLE_PATH`/`CELL_ROUTING_TABLE`.
 - The `x-cell-id` header is stripped at ingress and injected from trusted routing state, never accepted from clients.
 - Cells reconcile cross-cell state through reconciliation workers and backups before cutover.
+- Each cell runs isolated storage (`cell-minio`, `cell-clickhouse` in `infrastructure/kubernetes/cells/base/cell-storage.yaml`) and its own `larekmart-secrets` ExternalSecret from per-cell Vault paths (`overlays/cell-{a,b}/external-secret.yaml`).
 - Full architecture: [CELL-ARCHITECTURE.md](CELL-ARCHITECTURE.md). Validate with `node scripts/verify-cells.mjs`.
 
 ### 8.3 Multi-region disaster recovery (M5)

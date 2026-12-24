@@ -22,6 +22,9 @@ data:
   MYSQL_HOST: "cell-mysql.larekmart-cell-a.svc.cluster.local"
   MYSQL_PORT: "3306"
   OPENSEARCH_NODE: "http://cell-opensearch.larekmart-cell-a.svc.cluster.local:9200"
+  MINIO_ENDPOINT: "http://cell-minio.larekmart-cell-a.svc.cluster.local:9000"
+  CLICKHOUSE_HOST: "cell-clickhouse.larekmart-cell-a.svc.cluster.local"
+  CLICKHOUSE_PORT: "8123"
 
   POSTGRES_HOST: "cell-postgres.larekmart-cell-a.svc.cluster.local"
   POSTGRES_READ_REPLICA_HOST: "cell-postgres.larekmart-cell-a.svc.cluster.local"

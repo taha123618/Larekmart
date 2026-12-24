@@ -326,6 +326,13 @@ push to main/develop
 - `security.yml` — weekly Trivy/Snyk scan (runs automatically Mon 03:00 UTC)
 - `performance-gate.yml` — nightly/manual staged k6 benchmark gate; requires `PERF_*` secrets and fails closed when missing or when evidence is not `live`
 
+**Supply-chain hardening rules:**
+
+- Pin every GitHub Action to a full 40-character commit SHA with a trailing `# version` comment — never floating tags.
+- Security gates must block the merge: Semgrep runs a tag+digest-pinned image, Trivy filesystem scan uses `severity: CRITICAL,HIGH`, `exit-code: "1"`, `ignore-unfixed: true`; Snyk, `license-checker`, and SBOM steps must not use `continue-on-error` or `|| true`.
+- Rollback steps must not swallow `kubectl rollout undo` failures: track a `FAILED` flag, emit `::error::` annotations, and exit non-zero after attempting all deployments.
+- Kernel/release secrets used in step `if:` conditions belong in job-level `env:`, never in step-level `env:` (step `if:` cannot see its own `env`).
+
 ---
 
 ## 9. Secrets Management
@@ -568,7 +575,7 @@ pnpm db:status
 
 ## 18. Alertmanager & Operational Alerting Rules
 
-Prometheus alert rules evaluate against scrape metrics and dispatch alerts to Alertmanager (`infrastructure/observability/alertmanager/alertmanager.yml`).
+Prometheus alert rules evaluate against scrape metrics and dispatch alerts to Alertmanager. In Docker Compose the config is `infrastructure/observability/alertmanager/alertmanager.yml`; on Kubernetes the same routing/inhibition runs from the Helm values in `infrastructure/argocd/applications/observability.yaml` with credentials injected from `alertmanager-webhook-credentials` (`alertmanager-externalsecret.yaml`). ServiceMonitors, PodMonitors, the platform `PrometheusRule` (mirroring `alerts.yml`), and Grafana dashboard ConfigMaps live in `infrastructure/kubernetes/observability/monitoring/` and sync via the `observability-monitoring` Argo CD app. When editing `alerts.yml`, update `prometheusrule-platform.yaml` too — `node scripts/verify-slo-and-chaos.mjs` fails on drift. Data-plane alerts resolve via the exporter Deployment/Service pairs in `infrastructure/kubernetes/base/data/metrics-exporters.yaml` (`postgres-exporter`, `pgbouncer-exporter`, `mongodb-exporter`, `kafka-exporter`) scraped by `servicemonitors-data.yaml`; the production overlay adds a TLS ElastiCache `redis-exporter` because the `redis-master` Service becomes an `ExternalName`. Keep exporter Deployments, ServiceMonitors, and `allow-prometheus-scrape` ports in sync — the same verify script enforces parity.
 
 ### Standard Alert Rules Hierarchy (`infrastructure/observability/prometheus/rules/alerts.yml`)
 

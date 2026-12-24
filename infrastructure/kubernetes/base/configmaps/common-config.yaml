@@ -44,6 +44,13 @@ data:
   # OpenSearch
   OPENSEARCH_NODE: "http://opensearch.larekmart.svc.cluster.local:9200"
 
+  # MinIO object storage (S3-compatible endpoint for media-service)
+  MINIO_ENDPOINT: "http://minio.larekmart.svc.cluster.local:9000"
+
+  # ClickHouse columnar analytics store (analytic-service)
+  CLICKHOUSE_HOST: "clickhouse.larekmart.svc.cluster.local"
+  CLICKHOUSE_PORT: "8123"
+
   # PostgreSQL Host & PgBouncer Transaction Poolers
   # Read path: pgbouncer-read (:6433) -> postgres-read headless (=2 replicas)
   POSTGRES_HOST: "postgres-cluster.larekmart.svc.cluster.local"
