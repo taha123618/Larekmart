@@ -61,16 +61,16 @@ export interface QuotaShardStore {
 export type QuotaPrecheckResult =
   | { success: true; remainingQuantity: number; alreadyClaimed: boolean }
   | {
-      success: false;
-      reason: "INSUFFICIENT_STOCK";
-      availableQuantity: number;
-    }
+    success: false;
+    reason: "INSUFFICIENT_STOCK";
+    availableQuantity: number;
+  }
   | { success: false; reason: "ITEM_NOT_FOUND" }
   | {
-      success: false;
-      reason: "RESERVATION_CONFLICT";
-      message: string;
-    };
+    success: false;
+    reason: "RESERVATION_CONFLICT";
+    message: string;
+  };
 
 export function buildQuotaKey(
   itemKey: QuotaItemKey,
@@ -401,7 +401,7 @@ type RedisClient = ReturnType<typeof createRedisClient>;
  * keys always land in the same slot when the endpoint is a cluster.
  */
 export class RedisQuotaShardStore implements QuotaShardStore {
-  constructor(private readonly client: RedisClient) {}
+  constructor(private readonly client: RedisClient) { }
 
   async claim(params: {
     quotaKey: string;

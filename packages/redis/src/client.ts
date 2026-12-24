@@ -90,53 +90,53 @@ export function createRedisClient(
 
   const client = config.sentinels?.length
     ? new Redis({
-        sentinels: config.sentinels,
-        name: config.sentinelName ?? "mymaster",
-        sentinelPassword: config.sentinelPassword,
-        lazyConnect: false,
-        maxRetriesPerRequest: 2,
-        enableReadyCheck: true,
-        retryStrategy(times: number) {
-          if (Number.isFinite(maxRetries) && times > maxRetries) {
-            log.warn(
-              `${prefix}Redis Sentinel retry limit (${maxRetries}) reached; stopping reconnect`,
-              { url: config.url, attempts: times },
-            );
-            return null;
-          }
-          const delay = Math.min(times * 200, maxDelay);
-          if (times <= 5 || times % 10 === 0) {
-            log.warn(`${prefix}Redis Sentinel reconnecting in ${delay}ms`, {
-              attempt: times,
-            });
-          }
-          return delay;
-        },
-      })
+      sentinels: config.sentinels,
+      name: config.sentinelName ?? "mymaster",
+      sentinelPassword: config.sentinelPassword,
+      lazyConnect: false,
+      maxRetriesPerRequest: 2,
+      enableReadyCheck: true,
+      retryStrategy(times: number) {
+        if (Number.isFinite(maxRetries) && times > maxRetries) {
+          log.warn(
+            `${prefix}Redis Sentinel retry limit (${maxRetries}) reached; stopping reconnect`,
+            { url: config.url, attempts: times },
+          );
+          return null;
+        }
+        const delay = Math.min(times * 200, maxDelay);
+        if (times <= 5 || times % 10 === 0) {
+          log.warn(`${prefix}Redis Sentinel reconnecting in ${delay}ms`, {
+            attempt: times,
+          });
+        }
+        return delay;
+      },
+    })
     : new Redis(config.url, {
-        lazyConnect: false,
-        maxRetriesPerRequest: 2,
-        enableReadyCheck: true,
-        retryStrategy(times: number) {
-          if (Number.isFinite(maxRetries) && times > maxRetries) {
-            log.warn(
-              `${prefix}Redis retry limit (${maxRetries}) reached; stopping reconnect`,
-              {
-                url: config.url,
-                attempts: times,
-              },
-            );
-            return null;
-          }
-          const delay = Math.min(times * 200, maxDelay);
-          if (times <= 5 || times % 10 === 0) {
-            log.warn(`${prefix}Redis reconnecting in ${delay}ms`, {
-              attempt: times,
-            });
-          }
-          return delay;
-        },
-      });
+      lazyConnect: false,
+      maxRetriesPerRequest: 2,
+      enableReadyCheck: true,
+      retryStrategy(times: number) {
+        if (Number.isFinite(maxRetries) && times > maxRetries) {
+          log.warn(
+            `${prefix}Redis retry limit (${maxRetries}) reached; stopping reconnect`,
+            {
+              url: config.url,
+              attempts: times,
+            },
+          );
+          return null;
+        }
+        const delay = Math.min(times * 200, maxDelay);
+        if (times <= 5 || times % 10 === 0) {
+          log.warn(`${prefix}Redis reconnecting in ${delay}ms`, {
+            attempt: times,
+          });
+        }
+        return delay;
+      },
+    });
 
   client.on("connect", () => {
     log.info(`${prefix}Redis connected`, { url: config.url });

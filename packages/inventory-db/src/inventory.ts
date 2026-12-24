@@ -927,15 +927,15 @@ async function transitionReservation(
     const itemUpdate =
       targetStatus === InventoryReservationStatus.CONFIRMED
         ? {
-            reservedQuantity: { decrement: reservation.quantity },
-            soldQuantity: { increment: reservation.quantity },
-            version: { increment: 1 },
-          }
+          reservedQuantity: { decrement: reservation.quantity },
+          soldQuantity: { increment: reservation.quantity },
+          version: { increment: 1 },
+        }
         : {
-            availableQuantity: { increment: reservation.quantity },
-            reservedQuantity: { decrement: reservation.quantity },
-            version: { increment: 1 },
-          };
+          availableQuantity: { increment: reservation.quantity },
+          reservedQuantity: { decrement: reservation.quantity },
+          version: { increment: 1 },
+        };
 
     const transitioned = await transaction.inventoryReservation.updateMany({
       where: {
@@ -1004,7 +1004,7 @@ async function transitionReservation(
       reference.referenceId ?? reservation.referenceId ?? undefined;
     const outboxAggregateId =
       targetStatus === InventoryReservationStatus.CONFIRMED &&
-      resolvedReferenceId
+        resolvedReferenceId
         ? resolvedReferenceId
         : `${updatedItem.productId}:${updatedItem.variantId ?? "default"}`;
 

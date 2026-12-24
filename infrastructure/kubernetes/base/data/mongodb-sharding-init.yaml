@@ -193,7 +193,8 @@ spec:
       containers:
         - name: mongosh
           image: mongo:7.0.14
-          command: ["mongosh", "--nodb", "--quiet", "--file", "/scripts/init.js"]
+          command:
+            ["mongosh", "--nodb", "--quiet", "--file", "/scripts/init.js"]
           env:
             - name: MONGO_ROOT_USERNAME
               valueFrom:

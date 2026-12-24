@@ -66,11 +66,11 @@ export const syncOrderIndexes = async (): Promise<void> => {
 
 export interface OrderDBConnectionOptions {
   readPreference?:
-    | "primary"
-    | "primaryPreferred"
-    | "secondary"
-    | "secondaryPreferred"
-    | "nearest";
+  | "primary"
+  | "primaryPreferred"
+  | "secondary"
+  | "secondaryPreferred"
+  | "nearest";
   maxPoolSize?: number;
   minPoolSize?: number;
 }
@@ -128,7 +128,7 @@ export const connectOrderDB = async (options?: OrderDBConnectionOptions) => {
       try {
         await assertOrderDBTransactionSupport();
       } catch (txSupportError) {
-        await mongoose.disconnect().catch(() => {});
+        await mongoose.disconnect().catch(() => { });
         throw txSupportError;
       }
     }

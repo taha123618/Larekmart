@@ -63,7 +63,10 @@ check("Rollout declares canary strategy with stable/canary services", () => {
     rollout.includes("name: larekmart-api-gateway"),
     "rollout name missing",
   );
-  assert(rollout.includes("stableService: larekmart-api-gateway"), "stableService missing");
+  assert(
+    rollout.includes("stableService: larekmart-api-gateway"),
+    "stableService missing",
+  );
   assert(
     rollout.includes("canaryService: larekmart-api-gateway-canary"),
     "canaryService missing",
@@ -96,35 +99,70 @@ check("Rollout uses NGINX traffic routing on dedicated API ingress", () => {
 
 check("Rollout progresses through 10/25/50/75/100 weights with pauses", () => {
   const steps = rollout.slice(rollout.indexOf("steps:"));
-  for (const weight of ["setWeight: 10", "setWeight: 25", "setWeight: 50", "setWeight: 75", "setWeight: 100"]) {
+  for (const weight of [
+    "setWeight: 10",
+    "setWeight: 25",
+    "setWeight: 50",
+    "setWeight: 75",
+    "setWeight: 100",
+  ]) {
     assert(steps.includes(weight), `missing step ${weight}`);
   }
-  assert((steps.match(/pause:/g) ?? []).length >= 4, "expected pause steps between weights");
+  assert(
+    (steps.match(/pause:/g) ?? []).length >= 4,
+    "expected pause steps between weights",
+  );
 });
 
 check("Rollout attaches analysis templates for automatic abort", () => {
   assert(rollout.includes("analysis:"), "analysis block missing");
-  assert(rollout.includes("templateName: success-rate"), "success-rate template not attached");
-  assert(rollout.includes("templateName: latency-p99"), "latency-p99 template not attached");
-  assert(rollout.includes("progressDeadlineAbort: true"), "progressDeadlineAbort must be true");
-  assert(rollout.includes("abortScaleDownDelaySeconds:"), "abortScaleDownDelaySeconds missing");
-  assert(rollout.includes("progressDeadlineSeconds:"), "progressDeadlineSeconds missing");
+  assert(
+    rollout.includes("templateName: success-rate"),
+    "success-rate template not attached",
+  );
+  assert(
+    rollout.includes("templateName: latency-p99"),
+    "latency-p99 template not attached",
+  );
+  assert(
+    rollout.includes("progressDeadlineAbort: true"),
+    "progressDeadlineAbort must be true",
+  );
+  assert(
+    rollout.includes("abortScaleDownDelaySeconds:"),
+    "abortScaleDownDelaySeconds missing",
+  );
+  assert(
+    rollout.includes("progressDeadlineSeconds:"),
+    "progressDeadlineSeconds missing",
+  );
 });
 
 check("AnalysisTemplates evaluate Prometheus with failure conditions", () => {
-  assert(analysis.includes("kind: AnalysisTemplate"), "AnalysisTemplate kind missing");
+  assert(
+    analysis.includes("kind: AnalysisTemplate"),
+    "AnalysisTemplate kind missing",
+  );
   for (const name of ["success-rate", "latency-p99", "checkout-availability"]) {
-    assert(analysis.includes(`name: ${name}`), `missing AnalysisTemplate ${name}`);
+    assert(
+      analysis.includes(`name: ${name}`),
+      `missing AnalysisTemplate ${name}`,
+    );
   }
   assert(analysis.includes("prometheus:"), "prometheus provider missing");
   assert(
-    analysis.includes("kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090"),
+    analysis.includes(
+      "kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090",
+    ),
     "prometheus address missing",
   );
   assert(analysis.includes("successCondition:"), "successCondition missing");
   assert(analysis.includes("failureCondition:"), "failureCondition missing");
   assert(analysis.includes("failureLimit:"), "failureLimit missing");
-  assert(analysis.includes("http_requests_total"), "success query missing http_requests_total");
+  assert(
+    analysis.includes("http_requests_total"),
+    "success query missing http_requests_total",
+  );
   assert(
     analysis.includes('quantile="0.99"') ||
       analysis.includes('quantile=\\"0.99\\"'),
@@ -143,7 +181,10 @@ check("Rollback script is safe and supports Rollout + Deployment", () => {
   assert(script.includes("argo rollouts abort"), "missing rollout abort");
   assert(script.includes("argo rollouts undo"), "missing rollout undo");
   assert(script.includes("kubectl rollout undo"), "missing deployment undo");
-  assert(script.includes("rollout status"), "missing rollout status verification");
+  assert(
+    script.includes("rollout status"),
+    "missing rollout status verification",
+  );
 });
 
 check("Progressive delivery docs exist and describe the flow", () => {
@@ -159,7 +200,10 @@ check("Progressive delivery docs exist and describe the flow", () => {
     "latency-p99",
     "rollback-deployment.sh",
   ]) {
-    assert(doc.includes(token), `docs/PROGRESSIVE-DELIVERY.md missing "${token}"`);
+    assert(
+      doc.includes(token),
+      `docs/PROGRESSIVE-DELIVERY.md missing "${token}"`,
+    );
   }
 });
 
@@ -173,7 +217,9 @@ for (const c of checks) {
   }
 }
 if (failed > 0) {
-  console.error(`\nProgressive delivery validation failed (${failed} check(s)).`);
+  console.error(
+    `\nProgressive delivery validation failed (${failed} check(s)).`,
+  );
   process.exit(1);
 }
 console.log("\nOK: Progressive delivery & automated rollback validated");

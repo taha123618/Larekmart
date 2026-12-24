@@ -51,11 +51,11 @@ function toProjectionSource(order: any): SellerProjectionSource | null {
     shippingAddress: order.shippingAddress ?? null,
     products: Array.isArray(order.products)
       ? order.products.map((product: any) => ({
-          name: String(product?.name ?? ""),
-          quantity: Number(product?.quantity ?? 0),
-          price: Number(product?.price ?? 0),
-          sellerId: product?.sellerId ?? null,
-        }))
+        name: String(product?.name ?? ""),
+        quantity: Number(product?.quantity ?? 0),
+        price: Number(product?.price ?? 0),
+        sellerId: product?.sellerId ?? null,
+      }))
       : [],
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,

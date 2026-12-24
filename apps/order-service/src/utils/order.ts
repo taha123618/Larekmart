@@ -31,9 +31,9 @@ const logger = createLogger("order-service:saga-orchestrator");
 function isDuplicateKeyError(err: unknown): boolean {
   return Boolean(
     err &&
-      typeof err === "object" &&
-      "code" in err &&
-      (err as { code?: unknown }).code === 11000,
+    typeof err === "object" &&
+    "code" in err &&
+    (err as { code?: unknown }).code === 11000,
   );
 }
 
@@ -420,7 +420,7 @@ async function tryAtomicConfirmOrder(
         throw txErr;
       }
     } finally {
-      await session.endSession().catch(() => {});
+      await session.endSession().catch(() => { });
     }
 
     if (!fallbackToStandalone) {
@@ -773,7 +773,7 @@ export const createOrder = async (orderPayload: any) => {
       await syncSellerOrderProjection(savedOrder);
     } catch (saveErr) {
       if (claimedIdempotency && sessionId) {
-        await OrderIdempotency.deleteOne({ _id: sessionId }).catch(() => {});
+        await OrderIdempotency.deleteOne({ _id: sessionId }).catch(() => { });
       }
       if (sessionId && isDuplicateKeyError(saveErr)) {
         const existing = await Order.findOne({ paymentSessionId: sessionId });

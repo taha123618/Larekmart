@@ -15,24 +15,45 @@
     "runtimeValidationSummary"
   ],
   "properties": {
-    "schemaVersion": { "const": "1.0" },
-    "generatedAt": { "type": "string", "format": "date-time" },
-    "evidenceType": { "const": "hyperscale-readiness" },
-    "title": { "type": "string", "minLength": 1 },
-    "description": { "type": "string" },
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "evidenceType": {
+      "const": "hyperscale-readiness"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
     "honestyPolicy": {
       "type": "object",
-      "required": ["principles", "reportingRules"],
+      "required": [
+        "principles",
+        "reportingRules"
+      ],
       "properties": {
         "principles": {
           "type": "array",
           "minItems": 3,
-          "items": { "type": "string", "minLength": 1 }
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "reportingRules": {
           "type": "array",
           "minItems": 2,
-          "items": { "type": "string", "minLength": 1 }
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     },
@@ -51,19 +72,43 @@
           "gates"
         ],
         "properties": {
-          "id": { "type": "string", "minLength": 1 },
-          "title": { "type": "string", "minLength": 1 },
-          "status": { "enum": ["verified-in-repo"] },
-          "runtimeValidation": { "enum": ["required", "none"] },
-          "summary": { "type": "string", "minLength": 1 },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "verified-in-repo"
+            ]
+          },
+          "runtimeValidation": {
+            "enum": [
+              "required",
+              "none"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
           "artifacts": {
             "type": "array",
             "minItems": 1,
             "items": {
               "type": "object",
-              "required": ["path", "kind"],
+              "required": [
+                "path",
+                "kind"
+              ],
               "properties": {
-                "path": { "type": "string", "minLength": 1 },
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
                 "kind": {
                   "enum": [
                     "code",
@@ -83,11 +128,24 @@
             "minItems": 1,
             "items": {
               "type": "object",
-              "required": ["name", "command", "script"],
+              "required": [
+                "name",
+                "command",
+                "script"
+              ],
               "properties": {
-                "name": { "type": "string", "minLength": 1 },
-                "command": { "type": "string", "minLength": 1 },
-                "script": { "type": "string", "minLength": 1 }
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "command": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "script": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             }
           }
@@ -109,27 +167,61 @@
           "acceptanceCriteria"
         ],
         "properties": {
-          "id": { "type": "string", "minLength": 1 },
-          "title": { "type": "string", "minLength": 1 },
-          "status": { "const": "runtime-validation-required" },
-          "runtimeValidationRequired": { "const": true },
-          "harness": { "type": "string" },
-          "script": { "type": "string" },
-          "collector": { "type": "string" },
-          "schema": { "type": "string" },
-          "artifactRoot": { "type": "string" },
-          "artifactPattern": { "type": "string", "minLength": 1 },
-          "command": { "type": "string", "minLength": 1 },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "const": "runtime-validation-required"
+          },
+          "runtimeValidationRequired": {
+            "const": true
+          },
+          "harness": {
+            "type": "string"
+          },
+          "script": {
+            "type": "string"
+          },
+          "collector": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "string"
+          },
+          "artifactRoot": {
+            "type": "string"
+          },
+          "artifactPattern": {
+            "type": "string",
+            "minLength": 1
+          },
+          "command": {
+            "type": "string",
+            "minLength": 1
+          },
           "acceptanceCriteria": {
             "type": "array",
             "minItems": 1,
-            "items": { "type": "string", "minLength": 1 }
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           },
           "existingFindings": {
             "type": "array",
-            "items": { "type": "string", "minLength": 1 }
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           },
-          "notes": { "type": "string" }
+          "notes": {
+            "type": "string"
+          }
         }
       }
     },
@@ -138,26 +230,57 @@
       "minItems": 10,
       "items": {
         "type": "object",
-        "required": ["name", "command"],
+        "required": [
+          "name",
+          "command"
+        ],
         "properties": {
-          "name": { "type": "string", "minLength": 1 },
-          "command": { "type": "string", "minLength": 1 },
-          "script": { "type": "string" },
-          "runtimeValidationRequired": { "type": "boolean" },
-          "kind": { "enum": ["test", "typecheck", "live-cluster"] }
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "command": {
+            "type": "string",
+            "minLength": 1
+          },
+          "script": {
+            "type": "string"
+          },
+          "runtimeValidationRequired": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "test",
+              "typecheck",
+              "live-cluster"
+            ]
+          }
         }
       }
     },
     "runtimeValidationSummary": {
       "type": "object",
-      "required": ["required", "statement", "pendingEvidenceIds"],
+      "required": [
+        "required",
+        "statement",
+        "pendingEvidenceIds"
+      ],
       "properties": {
-        "required": { "const": true },
-        "statement": { "type": "string", "minLength": 1 },
+        "required": {
+          "const": true
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1
+        },
         "pendingEvidenceIds": {
           "type": "array",
           "minItems": 1,
-          "items": { "type": "string", "minLength": 1 }
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     }

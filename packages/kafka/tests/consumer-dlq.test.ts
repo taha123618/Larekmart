@@ -28,8 +28,8 @@ async function runConsumerDlqTests(): Promise<void> {
 
   // Mock Producer
   const mockProducer: Producer = {
-    connect: async () => {},
-    disconnect: async () => {},
+    connect: async () => { },
+    disconnect: async () => { },
     send: async (record: ProducerRecord) => {
       sentDlqMessages.push(record as any);
       return [];
@@ -38,9 +38,9 @@ async function runConsumerDlqTests(): Promise<void> {
 
   // Mock Consumer
   const mockConsumer: Consumer = {
-    connect: async () => {},
-    disconnect: async () => {},
-    subscribe: async () => {},
+    connect: async () => { },
+    disconnect: async () => { },
+    subscribe: async () => { },
     run: async (config?: ConsumerRunConfig) => {
       capturedEachMessage = config?.eachMessage ?? null;
     },
@@ -92,8 +92,8 @@ async function runConsumerDlqTests(): Promise<void> {
         timestamp: String(Date.now()),
       },
 
-      heartbeat: async () => {},
-      pause: () => () => {},
+      heartbeat: async () => { },
+      pause: () => () => { },
     });
 
     assert.equal(handlerInvocations, 1, "Handler must be called once");
@@ -143,8 +143,8 @@ async function runConsumerDlqTests(): Promise<void> {
         attributes: 0,
         timestamp: String(Date.now()),
       },
-      heartbeat: async () => {},
-      pause: () => () => {},
+      heartbeat: async () => { },
+      pause: () => () => { },
     });
 
     assert.equal(
@@ -195,8 +195,8 @@ async function runConsumerDlqTests(): Promise<void> {
         attributes: 0,
         timestamp: String(Date.now()),
       },
-      heartbeat: async () => {},
-      pause: () => () => {},
+      heartbeat: async () => { },
+      pause: () => () => { },
     });
 
     assert.equal(
@@ -266,8 +266,8 @@ async function runConsumerDlqTests(): Promise<void> {
         attributes: 0,
         timestamp: String(Date.now()),
       },
-      heartbeat: async () => {},
-      pause: () => () => {},
+      heartbeat: async () => { },
+      pause: () => () => { },
     });
 
     assert.equal(
@@ -328,8 +328,8 @@ async function runConsumerDlqTests(): Promise<void> {
         attributes: 0,
         timestamp: String(Date.now()),
       },
-      heartbeat: async () => {},
-      pause: () => () => {},
+      heartbeat: async () => { },
+      pause: () => () => { },
     });
 
     assert.equal(schemaAttempts, 1, "Deterministic ZodError must skip retries");
@@ -360,8 +360,8 @@ async function runConsumerDlqTests(): Promise<void> {
       consumer: () => mockConsumer,
       producer: () =>
         ({
-          connect: async () => {},
-          disconnect: async () => {},
+          connect: async () => { },
+          disconnect: async () => { },
           send: async () => {
             throw new Error("Kafka broker unreachable during DLQ send");
           },
@@ -399,8 +399,8 @@ async function runConsumerDlqTests(): Promise<void> {
             attributes: 0,
             timestamp: String(Date.now()),
           },
-          heartbeat: async () => {},
-          pause: () => () => {},
+          heartbeat: async () => { },
+          pause: () => () => { },
         }),
       /Kafka broker unreachable during DLQ send/,
       "eachMessage MUST reject when DLQ publish fails so KafkaJS does not commit offset",
@@ -428,8 +428,8 @@ async function runConsumerDlqTests(): Promise<void> {
             attributes: 0,
             timestamp: String(Date.now()),
           },
-          heartbeat: async () => {},
-          pause: () => () => {},
+          heartbeat: async () => { },
+          pause: () => () => { },
         }),
       /Kafka broker unreachable during DLQ send/,
       "Poison-pill DLQ publish failure MUST reject so offset is not committed",
@@ -470,8 +470,8 @@ async function runConsumerDlqTests(): Promise<void> {
             attributes: 0,
             timestamp: String(Date.now()),
           },
-          heartbeat: async () => {},
-          pause: () => () => {},
+          heartbeat: async () => { },
+          pause: () => () => { },
         }),
       /Critical handler failure without DLQ/,
       "When enableDlq is false, handler error MUST propagate to prevent silent commit",
@@ -490,8 +490,8 @@ async function runConsumerDlqTests(): Promise<void> {
     const provisioningMockKafka: Kafka = {
       consumer: () =>
         ({
-          connect: async () => {},
-          disconnect: async () => {},
+          connect: async () => { },
+          disconnect: async () => { },
           subscribe: async (cfg: any) => {
             subscribeCalls.push(cfg);
           },
@@ -502,8 +502,8 @@ async function runConsumerDlqTests(): Promise<void> {
       producer: () => mockProducer,
       admin: () =>
         ({
-          connect: async () => {},
-          disconnect: async () => {},
+          connect: async () => { },
+          disconnect: async () => { },
           listTopics: async () => [],
           describeCluster: async () => ({
             brokers: [
@@ -533,11 +533,11 @@ async function runConsumerDlqTests(): Promise<void> {
         },
       );
       await rfConsumer.subscribe([
-        { topicName: "order.created", topicHandler: async () => {} },
+        { topicName: "order.created", topicHandler: async () => { } },
         {
           topicName: "catalog.backfill",
           fromBeginning: true,
-          topicHandler: async () => {},
+          topicHandler: async () => { },
         },
       ]);
 
@@ -596,7 +596,7 @@ async function runConsumerDlqTests(): Promise<void> {
       await assert.rejects(
         () =>
           strictProdConsumer.subscribe([
-            { topicName: "unprovisioned.topic", topicHandler: async () => {} },
+            { topicName: "unprovisioned.topic", topicHandler: async () => { } },
           ]),
         /Missing required Kafka topics.*unprovisioned\.topic/,
         "Consumer with autoCreateTopics: false must fail clearly on missing topics",

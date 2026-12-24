@@ -212,7 +212,7 @@ export function startPaymentOutboxSweeper(
 ): () => void {
   if (intervalMs <= 0) {
     logger.info("Payment State Redis outbox sweeper is disabled");
-    return () => {};
+    return () => { };
   }
 
   logger.info("Starting payment State Redis outbox sweeper", {

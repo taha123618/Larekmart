@@ -107,7 +107,7 @@ export const idempotencyMiddleware = createMiddleware(async (c, next) => {
     } else {
       await releaseIdempotencyLock(stateRedis.client, idempotencyKey, {
         ownerToken,
-      }).catch(() => {});
+      }).catch(() => { });
     }
   } catch (err) {
     logger.error(

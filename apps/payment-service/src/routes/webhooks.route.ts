@@ -86,7 +86,7 @@ webhookRoute.post("/stripe", async (c) => {
 
   await redis.client
     .set(markerKey, "PROCESSING", "EX", 60)
-    .catch(() => {});
+    .catch(() => { });
 
   try {
     switch (event.type) {
@@ -250,7 +250,7 @@ webhookRoute.post("/stripe", async (c) => {
     }
     await redis.client
       .set(markerKey, "COMPLETED", "EX", 86400)
-      .catch(() => {});
+      .catch(() => { });
     return c.json({ received: true });
   } catch (err) {
     const errorMsg = err instanceof Error ? err.message : String(err);
@@ -262,7 +262,7 @@ webhookRoute.post("/stripe", async (c) => {
           releaseErr,
         );
       });
-    await redis.client.del(markerKey).catch(() => {});
+    await redis.client.del(markerKey).catch(() => { });
     captureError(err, {
       serviceName: "payment-service",
       logger,

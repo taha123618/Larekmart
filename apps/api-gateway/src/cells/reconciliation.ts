@@ -129,10 +129,10 @@ export interface CrossCellOperation {
 
 export interface ReconciliationDiscrepancy {
   type:
-    | "self-transfer"
-    | "conflicting-duplicate"
-    | "quantity-not-conserved"
-    | "amount-not-conserved";
+  | "self-transfer"
+  | "conflicting-duplicate"
+  | "quantity-not-conserved"
+  | "amount-not-conserved";
   workflowId?: string;
   entityKey?: string;
   cellId?: string;

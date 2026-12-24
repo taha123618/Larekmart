@@ -132,7 +132,7 @@ spec:
               command:
                 - /bin/sh
                 - -c
-                - "pg_isready -U postgres -d postgres && PGPASSWORD=$POSTGRES_PASSWORD psql -h 127.0.0.1 -U \"$POSTGRES_USER\" -d postgres -tAc 'SELECT pg_is_in_recovery()' | grep -q t"
+                - 'pg_isready -U postgres -d postgres && PGPASSWORD=$POSTGRES_PASSWORD psql -h 127.0.0.1 -U "$POSTGRES_USER" -d postgres -tAc ''SELECT pg_is_in_recovery()'' | grep -q t'
             initialDelaySeconds: 10
             periodSeconds: 5
             timeoutSeconds: 3

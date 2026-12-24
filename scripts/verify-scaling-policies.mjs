@@ -42,7 +42,9 @@ function read(relPath) {
 const gatewayMetrics = read("apps/api-gateway/src/observability/metrics.ts");
 const gatewayApp = read("apps/api-gateway/src/app.ts");
 if (!/createGauge\([\s\S]*"gateway_inflight_requests"/.test(gatewayMetrics)) {
-  fail("api-gateway metrics.ts does not define gateway_inflight_requests gauge");
+  fail(
+    "api-gateway metrics.ts does not define gateway_inflight_requests gauge",
+  );
 } else {
   ok("api-gateway exports gateway_inflight_requests gauge");
 }
@@ -53,7 +55,9 @@ if (
     gatewayApp,
   )
 ) {
-  fail("api-gateway app.ts does not maintain gateway_inflight_requests in request hooks");
+  fail(
+    "api-gateway app.ts does not maintain gateway_inflight_requests in request hooks",
+  );
 } else {
   ok("api-gateway request hooks maintain in-flight gauge");
 }
@@ -67,7 +71,9 @@ if (
   !chatMetrics.includes("chat_messages_sent_total") ||
   !chatMetrics.includes("createMetricsRegistry")
 ) {
-  fail("chat-service observability metrics missing active connection/message metrics");
+  fail(
+    "chat-service observability metrics missing active connection/message metrics",
+  );
 } else {
   ok("chat-service exports real WebSocket metrics via @repo/monitoring");
 }
@@ -84,7 +90,9 @@ if (
   !chatHealth.includes("chatMetrics.toPrometheus()") ||
   chatHealth.includes("chat_active_connections 0")
 ) {
-  fail("chat /metrics still serves hardcoded metrics instead of registry output");
+  fail(
+    "chat /metrics still serves hardcoded metrics instead of registry output",
+  );
 } else {
   ok("chat-service /metrics serves live registry output");
 }
@@ -159,7 +167,10 @@ const expectedPrometheusTriggers = {
     "active_websocket_connections",
     "worker_queue_depth",
   ],
-  "order-service-scaledobject": ["http_requests_total", "http_request_duration_ms"],
+  "order-service-scaledobject": [
+    "http_requests_total",
+    "http_request_duration_ms",
+  ],
   "inventory-service-scaledobject": [
     "inventory_reservations_created_total",
     "inventory_gatekeeper_fast_rejects_total",

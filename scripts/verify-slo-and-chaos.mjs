@@ -66,11 +66,15 @@ for (const slo of slos) {
   if (!recording.includes("http_requests_total")) {
     fail("slo-recording.yml does not use http_requests_total SLI");
   }
-  if (!recording.includes("quantile=\"0.99\"")) {
-    fail("slo-recording.yml latency SLI must use quantile=\"0.99\" (exported summary quantile)");
+  if (!recording.includes('quantile="0.99"')) {
+    fail(
+      'slo-recording.yml latency SLI must use quantile="0.99" (exported summary quantile)',
+    );
   }
 }
-ok("SLO recording rules cover browsing/search/inventory/checkout with multi-window burn rates");
+ok(
+  "SLO recording rules cover browsing/search/inventory/checkout with multi-window burn rates",
+);
 
 // 2. Error-budget alerts
 for (const slo of slos) {
@@ -90,12 +94,16 @@ if (
   !sloAlerts.includes("> 6") ||
   !sloAlerts.includes("runbook_url")
 ) {
-  fail("slo-alerts.yml missing burn-rate thresholds or runbook_url annotations");
+  fail(
+    "slo-alerts.yml missing burn-rate thresholds or runbook_url annotations",
+  );
 }
 if (!sloAlerts.includes("SloErrorBudgetExhausted")) {
   fail("slo-alerts.yml missing SloErrorBudgetExhausted");
 }
-ok("SLO alerts implement multi-window burn-rate + latency breaches with runbook URLs");
+ok(
+  "SLO alerts implement multi-window burn-rate + latency breaches with runbook URLs",
+);
 
 // 3. PrometheusRule operator manifest parity
 if (!kustomization.includes("observability/slo-prometheus-rules.yaml")) {
@@ -105,7 +113,9 @@ if (!promRule.includes("kind: PrometheusRule")) {
   fail("slo-prometheus-rules.yaml is not a PrometheusRule");
 }
 if (!promRule.includes("namespace: observability")) {
-  fail("PrometheusRule must be in the observability namespace where Prometheus runs");
+  fail(
+    "PrometheusRule must be in the observability namespace where Prometheus runs",
+  );
 }
 if (!promRule.includes("release: kube-prometheus-stack")) {
   fail("PrometheusRule missing release=kube-prometheus-stack label selector");
@@ -175,16 +185,22 @@ for (const token of [
     fail(`docs/SLO.md missing required content: ${token}`);
   }
 }
-ok("docs/SLO.md documents objectives, burn-rate alerting and error-budget policy");
+ok(
+  "docs/SLO.md documents objectives, burn-rate alerting and error-budget policy",
+);
 
 // 6. Automated chaos schedules
 const scheduleDir = "infrastructure/chaos/schedules";
 const scheduleKustomization = read(`${scheduleDir}/kustomization.yaml`);
 const scheduleFiles = fs.existsSync(path.join(repoRoot, scheduleDir))
-  ? fs.readdirSync(path.join(repoRoot, scheduleDir)).filter((f) => f.endsWith(".yaml") && f !== "kustomization.yaml")
+  ? fs
+      .readdirSync(path.join(repoRoot, scheduleDir))
+      .filter((f) => f.endsWith(".yaml") && f !== "kustomization.yaml")
   : [];
 if (scheduleFiles.length < 5) {
-  fail(`expected >= 5 scheduled chaos experiments, found ${scheduleFiles.length}`);
+  fail(
+    `expected >= 5 scheduled chaos experiments, found ${scheduleFiles.length}`,
+  );
 }
 const schedules = [];
 for (const file of scheduleFiles) {
@@ -204,7 +220,9 @@ for (const file of scheduleFiles) {
   if (!content.includes("historyLimit:")) {
     fail(`${file} missing historyLimit`);
   }
-  if (!/type: (PodChaos|NetworkChaos|StressChaos|IOChaos|Workflow)/.test(content)) {
+  if (
+    !/type: (PodChaos|NetworkChaos|StressChaos|IOChaos|Workflow)/.test(content)
+  ) {
     fail(`${file} missing chaos type`);
   }
   const name = /name: (weekly-[a-z0-9-]+)/.exec(content)?.[1] ?? file;
@@ -236,4 +254,6 @@ if (failures.length > 0) {
   process.exit(1);
 }
 for (const msg of oks) console.log(`OK: ${msg}`);
-console.log("OK: SLOs, error-budget alerts, runbooks and chaos schedules validated");
+console.log(
+  "OK: SLOs, error-budget alerts, runbooks and chaos schedules validated",
+);

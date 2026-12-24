@@ -354,12 +354,22 @@ spec:
               memory: 3Gi
           livenessProbe:
             exec:
-              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\""]
+              command:
+                [
+                  "sh",
+                  "-c",
+                  'mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD"',
+                ]
             initialDelaySeconds: 30
             periodSeconds: 15
           readinessProbe:
             exec:
-              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\""]
+              command:
+                [
+                  "sh",
+                  "-c",
+                  'mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD"',
+                ]
             initialDelaySeconds: 15
             periodSeconds: 10
           securityContext:

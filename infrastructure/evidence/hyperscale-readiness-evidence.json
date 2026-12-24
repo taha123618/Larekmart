@@ -37,7 +37,10 @@
           "path": "apps/inventory-service/tests/gatekeeper-claim-lifecycle.test.ts",
           "kind": "test"
         },
-        { "path": "packages/redis/src/client.ts", "kind": "code" },
+        {
+          "path": "packages/redis/src/client.ts",
+          "kind": "code"
+        },
         {
           "path": "infrastructure/kubernetes/base/data/redis-cluster.yaml",
           "kind": "manifest"
@@ -86,10 +89,22 @@
           "path": "infrastructure/kubernetes/base/observability/slo-prometheus-rules.yaml",
           "kind": "manifest"
         },
-        { "path": "docs/DATA-PLANE-SCALING.md", "kind": "doc" },
-        { "path": "docs/SLO.md", "kind": "doc" },
-        { "path": "docs/SCALABILITY-ROADMAP.md", "kind": "doc" },
-        { "path": "docs/runbooks/INDEX.md", "kind": "doc" }
+        {
+          "path": "docs/DATA-PLANE-SCALING.md",
+          "kind": "doc"
+        },
+        {
+          "path": "docs/SLO.md",
+          "kind": "doc"
+        },
+        {
+          "path": "docs/SCALABILITY-ROADMAP.md",
+          "kind": "doc"
+        },
+        {
+          "path": "docs/runbooks/INDEX.md",
+          "kind": "doc"
+        }
       ],
       "gates": [
         {
@@ -125,8 +140,14 @@
           "path": "infrastructure/ci/branch-protection.json",
           "kind": "config"
         },
-        { "path": ".github/CODEOWNERS", "kind": "config" },
-        { "path": ".github/workflows/ci.yml", "kind": "workflow" },
+        {
+          "path": ".github/CODEOWNERS",
+          "kind": "config"
+        },
+        {
+          "path": ".github/workflows/ci.yml",
+          "kind": "workflow"
+        },
         {
           "path": ".github/workflows/reusable-quality-gates.yml",
           "kind": "workflow"
@@ -147,10 +168,22 @@
           "path": "infrastructure/kubernetes/delivery/README.md",
           "kind": "doc"
         },
-        { "path": "scripts/rollback-deployment.sh", "kind": "script" },
-        { "path": "scripts/apply-branch-protection.sh", "kind": "script" },
-        { "path": "docs/PROGRESSIVE-DELIVERY.md", "kind": "doc" },
-        { "path": "docs/CI-CD.md", "kind": "doc" }
+        {
+          "path": "scripts/rollback-deployment.sh",
+          "kind": "script"
+        },
+        {
+          "path": "scripts/apply-branch-protection.sh",
+          "kind": "script"
+        },
+        {
+          "path": "docs/PROGRESSIVE-DELIVERY.md",
+          "kind": "doc"
+        },
+        {
+          "path": "docs/CI-CD.md",
+          "kind": "doc"
+        }
       ],
       "gates": [
         {
@@ -188,12 +221,18 @@
           "path": "infrastructure/load-tests/results/README.md",
           "kind": "doc"
         },
-        { "path": "scripts/collect-benchmark-evidence.mjs", "kind": "script" },
+        {
+          "path": "scripts/collect-benchmark-evidence.mjs",
+          "kind": "script"
+        },
         {
           "path": "infrastructure/chaos/benchmark-failure-injection.yaml",
           "kind": "manifest"
         },
-        { "path": "docs/BENCHMARK-HARNESS.md", "kind": "doc" }
+        {
+          "path": "docs/BENCHMARK-HARNESS.md",
+          "kind": "doc"
+        }
       ],
       "gates": [
         {
@@ -210,21 +249,42 @@
       "runtimeValidation": "required",
       "summary": "Independent cells with per-cell quota, network isolation, cache, databases, messaging and backups; gateway cell routing with weighted rendezvous placement and cross-cell reconciliation; per-cell Argo CD app-of-apps.",
       "artifacts": [
-        { "path": "apps/api-gateway/src/cells/types.ts", "kind": "code" },
-        { "path": "apps/api-gateway/src/cells/cell-config.ts", "kind": "code" },
-        { "path": "apps/api-gateway/src/cells/cell-router.ts", "kind": "code" },
-        { "path": "apps/api-gateway/src/cells/placement.ts", "kind": "code" },
+        {
+          "path": "apps/api-gateway/src/cells/types.ts",
+          "kind": "code"
+        },
+        {
+          "path": "apps/api-gateway/src/cells/cell-config.ts",
+          "kind": "code"
+        },
+        {
+          "path": "apps/api-gateway/src/cells/cell-router.ts",
+          "kind": "code"
+        },
+        {
+          "path": "apps/api-gateway/src/cells/placement.ts",
+          "kind": "code"
+        },
         {
           "path": "apps/api-gateway/src/cells/reconciliation.ts",
           "kind": "code"
         },
-        { "path": "apps/api-gateway/src/cells/index.ts", "kind": "code" },
+        {
+          "path": "apps/api-gateway/src/cells/index.ts",
+          "kind": "code"
+        },
         {
           "path": "apps/api-gateway/tests/unit/cell-router.test.ts",
           "kind": "test"
         },
-        { "path": "packages/types/src/gateway.ts", "kind": "code" },
-        { "path": "apps/api-gateway/src/gateway/proxy.ts", "kind": "code" },
+        {
+          "path": "packages/types/src/gateway.ts",
+          "kind": "code"
+        },
+        {
+          "path": "apps/api-gateway/src/gateway/proxy.ts",
+          "kind": "code"
+        },
         {
           "path": "apps/api-gateway/src/observability/metrics.ts",
           "kind": "code"
@@ -293,7 +353,10 @@
           "path": "infrastructure/argocd/cells/apps/cell-b.yaml",
           "kind": "manifest"
         },
-        { "path": "docs/CELL-ARCHITECTURE.md", "kind": "doc" }
+        {
+          "path": "docs/CELL-ARCHITECTURE.md",
+          "kind": "doc"
+        }
       ],
       "gates": [
         {
@@ -310,7 +373,10 @@
       "runtimeValidation": "required",
       "summary": "Active-passive multi-region topology with explicit data ownership, consistency policy, regional gateway routing and allocation/reconciliation, validated multi-region overlays, failover/rollback automation, per-cell backups and restore drills.",
       "artifacts": [
-        { "path": "apps/api-gateway/src/regions/types.ts", "kind": "code" },
+        {
+          "path": "apps/api-gateway/src/regions/types.ts",
+          "kind": "code"
+        },
         {
           "path": "apps/api-gateway/src/regions/region-config.ts",
           "kind": "code"
@@ -323,7 +389,10 @@
           "path": "apps/api-gateway/src/regions/regional-allocation.ts",
           "kind": "code"
         },
-        { "path": "apps/api-gateway/src/regions/index.ts", "kind": "code" },
+        {
+          "path": "apps/api-gateway/src/regions/index.ts",
+          "kind": "code"
+        },
         {
           "path": "apps/api-gateway/tests/unit/region-routing.test.ts",
           "kind": "test"
@@ -372,9 +441,18 @@
           "path": "infrastructure/kubernetes/cells/base/cell-backup.yaml",
           "kind": "manifest"
         },
-        { "path": "scripts/region-failover.sh", "kind": "script" },
-        { "path": "scripts/backup-restore-drill.sh", "kind": "script" },
-        { "path": "docs/MULTI-REGION-DR.md", "kind": "doc" }
+        {
+          "path": "scripts/region-failover.sh",
+          "kind": "script"
+        },
+        {
+          "path": "scripts/backup-restore-drill.sh",
+          "kind": "script"
+        },
+        {
+          "path": "docs/MULTI-REGION-DR.md",
+          "kind": "doc"
+        }
       ],
       "gates": [
         {
@@ -399,8 +477,14 @@
           "path": "infrastructure/evidence/hyperscale-evidence.schema.json",
           "kind": "config"
         },
-        { "path": "infrastructure/evidence/README.md", "kind": "doc" },
-        { "path": "docs/HYPERSCALE-VALIDATION-EVIDENCE.md", "kind": "doc" }
+        {
+          "path": "infrastructure/evidence/README.md",
+          "kind": "doc"
+        },
+        {
+          "path": "docs/HYPERSCALE-VALIDATION-EVIDENCE.md",
+          "kind": "doc"
+        }
       ],
       "gates": [
         {
@@ -570,7 +654,11 @@
       "command": "pnpm check-types",
       "kind": "typecheck"
     },
-    { "name": "Repository tests", "command": "pnpm test", "kind": "test" }
+    {
+      "name": "Repository tests",
+      "command": "pnpm test",
+      "kind": "test"
+    }
   ],
   "runtimeValidationSummary": {
     "required": true,

@@ -7,10 +7,10 @@ export interface DataOwnership {
   /** Region allowed to take writes after a declared failover promotion. */
   failoverOwner?: string;
   consistencyModel:
-    | "single-writer"
-    | "read-your-writes-replica"
-    | "eventual-crdt"
-    | "saga-compensation";
+  | "single-writer"
+  | "read-your-writes-replica"
+  | "eventual-crdt"
+  | "saga-compensation";
   activeActive: boolean;
   rpoSeconds: number;
   rtoSeconds: number;

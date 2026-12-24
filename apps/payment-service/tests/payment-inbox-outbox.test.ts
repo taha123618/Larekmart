@@ -308,7 +308,7 @@ async function runPaymentInboxOutboxTests(): Promise<void> {
       "\n==================================================\n🎉 All Payment Inbox/Outbox Regression Tests Passed\n==================================================",
     );
   } finally {
-    await redis.close().catch(() => {});
+    await redis.close().catch(() => { });
   }
 }
 

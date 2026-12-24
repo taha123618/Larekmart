@@ -326,7 +326,7 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
             messageId: data.messageId,
             readAt: new Date().toISOString(),
           });
-        } catch {}
+        } catch { }
       },
     );
 

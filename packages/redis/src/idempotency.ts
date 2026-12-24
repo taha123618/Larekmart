@@ -36,7 +36,7 @@ export class IdempotencyLeaseLostError extends Error {
   constructor(key: string, ownerToken: string, message?: string) {
     super(
       message ??
-        `Idempotency lease lost for key "${key}" (owner token no longer valid)`,
+      `Idempotency lease lost for key "${key}" (owner token no longer valid)`,
     );
     this.name = "IdempotencyLeaseLostError";
     this.key = key;

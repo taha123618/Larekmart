@@ -233,10 +233,10 @@ export async function registerProxyRoutes(
       const routing =
         cellsRoutingEnabled() || regionsRoutingEnabled()
           ? resolveUpstreamForRequest(
-              originalReq,
-              route.serviceName,
-              route.target,
-            )
+            originalReq,
+            route.serviceName,
+            route.target,
+          )
           : undefined;
 
       gatewayProxyRequestsTotal.inc({
@@ -396,16 +396,16 @@ export async function registerProxyRoutes(
       replyOptions: {
         ...(cellsRoutingEnabled() || regionsRoutingEnabled()
           ? {
-              getUpstream: (
-                request: FastifyRequest<any, any, any>,
-                base: string,
-              ) =>
-                resolveUpstreamForRequest(
-                  request,
-                  route.serviceName,
-                  base || route.target,
-                ).url,
-            }
+            getUpstream: (
+              request: FastifyRequest<any, any, any>,
+              base: string,
+            ) =>
+              resolveUpstreamForRequest(
+                request,
+                route.serviceName,
+                base || route.target,
+              ).url,
+          }
           : {}),
         onError: (
           reply: FastifyReply<any, any, any, any>,
@@ -466,11 +466,11 @@ export async function registerProxyRoutes(
             ).headers?.["retry-after"];
             const retryAfterSecs = retryAfterHeader
               ? parseInt(
-                  Array.isArray(retryAfterHeader)
-                    ? (retryAfterHeader[0] ?? "0")
-                    : retryAfterHeader,
-                  10,
-                )
+                Array.isArray(retryAfterHeader)
+                  ? (retryAfterHeader[0] ?? "0")
+                  : retryAfterHeader,
+                10,
+              )
               : 0;
             if (retryAfterSecs > 0) {
               circuitBreaker.feedUpstreamRetryAfter(

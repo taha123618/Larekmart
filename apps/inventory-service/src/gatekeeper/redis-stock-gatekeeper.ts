@@ -1334,8 +1334,8 @@ export class RedisStockGatekeeper {
     const bucketKeys =
       bucketCount > 1
         ? Array.from({ length: bucketCount }, (_, index) =>
-            this.getStockKey({ ...key, bucketIndex: index }),
-          )
+          this.getStockKey({ ...key, bucketIndex: index }),
+        )
         : [this.getStockKey(key)];
     const stateKey = this.getBucketStateKey(key);
     const activeKey = this.getActiveClaimsKey(key);

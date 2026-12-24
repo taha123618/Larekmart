@@ -76,7 +76,9 @@ function checkMaxReplicas(manifestRel, kindLabel) {
         /scaleTargetRef:\s*\n(?:\s+.*\n)*?\s+name:\s*([^\s#]+)/,
       );
       const maxMatch = doc.match(/maxReplicas:\s*(\d+)/);
-      const metaName = doc.match(/metadata:\s*\n(?:\s+.*\n)*?\s+name:\s*([^\s#]+)/);
+      const metaName = doc.match(
+        /metadata:\s*\n(?:\s+.*\n)*?\s+name:\s*([^\s#]+)/,
+      );
       if (!maxMatch) continue;
       const target = targetMatch?.[1];
       const meta = metaName?.[1];
@@ -97,7 +99,9 @@ function checkMaxReplicas(manifestRel, kindLabel) {
       }
     }
     if (/kind:\s*ScaledObject\b/.test(doc)) {
-      const metaName = doc.match(/metadata:\s*\n(?:\s+.*\n)*?\s+name:\s*([^\s#]+)/);
+      const metaName = doc.match(
+        /metadata:\s*\n(?:\s+.*\n)*?\s+name:\s*([^\s#]+)/,
+      );
       const maxMatch = doc.match(/maxReplicaCount:\s*(\d+)/);
       if (!maxMatch) continue;
       const meta = metaName?.[1];
@@ -117,13 +121,20 @@ function checkMaxReplicas(manifestRel, kindLabel) {
   }
 }
 
-checkMaxReplicas("infrastructure/kubernetes/base/autoscaling/hpa.yaml", "base/hpa");
+checkMaxReplicas(
+  "infrastructure/kubernetes/base/autoscaling/hpa.yaml",
+  "base/hpa",
+);
 checkMaxReplicas(
   "infrastructure/kubernetes/base/autoscaling/keda-scaledobjects.yaml",
   "base/keda",
 );
 for (const overlay of ["production"]) {
-  for (const file of ["hpa-gateway.yaml", "hpa-inventory.yaml", "hpa-order.yaml"]) {
+  for (const file of [
+    "hpa-gateway.yaml",
+    "hpa-inventory.yaml",
+    "hpa-order.yaml",
+  ]) {
     checkMaxReplicas(
       `infrastructure/kubernetes/overlays/${overlay}/${file}`,
       `overlays/${overlay}/${file}`,
@@ -137,13 +148,21 @@ function envValue(text, key) {
   return text.match(re)?.[1];
 }
 const pgbouncer = read("infrastructure/kubernetes/base/data/pgbouncer.yaml");
-const pgbouncerRead = read("infrastructure/kubernetes/base/data/pgbouncer-read.yaml");
-if (envValue(pgbouncer, "DEFAULT_POOL_SIZE") !== budgets.PGBOUNCER_WRITE_DEFAULT_POOL_SIZE) {
+const pgbouncerRead = read(
+  "infrastructure/kubernetes/base/data/pgbouncer-read.yaml",
+);
+if (
+  envValue(pgbouncer, "DEFAULT_POOL_SIZE") !==
+  budgets.PGBOUNCER_WRITE_DEFAULT_POOL_SIZE
+) {
   violations.push(
     `pgbouncer DEFAULT_POOL_SIZE=${envValue(pgbouncer, "DEFAULT_POOL_SIZE")} does not match budget ${budgets.PGBOUNCER_WRITE_DEFAULT_POOL_SIZE}`,
   );
 }
-if (envValue(pgbouncerRead, "DEFAULT_POOL_SIZE") !== budgets.PGBOUNCER_READ_DEFAULT_POOL_SIZE) {
+if (
+  envValue(pgbouncerRead, "DEFAULT_POOL_SIZE") !==
+  budgets.PGBOUNCER_READ_DEFAULT_POOL_SIZE
+) {
   violations.push(
     `pgbouncer-read DEFAULT_POOL_SIZE=${envValue(pgbouncerRead, "DEFAULT_POOL_SIZE")} does not match budget ${budgets.PGBOUNCER_READ_DEFAULT_POOL_SIZE}`,
   );
@@ -184,7 +203,8 @@ for (const line of kustomization.split("\n")) {
   const m = line.match(/^\s*-\s+([^\s#]+\.yaml)\s*$/);
   if (!m) continue;
   const rel = path.join("infrastructure/kubernetes/base", m[1]);
-  if (!exists(rel)) violations.push(`Kustomization references missing file ${rel}`);
+  if (!exists(rel))
+    violations.push(`Kustomization references missing file ${rel}`);
 }
 
 // Topology spread on all backend/frontend Deployments

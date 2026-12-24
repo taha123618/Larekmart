@@ -156,7 +156,7 @@ export const createConsumer = (
     backoffMultiplier = 2,
     dlqTopicSuffix = ".dlq",
     fromBeginning: defaultFromBeginning = process.env.KAFKA_FROM_BEGINNING ===
-      "true",
+    "true",
     autoCreateTopics = process.env.KAFKA_AUTO_CREATE_TOPICS === "true"
       ? true
       : process.env.KAFKA_AUTO_CREATE_TOPICS === "false"
@@ -362,7 +362,7 @@ export const createConsumer = (
       );
     } finally {
       if (connected) {
-        await admin.disconnect().catch(() => {});
+        await admin.disconnect().catch(() => { });
       }
     }
   };

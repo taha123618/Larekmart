@@ -30,16 +30,25 @@ function argValue(flag, fallback = null) {
   return i !== -1 && args[i + 1] ? args[i + 1] : fallback;
 }
 const stage = argValue("--stage", "adhoc");
-const runId = argValue("--run-id", process.env.BENCHMARK_RUN_ID || new Date().toISOString().replace(/[:.]/g, "-"));
+const runId = argValue(
+  "--run-id",
+  process.env.BENCHMARK_RUN_ID ||
+    new Date().toISOString().replace(/[:.]/g, "-"),
+);
 const outDir = resolve(
-  argValue("--out", join("infrastructure/load-tests/results", `${runId}-${stage}`)),
+  argValue(
+    "--out",
+    join("infrastructure/load-tests/results", `${runId}-${stage}`),
+  ),
 );
 const k6SummaryPath = argValue("--k6-summary", null);
 const failureInjection = argValue("--failure-injection", null);
 const baselinePath = argValue("--baseline", null);
 const requireLive = args.includes("--require-live");
 
-const PROMETHEUS_URL = (process.env.PROMETHEUS_URL || "http://localhost:9090").replace(/\/$/, "");
+const PROMETHEUS_URL = (
+  process.env.PROMETHEUS_URL || "http://localhost:9090"
+).replace(/\/$/, "");
 const PROM_TIMEOUT_MS = Number(process.env.PROM_TIMEOUT_MS || "5000");
 const NAMESPACE = process.env.KUBECTL_NAMESPACE || "larekmart";
 const PSQL_BIN = process.env.PSQL_BIN || "psql";
@@ -93,8 +102,7 @@ function scalarFrom(result) {
 const PROM_QUERIES = {
   actualHttpRps:
     'sum(rate(http_requests_total{service=~"api-gateway|inventory-service|order-service|product-service|search-service|cart-service|pricing-service|payment-service"}[1m]))',
-  gatewayHttpRps:
-    'sum(rate(http_requests_total{service="api-gateway"}[1m]))',
+  gatewayHttpRps: 'sum(rate(http_requests_total{service="api-gateway"}[1m]))',
   httpErrorRate:
     'sum(rate(http_requests_total{status=~"5.."}[1m])) / clamp_min(sum(rate(http_requests_total[1m])), 1e-9)',
   latencyP50Ms: 'max(http_request_duration_ms{quantile="0.5"})',
@@ -116,14 +124,10 @@ const PROM_QUERIES = {
   kafkaLagByGroup: "sum by (consumergroup) (kafka_consumergroup_lag_sum)",
   kafkaDlqRoutedTotal: "sum(kafka_consumer_dlq_messages_total)",
   kafkaDlqUnreadMessages: "sum(larekmart_kafka_dlq_unread_messages)",
-  kafkaEventsConsumedRate:
-    "sum(rate(kafka_consumer_events_total[1m]))",
-  podRestartsRecent:
-    `sum(increase(kube_pod_container_status_restarts_total{namespace="${NAMESPACE}"}[15m]))`,
-  podRestartsTotal:
-    `sum(kube_pod_container_status_restarts_total{namespace="${NAMESPACE}"})`,
-  oomKillsTotal:
-    `sum(kube_pod_container_status_terminated_reason{namespace="${NAMESPACE}",reason="OOMKilled"}) or vector(0)`,
+  kafkaEventsConsumedRate: "sum(rate(kafka_consumer_events_total[1m]))",
+  podRestartsRecent: `sum(increase(kube_pod_container_status_restarts_total{namespace="${NAMESPACE}"}[15m]))`,
+  podRestartsTotal: `sum(kube_pod_container_status_restarts_total{namespace="${NAMESPACE}"})`,
+  oomKillsTotal: `sum(kube_pod_container_status_terminated_reason{namespace="${NAMESPACE}",reason="OOMKilled"}) or vector(0)`,
   nodeCount: "count(kube_node_info)",
   karpenterNodesCreated: "sum(karpenter_nodes_created_total)",
 };
@@ -201,7 +205,9 @@ function collectKubectl() {
         try {
           const nd = JSON.parse(nodes.output);
           nodeCount = (nd.items || []).length;
-          nodeNames = (nd.items || []).map((n) => n.metadata?.name).filter(Boolean);
+          nodeNames = (nd.items || [])
+            .map((n) => n.metadata?.name)
+            .filter(Boolean);
         } catch {
           nodeCount = null;
         }
@@ -241,8 +247,10 @@ function collectInventoryDatabase() {
       available: false,
       error: "INVENTORY_DATABASE_URL / DATABASE_URL not set",
       invariant: {
-        expression: "availableQuantity + reservedQuantity + soldQuantity = quantity",
-        ledgerAuthority: "PostgreSQL inventory_db.inventory_items (durable source of truth)",
+        expression:
+          "availableQuantity + reservedQuantity + soldQuantity = quantity",
+        ledgerAuthority:
+          "PostgreSQL inventory_db.inventory_items (durable source of truth)",
         violations: null,
         checkedRows: null,
       },
@@ -262,8 +270,10 @@ function collectInventoryDatabase() {
       available: false,
       error: invariantRun.error,
       invariant: {
-        expression: "availableQuantity + reservedQuantity + soldQuantity = quantity",
-        ledgerAuthority: "PostgreSQL inventory_db.inventory_items (durable source of truth)",
+        expression:
+          "availableQuantity + reservedQuantity + soldQuantity = quantity",
+        ledgerAuthority:
+          "PostgreSQL inventory_db.inventory_items (durable source of truth)",
         violations: null,
         checkedRows: null,
       },
@@ -289,8 +299,10 @@ function collectInventoryDatabase() {
   return {
     available: true,
     invariant: {
-      expression: "availableQuantity + reservedQuantity + soldQuantity = quantity",
-      ledgerAuthority: "PostgreSQL inventory_db.inventory_items (durable source of truth)",
+      expression:
+        "availableQuantity + reservedQuantity + soldQuantity = quantity",
+      ledgerAuthority:
+        "PostgreSQL inventory_db.inventory_items (durable source of truth)",
       violations: num(violationsRaw),
       checkedRows: num(checkedRowsRaw),
     },
@@ -410,7 +422,7 @@ function deriveSummary(evidence) {
     actualHttpRps:
       k6?.available && k6.actualHttpRps !== null
         ? k6.actualHttpRps
-        : prom.actualHttpRps?.value ?? null,
+        : (prom.actualHttpRps?.value ?? null),
     iterationRate: k6?.available ? k6.iterationRate : null,
     droppedIterations: k6?.available ? k6.droppedIterations : null,
     latencyMs: k6?.available
@@ -423,7 +435,7 @@ function deriveSummary(evidence) {
     errorRate:
       k6?.available && k6.errorRate !== null
         ? k6.errorRate
-        : prom.httpErrorRate?.value ?? null,
+        : (prom.httpErrorRate?.value ?? null),
     timeoutRate: k6?.available ? k6.timeoutRate : null,
     dbQueryLatencyMs: prom.dbQueryLatencyMs?.value ?? null,
     dbLocks: prom.dbLocks?.value ?? null,
@@ -438,7 +450,8 @@ function deriveSummary(evidence) {
     inventoryInvariant: evidence.databases.inventory.invariant,
     podRestarts: prom.podRestartsRecent?.value ?? null,
     oomKills: prom.oomKillsTotal?.value ?? null,
-    nodeCount: prom.nodeCount?.value ?? evidence.kubectl.nodes.nodeCount ?? null,
+    nodeCount:
+      prom.nodeCount?.value ?? evidence.kubectl.nodes.nodeCount ?? null,
   };
 }
 
@@ -541,12 +554,15 @@ async function main() {
     ordersDb.available ||
     kubectl.pods.available ||
     (evidence.k6Summary?.available ?? false);
-  evidence.executionMode = anyLive ? (promAvailable ? "live" : "partial") : "unavailable";
+  evidence.executionMode = anyLive
+    ? promAvailable
+      ? "live"
+      : "partial"
+    : "unavailable";
 
   const invariantViolations = inventoryDb.invariant.violations;
   evidence.invariantCheck = {
-    passed:
-      invariantViolations === null ? null : invariantViolations === 0,
+    passed: invariantViolations === null ? null : invariantViolations === 0,
     violations: invariantViolations,
   };
 

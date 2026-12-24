@@ -25,7 +25,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
   constructor(
     @Inject(RedisService)
     private readonly redisService: RedisService,
-  ) {}
+  ) { }
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
     const http = context.switchToHttp();
