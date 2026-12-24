@@ -34,7 +34,7 @@ tiered/bulk volume discounts, B2B/B2C price lists, price history audit logs, and
 - **Thundering-Herd Shielding (`SingleFlight`)**: High-velocity product price lookups (`GET /api/v1/prices/products/:productId`) cache in Redis (`pricing:product:{priceListCode}:{productId}:{currency}`, 300s TTL) and coalesce in-flight promises via `inFlightProductPrices`, shielding PostgreSQL during flash-sale storms.
 - **Cache Invalidation**: Price mutations (`upsertProductPrice`, `patchProductPrice`, `createPriceRule`, `upsertCurrencyRate`, `refreshCurrencyRates`) trigger targeted Redis key evictions (`invalidateProductPricing`).
 - **Batch Quote Composition**: `quoteService.generateQuote` executes a constant 3 batch queries (`priceRules`, `productPrices` via `inArray`, `variantPrices` via `inArray`) regardless of item count, eliminating $3N$ N+1 query loops.
-- **Distributed Idempotency**: State-mutating quote endpoints (`POST /quote`, `POST /bulk-quote`) accept `Idempotency-Key` headers via `executeWithIdempotency` with transparent replay (`Idempotent-Replayed: true`) and in-flight conflict rejection (409 Conflict).
+- **Distributed Idempotency**: State-mutating quote endpoints (`POST /quote`, `POST /bulk-quote`) accept `Idempotency-Key` headers via `executeWithIdempotency` with transparent replay (`Idempotent-Replayed: true`) and in-flight conflict rejection (409 Conflict). The key is bound to the request payload via `computeRequestHash()`; replaying a key with a different body is rejected as a conflict.
 
 ## Routes & Endpoints
 

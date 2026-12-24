@@ -4,6 +4,7 @@ import {
   ExecutionContext,
   CallHandler,
   ConflictException,
+  ServiceUnavailableException,
   Inject,
 } from "@nestjs/common";
 import { Observable, from, of } from "rxjs";
@@ -13,6 +14,7 @@ import {
   acquireIdempotencyLock,
   commitIdempotencyResponse,
   releaseIdempotencyLock,
+  computeRequestHash,
   type IdempotentResponse,
 } from "@repo/redis";
 import { RedisService } from "../../redis/redis.service.js";
@@ -53,11 +55,13 @@ export class IdempotencyInterceptor implements NestInterceptor {
 
     const userId = request.user?.userId || "anon";
     const redisKey = keys.simple(`support:idemp:${userId}:${rawKey.trim()}`);
+    const requestHash = computeRequestHash(request.body ?? {});
 
     return from(
       acquireIdempotencyLock(client, redisKey, {
         lockTtlMs: 10000,
         retentionTtlSec: 86400,
+        requestHash,
       }),
     ).pipe(
       switchMap((lockResult) => {
@@ -68,10 +72,16 @@ export class IdempotencyInterceptor implements NestInterceptor {
         }
 
         if (lockResult.status === "conflict") {
-          throw new ConflictException(
-            "A mutation with this Idempotency-Key is currently in-flight",
+          throw new ConflictException(lockResult.message);
+        }
+
+        if (lockResult.status === "error") {
+          throw new ServiceUnavailableException(
+            "Idempotency service unavailable, please retry",
           );
         }
+
+        const ownerToken = lockResult.ownerToken;
 
         return next.handle().pipe(
           tap(async (responseBody) => {
@@ -81,10 +91,14 @@ export class IdempotencyInterceptor implements NestInterceptor {
             };
             await commitIdempotencyResponse(client, redisKey, responsePayload, {
               retentionTtlSec: 86400,
+              ownerToken,
+              requestHash,
             }).catch(() => {});
           }),
           catchError((err) => {
-            releaseIdempotencyLock(client, redisKey).catch(() => {});
+            releaseIdempotencyLock(client, redisKey, { ownerToken }).catch(
+              () => {},
+            );
             throw err;
           }),
         );

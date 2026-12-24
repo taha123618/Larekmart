@@ -703,6 +703,7 @@ export const createOrder = async (orderPayload: any) => {
     const newOrder = new Order(orderDoc);
 
     // Atomic sharded-safe idempotency claim via unsharded OrderIdempotency._id = paymentSessionId
+    const CLAIM_STALE_MS = Number(process.env.ORDER_CLAIM_STALE_MS || 30_000);
     let claimedIdempotency = false;
     if (sessionId) {
       try {
@@ -721,8 +722,37 @@ export const createOrder = async (orderPayload: any) => {
             );
             return existing;
           }
+
+          // Crash recovery: a previous worker may have claimed the idempotency
+          // slot and died before saving the Order. Only take over the claim if
+          // it is older than the stale threshold, using a conditional update so
+          // two concurrent recoverers cannot both win.
+          const staleCutoff = new Date(Date.now() - CLAIM_STALE_MS);
+          const takeover = await OrderIdempotency.findOneAndUpdate(
+            {
+              _id: sessionId,
+              createdAt: { $lte: staleCutoff },
+            },
+            {
+              $set: {
+                orderId: newOrder._id.toString(),
+                userId: String(orderPayload.userId || ""),
+                createdAt: new Date(),
+              },
+            },
+            { new: true },
+          );
+          if (takeover) {
+            logger.warn(
+              `Recovered stale OrderIdempotency claim for paymentSessionId: ${sessionId}; retrying order persistence (Order ID: ${newOrder._id})`,
+            );
+            claimedIdempotency = true;
+          } else {
+            throw claimErr;
+          }
+        } else {
+          throw claimErr;
         }
-        throw claimErr;
       }
     }
 

@@ -244,7 +244,7 @@ export default function () {
   });
 
   const orderHeaders = Object.assign({}, authHeaders, {
-    "x-idempotency-key": idempotencyKey,
+    "Idempotency-Key": idempotencyKey,
   });
 
   const orderRes = http.post(`${GATEWAY_URL}/api/v1/orders/cod`, orderPayload, {
@@ -289,6 +289,9 @@ export default function () {
   check(replayRes, {
     "Idempotent replay returns 200 or 201": (r) =>
       r.status === 200 || r.status === 201,
+    "Idempotent replay header is set": (r) =>
+      (r.headers["Idempotent-Replayed"] || r.headers["idempotent-replayed"]) ===
+      "true",
   });
 
   successRate.add(true);

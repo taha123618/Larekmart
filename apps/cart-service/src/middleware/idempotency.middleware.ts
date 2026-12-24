@@ -3,6 +3,7 @@ import {
   acquireIdempotencyLock,
   commitIdempotencyResponse,
   releaseIdempotencyLock,
+  computeRequestHash,
 } from "@repo/redis";
 import { stateRedis } from "../utils/redis.js";
 import { logger } from "../observability/metrics.js";
@@ -35,6 +36,7 @@ export async function idempotencyMiddleware(
   const idempotencyKey = stateRedis.keys.simple(
     `idempotency:${identity}:${rawKey.trim()}`,
   );
+  const requestHash = computeRequestHash(req.body ?? {});
 
   try {
     const lockResult = await acquireIdempotencyLock(
@@ -43,12 +45,13 @@ export async function idempotencyMiddleware(
       {
         lockTtlMs: 10000,
         retentionTtlSec: 86400,
+        requestHash,
       },
     );
 
     if (lockResult.status === "conflict") {
       res.status(409).json({
-        message: "A mutation with this Idempotency-Key is currently in-flight",
+        message: lockResult.message,
       });
       return;
     }
@@ -70,6 +73,8 @@ export async function idempotencyMiddleware(
       return next();
     }
 
+    const ownerToken = lockResult.ownerToken;
+
     // Intercept response to commit or release idempotency lease
     const originalJson = res.json.bind(res);
     const originalSend = res.send.bind(res);
@@ -90,12 +95,19 @@ export async function idempotencyMiddleware(
               parsedBody = body;
             }
           }
-          await commitIdempotencyResponse(stateRedis.client, idempotencyKey, {
-            statusCode: res.statusCode,
-            body: parsedBody,
-          });
+          await commitIdempotencyResponse(
+            stateRedis.client,
+            idempotencyKey,
+            {
+              statusCode: res.statusCode,
+              body: parsedBody,
+            },
+            { ownerToken, requestHash },
+          );
         } else {
-          await releaseIdempotencyLock(stateRedis.client, idempotencyKey);
+          await releaseIdempotencyLock(stateRedis.client, idempotencyKey, {
+            ownerToken,
+          });
         }
       } catch (err) {
         logger.error(

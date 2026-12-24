@@ -553,6 +553,34 @@ export async function batchReserveInventory(
             },
           });
 
+          // Transactional outbox: the reservation and its inventory.reserved
+          // event commit atomically. A worker crash cannot lose the event.
+          await createInventoryOutboxEvent(
+            {
+              aggregateType: "InventoryItem",
+              aggregateId: `${freshItem.productId}:${freshItem.variantId}`,
+              type: "inventory.reserved",
+              payload: {
+                eventId: `inv_res:${reservation.id}`,
+                inventoryItemId: freshItem.id,
+                productId: freshItem.productId,
+                variantId: freshItem.variantId,
+                warehouseId: freshItem.warehouseId,
+                quantity: reservation.quantity,
+                availableQuantity: freshItem.availableQuantity,
+                reservedQuantity: freshItem.reservedQuantity,
+                soldQuantity: freshItem.soldQuantity,
+                status: freshItem.status,
+                reservationId: reservation.id,
+                referenceType: reservation.referenceType,
+                referenceId: reservation.referenceId,
+                expiresAt: reservation.expiresAt.toISOString(),
+                occurredAt: new Date().toISOString(),
+              },
+            },
+            transaction,
+          );
+
           result.successful.push({
             input,
             reservation: {
@@ -609,6 +637,33 @@ export async function batchReserveInventory(
                 reason: "Inventory reserved (batch fallback)",
               },
             });
+
+            // Transactional outbox: reservation + inventory.reserved commit atomically.
+            await createInventoryOutboxEvent(
+              {
+                aggregateType: "InventoryItem",
+                aggregateId: `${currentItem.productId}:${currentItem.variantId}`,
+                type: "inventory.reserved",
+                payload: {
+                  eventId: `inv_res:${reservation.id}`,
+                  inventoryItemId: currentItem.id,
+                  productId: currentItem.productId,
+                  variantId: currentItem.variantId,
+                  warehouseId: currentItem.warehouseId,
+                  quantity: reservation.quantity,
+                  availableQuantity: currentItem.availableQuantity,
+                  reservedQuantity: currentItem.reservedQuantity,
+                  soldQuantity: currentItem.soldQuantity,
+                  status: currentItem.status,
+                  reservationId: reservation.id,
+                  referenceType: reservation.referenceType,
+                  referenceId: reservation.referenceId,
+                  expiresAt: reservation.expiresAt.toISOString(),
+                  occurredAt: new Date().toISOString(),
+                },
+              },
+              transaction,
+            );
 
             result.successful.push({
               input,

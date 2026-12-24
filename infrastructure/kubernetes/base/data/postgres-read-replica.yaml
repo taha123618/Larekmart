@@ -1,0 +1,153 @@
+# =============================================================================
+# PostgreSQL Read Replica (Streaming Replication)
+#
+# Provides a read-only replica for high read-to-write ratio projections
+# (catalog-service, search-service, user-service read paths). Primary writes
+# flow through PgBouncer on :6432; read queries route to this replica via the
+# `postgres-read` Service on :5432.
+#
+# Replication is configured via `primary_conninfo` / `primary_slot_name` and
+# requires the primary to expose a replication slot named `catalog_read_replica`.
+# =============================================================================
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres-read-replica
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: postgres-read-replica
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: database-read-replica
+spec:
+  serviceName: postgres-read
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres-read-replica
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres-read-replica
+        app.kubernetes.io/part-of: larekmart
+        app.kubernetes.io/component: database-read-replica
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: postgres
+              containerPort: 5432
+              protocol: TCP
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: larekmart-secrets
+                  key: POSTGRES_PASSWORD
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: PRIMARY_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: POSTGRES_HOST
+          command:
+            - /bin/sh
+            - -c
+            - |
+              if [ ! -s "$PGDATA/PG_VERSION" ]; then
+                PGPASSWORD="$POSTGRES_PASSWORD" pg_basebackup -h "$PRIMARY_HOST" -p 5432 -U "$POSTGRES_USER" -D "$PGDATA" -Fp -Xs -P -R;
+                echo "primary_conninfo = 'host=$PRIMARY_HOST port=5432 user=$POSTGRES_USER password=$POSTGRES_PASSWORD application_name=postgres-read-replica'" >> "$PGDATA/postgresql.auto.conf";
+                echo "primary_slot_name = 'catalog_read_replica'" >> "$PGDATA/postgresql.auto.conf";
+                echo "hot_standby = on" >> "$PGDATA/postgresql.auto.conf";
+              fi;
+              exec docker-entrypoint.sh postgres -c max_connections=200 -c shared_buffers=256MB
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop:
+                - ALL
+          startupProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+          volumeMounts:
+            - name: postgres-read-data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: postgres-read-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 50Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-read
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: postgres-read-replica
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: database-read-replica
+spec:
+  type: ClusterIP
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: postgres-read-replica
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: postgres-read-replica-pdb
+  namespace: larekmart
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres-read-replica

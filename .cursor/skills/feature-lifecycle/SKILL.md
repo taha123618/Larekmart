@@ -113,7 +113,7 @@ Every feature service must integrate seamlessly across the monorepo ecosystem:
    - **Data Privacy & Redaction**: Confidential internal notes (`isInternalNote: true`), merchant secrets, or PII must be systematically redacted from customer and seller query responses.
    - **Fail-Closed Semantics**: Unauthenticated requests or cryptographic verification errors must fail closed with 401 Unauthorized / 403 Forbidden.
 2. **Distributed Idempotency**:
-   - State-mutating routes must enforce `Idempotency-Key` headers using `@repo/redis` atomic leases (`SET NX PX`) to reject concurrent duplicate mutations and transparently replay cached responses.
+   - State-mutating routes must enforce `Idempotency-Key` headers using `@repo/redis` atomic leases (`SET NX PX`) to reject concurrent duplicate mutations and transparently replay cached responses. Replaying a key with a different request body must be rejected as a conflict; bind the key to the payload with `computeRequestHash()` and `{ requestHash }` (see `docs/plans/distributed-mutation-idempotency-key.md`).
 
 ---
 

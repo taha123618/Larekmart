@@ -3,6 +3,7 @@ import {
   acquireIdempotencyLock,
   commitIdempotencyResponse,
   releaseIdempotencyLock,
+  computeRequestHash,
   type IdempotentResponse,
 } from "@repo/redis";
 import { redis } from "../utils/redis.js";
@@ -50,10 +51,12 @@ export async function executeWithIdempotency<T>(
   const prefix = options.prefix ?? "idemp:";
   // Scope key to tenant:user:operation:key to prevent cross-user collision
   const redisKey = redis.keys.simple(`${prefix}:${userId}:${rawKey.trim()}`);
+  const requestHash = computeRequestHash(request.body ?? {});
 
   const lockResult = await acquireIdempotencyLock(redis.client, redisKey, {
     lockTtlMs: options.lockTtlMs ?? 10000,
     retentionTtlSec: options.retentionTtlSec ?? 86400,
+    requestHash,
   });
 
   // Handle Redis error: do not continue without a lock
@@ -84,13 +87,14 @@ export async function executeWithIdempotency<T>(
       key: rawKey,
     });
     return reply.status(409).send({
-      message: "A mutation with this Idempotency-Key is currently in-flight",
+      message: lockResult.message,
       statusCode: 409,
       idempotencyKey: rawKey,
     });
   }
 
   // Lock acquired: execute mutation handler with lock owner token for fencing
+  const ownerToken = lockResult.ownerToken;
   try {
     const result = await handler();
 
@@ -100,14 +104,29 @@ export async function executeWithIdempotency<T>(
       body: result.data,
     };
 
-    await commitIdempotencyResponse(redis.client, redisKey, responsePayload, {
-      retentionTtlSec: options.retentionTtlSec ?? 86400,
-    });
+    const committed = await commitIdempotencyResponse(
+      redis.client,
+      redisKey,
+      responsePayload,
+      {
+        retentionTtlSec: options.retentionTtlSec ?? 86400,
+        ownerToken,
+        requestHash,
+      },
+    );
+    if (!committed) {
+      logger.error(
+        "Failed to commit idempotent response or lost lock ownership",
+        {
+          key: rawKey,
+        },
+      );
+    }
 
     return reply.status(result.statusCode).send(result.data);
   } catch (error: unknown) {
     // Release lock so client can legitimately retry the failed mutation
-    await releaseIdempotencyLock(redis.client, redisKey);
+    await releaseIdempotencyLock(redis.client, redisKey, { ownerToken });
     if (
       error &&
       typeof error === "object" &&

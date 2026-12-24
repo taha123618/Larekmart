@@ -57,6 +57,8 @@ To guarantee that multi-key Lua scripts (`RESERVE_LUA`, `ROLLBACK_LUA`) never fa
 - **Stock Counter**: `stock:available:{tenant_id:warehouse_id}:productId:variantId` (Integer).
 - **Claim Token**: `stock:claim:{tenant_id:warehouse_id}:referenceId` (String holding claimed quantity, TTL: 60s).
 - **Cold Load Mutex**: `stock:lock:{tenant_id:warehouse_id}:productId:variantId` (String, TTL: 2s).
+- **Optional Sub-Buckets**: setting `INVENTORY_BUCKET_COUNT > 1` splits stock into `stock:available:{tag}:productId:variantId:b0..bN-1`. A single Lua script claims across buckets, and `stock:claim:{tag}:referenceId:alloc` records the per-bucket split so rollback restores the exact quantities. All bucket keys share the same `{tenant:warehouse}` hash tag, so they stay on one Redis Cluster slot and multi-key Lua stays atomic; bucket keys still reduce per-key contention but do not spread traffic across different cluster nodes.
+- **Idempotent Claims & Rollback**: the claim Lua scripts check the existing claim key first, so a repeated `referenceId` returns success without decrementing stock again. Rollback deletes the claim and restores stock only once; a second rollback is a no-op. Cold-cache warm-up never overwrites existing bucket keys.
 
 Both `stock:available` and `stock:claim` share the exact identical `{tenant_id:warehouse_id}` bracket tag, pinning them to the exact same cluster hash slot ($0 \dots 16383$).
 

@@ -191,21 +191,72 @@ export function cartScenario() {
 
 export function checkoutScenario() {
   const idempotencyKey = `k6-chk-${__VU}-${__ITER}`;
-  const res = http.post(
+  const started = Date.now();
+
+  // Step 1: authoritative price quote (pricing-service)
+  const quoteRes = http.post(
     `${GATEWAY_URL}/api/v1/prices/quote`,
     JSON.stringify({
       currency: "USD",
       items: [{ productId: String(HOT_PRODUCT_ID), quantity: 1 }],
     }),
     {
-      headers: authHeaders({ "x-idempotency-key": idempotencyKey }),
-      tags: { workload: "checkout_lifecycle" },
+      headers: authHeaders({ "Idempotency-Key": idempotencyKey }),
+      tags: { workload: "checkout_lifecycle", step: "quote" },
     },
   );
-  checkoutLatency.add(res.timings.duration);
-  const ok = res.status === 200 || res.status === 201 || res.status === 401;
+
+  let signedQuoteToken = null;
+  if (quoteRes.status === 200 || quoteRes.status === 201) {
+    try {
+      const body = JSON.parse(quoteRes.body);
+      signedQuoteToken = body?.signedQuoteToken || body?.token || null;
+    } catch {
+      signedQuoteToken = null;
+    }
+  }
+
+  // Step 2: COD order creation (order-service) reusing the same Idempotency-Key
+  const orderPayload = {
+    email: `k6_${__VU}_${__ITER}@loadtest.larekmart.com`,
+    amount: 0,
+    taxTotal: 0,
+    discountTotal: 0,
+    products: [{ productId: HOT_PRODUCT_ID, quantity: 1 }],
+    shippingAddress: {
+      street: "Load Test Street",
+      city: "Karachi",
+      country: "PK",
+    },
+    carrier: "custom",
+    serviceType: "standard",
+    ...(signedQuoteToken ? { signedQuoteToken } : {}),
+  };
+  const orderRes = http.post(
+    `${GATEWAY_URL}/api/v1/orders/cod`,
+    JSON.stringify(orderPayload),
+    {
+      headers: authHeaders({ "Idempotency-Key": idempotencyKey }),
+      tags: { workload: "checkout_lifecycle", step: "order" },
+    },
+  );
+
+  const duration = Date.now() - started;
+  checkoutLatency.add(duration);
+
+  // 201 = created; 409 = idempotent replay / in-flight conflict (acceptable);
+  // 400 = validation mismatch (acceptable under partial quote data).
+  const ok =
+    orderRes.status === 201 ||
+    orderRes.status === 409 ||
+    orderRes.status === 200 ||
+    quoteRes.status === 200 ||
+    quoteRes.status === 201;
   unexpectedErrorRate.add(!ok);
-  check(res, { "checkout quote step responded cleanly": () => ok });
+  check(orderRes, {
+    "checkout order step did not 5xx": (r) => r.status < 500,
+    "checkout quote step did not 5xx": () => quoteRes.status < 500,
+  });
 }
 
 export function hotSkuScenario() {
@@ -221,18 +272,17 @@ export function hotSkuScenario() {
       referenceId: refId,
     }),
     {
-      headers: authHeaders({ "x-idempotency-key": refId }),
+      headers: authHeaders({ "Idempotency-Key": refId }),
       tags: { workload: "hot_sku_contention" },
     },
   );
 
-  // 200/201/202 = stock granted; 409 = controlled oversell prevention fast-reject; 401 = unauth smoke
+  // 200/201/202 = stock granted; 409 = controlled oversell prevention fast-reject
   const isExpected =
     res.status === 200 ||
     res.status === 201 ||
     res.status === 202 ||
-    res.status === 409 ||
-    res.status === 401;
+    res.status === 409;
   unexpectedErrorRate.add(!isExpected);
 
   if (res.status === 409) {

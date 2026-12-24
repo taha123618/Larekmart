@@ -47,7 +47,12 @@ sequenceDiagram
    - `acquireIdempotencyLock(client, key, lockTtlMs)`: Atomic `SET NX PX` claiming in-progress lease.
    - `commitIdempotencyResponse(client, key, response, retentionTtlSec)`: Caches response for 24h.
    - `releaseIdempotencyLock(client, key)`: Releases lock on mutation failure so client can retry.
+   - Each `acquired` result carries an `ownerToken`. Passing `{ ownerToken }` to commit/release atomically fences the write so a stale worker cannot overwrite or delete a lock reclaimed by another caller. Lock acquisition also reclaims expired in-progress locks via an atomic Lua compare-and-set.
+   - Callers can bind the key to the request body with `computeRequestHash(payload)` and `{ requestHash }`. Replaying a key with a different payload is rejected as a conflict instead of returning the wrong cached response.
    - Re-exported from `packages/redis/src/index.ts`.
+   - Wired into every state-mutating idempotency middleware so a reused key with a different body is rejected:
+     `order-service`, `cart-service`, `pricing-service`, `promotion-service`,
+     `return-service`, `support-service`, `tax-service`.
 2. **`order-service` Middleware (`apps/order-service/src/middleware/idempotency.ts`)**:
    - Fastify wrapper `executeWithIdempotency(request, reply, handler, options)`.
    - Inspects `idempotency-key` header.

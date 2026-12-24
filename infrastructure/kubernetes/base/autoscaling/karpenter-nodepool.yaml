@@ -1,0 +1,88 @@
+# =============================================================================
+# Karpenter Node Autoscaling for LarekMart (EKS)
+#
+# Provides just-in-time, right-sized compute for the larekmart workloads.
+# Karpenter provisions nodes based on pending pod resource requests and
+# consolidates under-utilized nodes back to AWS.
+#
+# Requires: Karpenter controller installed in the cluster and an IAM role
+# (IRSA) with EC2 provisioning permissions.
+# =============================================================================
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: larekmart-general
+  namespace: larekmart
+spec:
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      requirements:
+        - key: kubernetes.io/arch
+          operator: In
+          values: ["amd64", "arm64"]
+        - key: kubernetes.io/os
+          operator: In
+          values: ["linux"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["on-demand", "spot"]
+        - key: node.kubernetes.io/instance-type
+          operator: In
+          values:
+            - m6i.large
+            - m6i.xlarge
+            - m6g.large
+            - m6g.xlarge
+            - c6i.xlarge
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: larekmart-default
+  limits:
+    cpu: "200"
+    memory: 400Gi
+  disruption:
+    consolidationPolicy: WhenEmptyOrUnderutilized
+    consolidateAfter: 1m
+    expireAfter: 720h
+  weight: 10
+---
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: larekmart-default
+  namespace: larekmart
+spec:
+  amiFamily: AL2
+  role: "arn:aws:iam::ACCOUNT_ID:role/KarpenterNodeRole-larekmart"
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: larekmart
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: larekmart
+  blockDeviceMappings:
+    - deviceName: /dev/xvda
+      ebs:
+        volumeSize: 50Gi
+        volumeType: gp3
+        encrypted: true
+        deleteOnTermination: true
+---
+# Cluster Autoscaler fallback (if Karpenter is unavailable): annotate the node group.
+# See infrastructure/terraform or cluster-autoscaler config for ASG discovery tags:
+#   k8s.io/cluster-autoscaler/enabled: "true"
+#   k8s.io/cluster-autoscaler/larekmart: "owned"
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-autoscaler-status
+  namespace: larekmart
+data:
+  mode: "karpenter-primary"
+  fallback: "cluster-autoscaler"
+  minNodes: "3"
+  maxNodes: "50"

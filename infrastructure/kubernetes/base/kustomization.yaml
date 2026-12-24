@@ -46,6 +46,7 @@ resources:
   - workers/email-service.yaml
   - autoscaling/hpa.yaml
   - autoscaling/keda-scaledobjects.yaml
+  - autoscaling/karpenter-nodepool.yaml
   - pdb/pod-disruption-budgets.yaml
   - rbac/service-accounts.yaml
   - security/kyverno-policies.yaml
@@ -59,6 +60,7 @@ resources:
   - messaging/debezium-cdc.yaml
   - data/redis-state.yaml
   - data/pgbouncer.yaml
+  - data/postgres-read-replica.yaml
 
 labels:
   - pairs:

@@ -3,6 +3,7 @@ import {
   acquireIdempotencyLock,
   commitIdempotencyResponse,
   releaseIdempotencyLock,
+  computeRequestHash,
   type IdempotentResponse,
 } from "@repo/redis";
 import { stateRedis } from "../utils/redis.js";
@@ -42,10 +43,12 @@ export async function executeWithIdempotency<T>(
 
   const prefix = options.prefix ?? "tax:idemp:";
   const redisKey = stateRedis.keys.simple(`${prefix}${rawKey.trim()}`);
+  const requestHash = computeRequestHash(request.body ?? {});
 
   const lockResult = await acquireIdempotencyLock(stateRedis.client, redisKey, {
     lockTtlMs: options.lockTtlMs ?? 10000,
     retentionTtlSec: options.retentionTtlSec ?? 86400,
+    requestHash,
   });
 
   if (lockResult.status === "replayed") {
@@ -58,12 +61,20 @@ export async function executeWithIdempotency<T>(
 
   if (lockResult.status === "conflict") {
     return reply.status(409).send({
-      message: "A mutation with this Idempotency-Key is currently in-flight",
+      message: lockResult.message,
       statusCode: 409,
       idempotencyKey: rawKey,
     });
   }
 
+  if (lockResult.status === "error") {
+    return reply.status(503).send({
+      message: "Idempotency service unavailable, please retry",
+      statusCode: 503,
+    });
+  }
+
+  const ownerToken = lockResult.ownerToken;
   try {
     const result = await handler();
 
@@ -79,15 +90,19 @@ export async function executeWithIdempotency<T>(
         responsePayload,
         {
           retentionTtlSec: options.retentionTtlSec ?? 86400,
+          ownerToken,
+          requestHash,
         },
       );
     } else {
-      await releaseIdempotencyLock(stateRedis.client, redisKey);
+      await releaseIdempotencyLock(stateRedis.client, redisKey, {
+        ownerToken,
+      });
     }
 
     return reply.status(result.statusCode).send(result.data);
   } catch (error: unknown) {
-    await releaseIdempotencyLock(stateRedis.client, redisKey);
+    await releaseIdempotencyLock(stateRedis.client, redisKey, { ownerToken });
     if (
       error &&
       typeof error === "object" &&

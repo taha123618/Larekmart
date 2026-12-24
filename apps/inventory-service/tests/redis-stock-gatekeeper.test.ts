@@ -178,6 +178,22 @@ async function runRedisStockGatekeeperTests(): Promise<void> {
       assert.equal(claimRes1.remainingQuantity, 7, "Remaining stock must be 7");
     }
 
+    // Duplicate referenceId must be idempotent: no extra decrement
+    const duplicateClaim1 = await redisStockGatekeeper.precheckAndClaim({
+      itemKey: testKey,
+      quantity: 3,
+      referenceId: ref1,
+      claimTtlSeconds: 30,
+    });
+    assert.equal(duplicateClaim1.success, true);
+    if (duplicateClaim1.success) {
+      assert.equal(
+        duplicateClaim1.remainingQuantity,
+        7,
+        "Duplicate referenceId must not decrement stock again",
+      );
+    }
+
     // Verify claim token exists in Redis at sharded location
     const shardedClaimKey1 = redisStockGatekeeper.getClaimKey(ref1, testKey);
     const claimValue1 = await redis.client.get(shardedClaimKey1);
@@ -291,11 +307,18 @@ async function runRedisStockGatekeeperTests(): Promise<void> {
       quantity: 4,
     });
 
+    // A second rollback for the same reference must be a no-op (no double restore)
+    await redisStockGatekeeper.rollbackClaim({
+      itemKey: testKey,
+      referenceId: failRef,
+      quantity: 4,
+    });
+
     currentStock = await redis.client.get(stockKey);
     assert.equal(
       currentStock,
       "8",
-      "Stock must be restored back to 8 after rollback",
+      "Stock must be restored back to 8 after rollback (idempotent once)",
     );
     const failClaimKey = redisStockGatekeeper.getClaimKey(failRef, testKey);
     const failClaimValue = await redis.client.get(failClaimKey);
@@ -363,6 +386,22 @@ async function runRedisStockGatekeeperTests(): Promise<void> {
     });
     assert.equal(bucketClaim2.success, true, "Bucket claim 2 must succeed");
 
+    // Duplicate bucket referenceId must also be idempotent
+    const bucketDuplicate = await redisStockGatekeeper.precheckAndClaim({
+      itemKey: hotSkuKey,
+      quantity: 5,
+      referenceId: "ref_bucket_01",
+      bucketCount: 4,
+    });
+    assert.equal(bucketDuplicate.success, true);
+    if (bucketDuplicate.success) {
+      assert.equal(
+        bucketDuplicate.remainingQuantity,
+        25,
+        "Duplicate bucketed referenceId must not decrement buckets again",
+      );
+    }
+
     // Fast-reject when claiming more than remaining total stock across all buckets
     const bucketClaimFail = await redisStockGatekeeper.precheckAndClaim({
       itemKey: hotSkuKey,
@@ -384,6 +423,71 @@ async function runRedisStockGatekeeperTests(): Promise<void> {
     for (let b = 0; b < 4; b++) {
       await redisStockGatekeeper.invalidateCounter({
         ...hotSkuKey,
+        bucketIndex: b,
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // TEST 7: Multi-bucket claim larger than one bucket + exact bucket rollback
+    // -------------------------------------------------------------------------
+    console.log(
+      "\n7. Testing cross-bucket claim spanning and bucket rollback conservation...",
+    );
+    const spanKey: GatekeeperItemKey = {
+      productId: 77702,
+      variantId: "var_span_flash",
+      warehouseId: "pk_lhr_01",
+      tenantId: "tenant_pk",
+    };
+    // 20 units across 4 buckets (5 per bucket)
+    await redisStockGatekeeper.initializeBucketedStock({
+      itemKey: spanKey,
+      totalQuantity: 20,
+      bucketCount: 4,
+    });
+    // Claim 12 -> must span multiple buckets (each holds only 5)
+    const spanClaim = await redisStockGatekeeper.precheckAndClaim({
+      itemKey: spanKey,
+      quantity: 12,
+      referenceId: "ref_bucket_span",
+      bucketCount: 4,
+    });
+    assert.equal(
+      spanClaim.success,
+      true,
+      "Claim larger than a single bucket must succeed across buckets",
+    );
+    if (spanClaim.success) {
+      assert.equal(
+        spanClaim.remainingQuantity,
+        8,
+        "Total remaining across all buckets must be 8",
+      );
+    }
+    // Rollback must restore stock to the exact buckets it came from
+    await redisStockGatekeeper.rollbackClaim({
+      itemKey: spanKey,
+      referenceId: "ref_bucket_span",
+      quantity: 12,
+    });
+    let totalRestored = 0;
+    for (let b = 0; b < 4; b++) {
+      const value = await redis.client.get(
+        redisStockGatekeeper.getStockKey({ ...spanKey, bucketIndex: b }),
+      );
+      totalRestored += Number(value ?? 0);
+    }
+    assert.equal(
+      totalRestored,
+      20,
+      "Rollback must restore full 20 units across buckets",
+    );
+    console.log(
+      "  ✓ Cross-bucket claim spanning and rollback conservation verified",
+    );
+    for (let b = 0; b < 4; b++) {
+      await redisStockGatekeeper.invalidateCounter({
+        ...spanKey,
         bucketIndex: b,
       });
     }

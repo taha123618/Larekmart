@@ -45,7 +45,7 @@
 
 ### Group 4 — Infrastructure (`infrastructure/*`, Compose, Helm, Kubernetes)
 
-- **Docker Compose**: Root `docker-compose.yml` (3-node KRaft Kafka 3.8.0, Tier-1 isolated Postgres instances, PgBouncer, dual Cache/State Redis, MongoDB, MySQL, OpenSearch, MinIO), `docker-compose.cdc.yml` (Debezium Server 2.7.3.Final with `/q/health/ready` healthchecks), `docker-compose.mlops.yml` (MLflow attached to `larekmart-network` with resource limits and `127.0.0.1` bindings), `docker-compose.rootprint.yml` (using `quay.io/minio/mc`).
+- **Docker Compose**: Root `docker-compose.yml` (3-node KRaft Kafka 3.8.0, Tier-1 isolated Postgres instances, PgBouncer, dual Cache/State Redis, MongoDB, MySQL, OpenSearch, MinIO), `docker-compose.cdc.yml` (Debezium Server 2.7.3.Final with `/q/health/ready` healthchecks), `docker-compose.mlops.yml` (MLflow attached to `larekmart-network` with resource limits and `127.0.0.1` bindings), `docker-compose.rootprint.yml` (using `cgr.dev/chainguard/minio-client`).
 - **Kubernetes & Helm**: **36/36** K8s Deployments enforce CPU/memory requests & limits, `livenessProbe`, `readinessProbe`, and non-root `securityContext`. Default-deny NetworkPolicies, 32 PDBs, 29 HPAs, 3 partition-aligned KEDA `ScaledObject` manifests, Strimzi Kafka 3.8.0 (RF=3, `min.insync.replicas=2`), Karapace Schema Registry, and hardened Debezium CDC deployments.
 - **Observability**: Prometheus scrape targets for all services + PgBouncer/Kafka/Debezium/cAdvisor + Alertmanager rules covering service availability, Redis State OOM, PgBouncer saturation, Debezium replication slots, polling outbox failures/backlog, Schema Registry health, synthetic canaries, security threats, and MLOps drift.
 

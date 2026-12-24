@@ -403,14 +403,12 @@ inventoryRoute.post("/reservations", shouldBeUser, async (c) => {
     };
 
     // 1. Fast-Path Precheck via Redis Stock Gatekeeper (Lua Script)
-    // Pass bucketCount to distribute hot-SKU traffic across Redis sub-buckets,
-    // preventing single-key CPU saturation under flash-sale load.
-    const bucketCount = Number(process.env.INVENTORY_BUCKET_COUNT ?? 4);
+    // Bucketing is opt-in via INVENTORY_BUCKET_COUNT; the gatekeeper returns
+    // matching rollback/finalize keys so stock is never double-counted.
     const precheck = await redisStockGatekeeper.precheckAndClaim({
-      itemKey: itemKey as any,
+      itemKey,
       quantity: parsed.data.quantity,
       referenceId: parsed.data.referenceId,
-      bucketCount,
     });
 
     if (!precheck.success) {
@@ -491,12 +489,23 @@ inventoryRoute.post("/reservations", shouldBeUser, async (c) => {
       requestedAt: new Date().toISOString(),
     };
 
-    // Publish to Kafka keyed by `${productId}:${variantId}` to serialize all reservations for this SKU to a single partition
-    await publish(
-      "inventory.reservation.requested",
-      reservationRequest as unknown as Record<string, unknown>,
-      `${parsed.data.productId}:${parsed.data.variantId}`,
-    );
+    // Publish to Kafka keyed by `${productId}:${variantId}` to serialize all reservations for this SKU to a single partition.
+    // If both Kafka and the fallback outbox fail, the request is rejected and the
+    // Redis claim must be rolled back so the stock is not stranded.
+    try {
+      await publish(
+        "inventory.reservation.requested",
+        reservationRequest as unknown as Record<string, unknown>,
+        `${parsed.data.productId}:${parsed.data.variantId}`,
+      );
+    } catch (publishError) {
+      await redisStockGatekeeper.rollbackClaim({
+        itemKey,
+        referenceId: parsed.data.referenceId,
+        quantity: parsed.data.quantity,
+      });
+      throw publishError;
+    }
 
     inventoryMetrics.reservationsCreatedTotal.inc();
 

@@ -29,6 +29,11 @@ export type PrecheckResult =
  * hashes them to the same slot (CRC16), avoiding CROSSSLOT errors.
  */
 const RESERVE_LUA = `
+local existingClaim = redis.call('GET', KEYS[2])
+if existingClaim then
+  local current = redis.call('GET', KEYS[1])
+  return { 2, current and tonumber(current) or 0 }
+end
 local currentStock = redis.call('GET', KEYS[1])
 if not currentStock then
   return { -1, 0 }
@@ -44,27 +49,99 @@ return { 1, remaining }
 `;
 
 /**
- * Compensation rollback Lua script.
- * KEYS[1]: stock:available:{tenant_id:warehouse_id}:productId:variantId
- * KEYS[2]: stock:claim:{tenant_id:warehouse_id}:referenceId
+ * Atomic multi-bucket reservation Lua script.
+ * KEYS[1..N]: stock:available:{tenant_id:warehouse_id}:productId:variantId:b0..bN-1
+ * KEYS[N+1]: stock:claim:{tenant_id:warehouse_id}:referenceId
+ * KEYS[N+2]: stock:claim:{tenant_id:warehouse_id}:referenceId:alloc
+ * ARGV[1]: requestedQuantity
+ * ARGV[2]: claimTtlSeconds
+ * ARGV[3]: bucketCount
+ *
+ * All keys share the same {tenant_id:warehouse_id} hash tag, so they map to one slot.
+ * Allocations are persisted per bucket so rollback restores the exact quantities.
+ */
+const RESERVE_BUCKETS_LUA = `
+local n = tonumber(ARGV[3])
+local requested = tonumber(ARGV[1])
+if redis.call('GET', KEYS[n + 1]) then
+  local currentTotal = 0
+  for i = 1, n do
+    local v = redis.call('GET', KEYS[i])
+    if v then
+      currentTotal = currentTotal + tonumber(v)
+    end
+  end
+  return { 2, currentTotal }
+end
+local total = 0
+for i = 1, n do
+  local v = redis.call('GET', KEYS[i])
+  if not v then
+    return { -1, 0 }
+  end
+  total = total + tonumber(v)
+end
+if total < requested then
+  return { 0, total }
+end
+local remainingReq = requested
+local allocations = {}
+for i = 1, n do
+  local stock = tonumber(redis.call('GET', KEYS[i]))
+  local take = stock
+  if take > remainingReq then
+    take = remainingReq
+  end
+  if take > 0 then
+    redis.call('DECRBY', KEYS[i], take)
+    remainingReq = remainingReq - take
+  end
+  allocations[i] = tostring(take)
+end
+redis.call('SET', KEYS[n + 1], requested, 'EX', ARGV[2])
+redis.call('SET', KEYS[n + 2], table.concat(allocations, ','), 'EX', ARGV[2])
+return { 1, total - requested }
+`;
+
+/**
+ * Compensation rollback Lua script (single-key and bucketed modes).
+ * KEYS[1]: stock:claim:{tenant_id:warehouse_id}:referenceId
+ * KEYS[2]: stock:claim:{tenant_id:warehouse_id}:referenceId:alloc
+ * KEYS[3]: base stock key (no bucket suffix)
  * ARGV[1]: fallbackQuantity
+ * ARGV[2]: base stock key (used to rebuild :b0..:bN bucket keys)
  */
 const ROLLBACK_LUA = `
-local claimed = redis.call('GET', KEYS[2])
-local qtyToRestore = 0
-if claimed then
-  qtyToRestore = tonumber(claimed)
+local claimed = redis.call('GET', KEYS[1])
+local alloc = redis.call('GET', KEYS[2])
+local restored = 0
+if alloc then
+  local idx = 0
+  for token in string.gmatch(alloc, '([^,]+)') do
+    local q = tonumber(token) or 0
+    if q > 0 then
+      local bucketKey = ARGV[2] .. ':b' .. idx
+      if redis.call('EXISTS', bucketKey) == 1 then
+        redis.call('INCRBY', bucketKey, q)
+        restored = restored + q
+      end
+    end
+    idx = idx + 1
+  end
   redis.call('DEL', KEYS[2])
 else
-  qtyToRestore = tonumber(ARGV[1] or 0)
-end
-if qtyToRestore > 0 then
-  local exists = redis.call('EXISTS', KEYS[1])
-  if exists == 1 then
-    redis.call('INCRBY', KEYS[1], qtyToRestore)
+  -- No allocation record: only legacy/single-key claims carry a claim value.
+  -- If the claim key is gone, this rollback already ran; do not restore twice.
+  if claimed then
+    local qtyToRestore = tonumber(claimed) or 0
+    if qtyToRestore > 0 and redis.call('EXISTS', KEYS[3]) == 1 then
+      redis.call('INCRBY', KEYS[3], qtyToRestore)
+      restored = qtyToRestore
+    end
   end
 end
-return qtyToRestore
+redis.call('DEL', KEYS[1])
+return restored
 `;
 
 const INCREMENT_LUA = `
@@ -146,6 +223,15 @@ export class RedisStockGatekeeper {
    * Cluster Safe: Both stockKey and claimKey share the exact hash tag {tenant_id:warehouse_id},
    * preventing cross-slot errors in Redis Cluster sharding deployments.
    */
+  /**
+   * Reads the configured number of stock sub-buckets from the environment.
+   * Defaults to 1 (single-key mode) so bucketed mode is strictly opt-in.
+   */
+  private getConfiguredBucketCount(): number {
+    const raw = Number(process.env.INVENTORY_BUCKET_COUNT ?? 1);
+    return Number.isFinite(raw) && raw > 1 ? Math.floor(raw) : 1;
+  }
+
   async precheckAndClaim(params: {
     itemKey: GatekeeperItemKey;
     quantity: number;
@@ -154,46 +240,119 @@ export class RedisStockGatekeeper {
     bucketCount?: number;
   }): Promise<PrecheckResult> {
     const {
-      bucketCount,
+      bucketCount: requestedBucketCount,
       itemKey,
       quantity,
       referenceId,
       claimTtlSeconds = 60,
     } = params;
+    const bucketCount = requestedBucketCount ?? this.getConfiguredBucketCount();
 
-    if (bucketCount && bucketCount > 1) {
-      const startBucket = Math.floor(Math.random() * bucketCount);
-      let totalAvailableAcrossBuckets = 0;
-
-      for (let i = 0; i < bucketCount; i++) {
-        const bucketIndex = (startBucket + i) % bucketCount;
-        const bucketItemKey: GatekeeperItemKey = { ...itemKey, bucketIndex };
-        const result = await this.precheckAndClaimSingleKey({
-          itemKey: bucketItemKey,
-          quantity,
-          referenceId,
-          claimTtlSeconds,
-        });
-
-        if (result.success) {
-          return result;
-        }
-
-        if (result.reason === "INSUFFICIENT_STOCK") {
-          totalAvailableAcrossBuckets += result.availableQuantity;
-        } else if (result.reason === "ITEM_NOT_FOUND") {
-          return result;
-        }
-      }
-
-      return {
-        success: false,
-        reason: "INSUFFICIENT_STOCK",
-        availableQuantity: totalAvailableAcrossBuckets,
-      };
+    if (bucketCount > 1) {
+      return this.claimAcrossBuckets({
+        itemKey,
+        quantity,
+        referenceId,
+        claimTtlSeconds,
+        bucketCount,
+      });
     }
 
     return this.precheckAndClaimSingleKey(params);
+  }
+
+  /**
+   * Atomically claims stock spread across N sub-buckets.
+   * A reservation larger than one bucket can span multiple buckets in a single
+   * Lua execution (all keys share the {tenant:warehouse} hash slot).
+   */
+  private async claimAcrossBuckets(params: {
+    itemKey: GatekeeperItemKey;
+    quantity: number;
+    referenceId: string;
+    claimTtlSeconds: number;
+    bucketCount: number;
+  }): Promise<PrecheckResult> {
+    const { itemKey, quantity, referenceId, claimTtlSeconds, bucketCount } =
+      params;
+    const bucketKeys = Array.from({ length: bucketCount }, (_, index) =>
+      this.getStockKey({ ...itemKey, bucketIndex: index }),
+    );
+    const claimKey = this.getClaimKey(referenceId, itemKey);
+    const allocKey = `${claimKey}:alloc`;
+
+    assertClusterSlotAlignment([...bucketKeys, claimKey, allocKey], {
+      requireStructuralTag: true,
+      tagPattern: TENANT_WAREHOUSE_TAG_PATTERN,
+    });
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const rawResult = (await evalTenantWarehouseSafe(
+          redis.client,
+          RESERVE_BUCKETS_LUA,
+          bucketKeys.length + 2,
+          ...bucketKeys,
+          claimKey,
+          allocKey,
+          String(quantity),
+          String(claimTtlSeconds),
+          String(bucketCount),
+        )) as [number, number];
+
+        const [code, value] = rawResult;
+
+        if (code === 1) {
+          inventoryMetrics.gatekeeperClaimsTotal.inc();
+          return { success: true, remainingQuantity: value };
+        }
+
+        // Duplicate referenceId: the claim already exists. Do not decrement again.
+        if (code === 2) {
+          return { success: true, remainingQuantity: value };
+        }
+
+        if (code === 0) {
+          inventoryMetrics.gatekeeperFastRejectsTotal.inc();
+          inventoryMetrics.oversellPreventedTotal.inc();
+          return {
+            success: false,
+            reason: "INSUFFICIENT_STOCK",
+            availableQuantity: value,
+          };
+        }
+
+        // Cold cache: one or more buckets are missing. Warm all buckets from DB.
+        const warmUpSuccess = await this.warmUpBucketsFromDatabase(
+          itemKey,
+          bucketCount,
+        );
+        if (!warmUpSuccess) {
+          return { success: false, reason: "ITEM_NOT_FOUND" };
+        }
+      } catch (err) {
+        if (
+          err instanceof CrossSlotValidationError ||
+          err instanceof InvalidHashTagError
+        ) {
+          logger.error(
+            "FATAL: Redis Gatekeeper rejected request due to CROSSSLOT / Hash Tag violation",
+            {
+              error: err.message,
+              stack: err.stack,
+            },
+          );
+          throw err;
+        }
+        logger.warn(
+          "Redis Gatekeeper bucketed precheck failed, falling back to database evaluation",
+          { error: err instanceof Error ? err.message : String(err) },
+        );
+        return { success: true, remainingQuantity: 0 };
+      }
+    }
+
+    return { success: true, remainingQuantity: 0 };
   }
 
   /**
@@ -232,6 +391,11 @@ export class RedisStockGatekeeper {
         if (code === 1) {
           // Success: counter decremented, claim registered
           inventoryMetrics.gatekeeperClaimsTotal.inc();
+          return { success: true, remainingQuantity: value };
+        }
+
+        // Duplicate referenceId: the claim already exists. Do not decrement again.
+        if (code === 2) {
           return { success: true, remainingQuantity: value };
         }
 
@@ -330,11 +494,13 @@ export class RedisStockGatekeeper {
           }
 
           // Cache availableQuantity with a 1-hour rolling TTL
+          // NX keeps a concurrent warm-up or in-flight claim from being overwritten.
           await redis.client.set(
             stockKey,
             String(item.availableQuantity),
             "EX",
             3600,
+            "NX",
           );
           // Keep centralized cache in sync
           await writeCentralizedStockCache(
@@ -361,8 +527,62 @@ export class RedisStockGatekeeper {
   }
 
   /**
+   * Lazily loads ground-truth stock from PostgreSQL and distributes it evenly
+   * across all configured sub-buckets so multi-bucket claims never over-allocate.
+   */
+  private async warmUpBucketsFromDatabase(
+    key: GatekeeperItemKey,
+    bucketCount: number,
+  ): Promise<boolean> {
+    const lockKey = this.getLockKey(key);
+    try {
+      const acquired = await redis.client.set(lockKey, "1", "PX", 2000, "NX");
+      if (acquired === "OK") {
+        try {
+          const bucketKeys = Array.from({ length: bucketCount }, (_, index) =>
+            this.getStockKey({ ...key, bucketIndex: index }),
+          );
+          const existingBuckets = await redis.client.mget(...bucketKeys);
+          if (existingBuckets.some((value) => value !== null)) {
+            // Buckets already exist (initialized or partially claimed). Never
+            // overwrite them with the full DB quantity, which would duplicate stock.
+            return true;
+          }
+          const item = await getInventoryItem(key);
+          if (!item || item.status === "INACTIVE") {
+            return false;
+          }
+          await this.initializeBucketedStock({
+            itemKey: key,
+            totalQuantity: item.availableQuantity,
+            bucketCount,
+          });
+          await writeCentralizedStockCache(
+            key.productId,
+            item.availableQuantity,
+            key.variantId,
+          );
+          return true;
+        } finally {
+          await redis.client.del(lockKey);
+        }
+      }
+      // Another instance is warming the buckets; wait briefly before retrying.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return true;
+    } catch (error) {
+      logger.error("Failed to warm up bucketed inventory gatekeeper cache", {
+        key,
+        bucketCount,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  }
+
+  /**
    * Finalizes a reservation claim upon successful PostgreSQL commit.
-   * Cleans up the temporary claim token.
+   * Cleans up the temporary claim token and its bucket allocation record.
    */
   async finalizeClaim(
     referenceId: string,
@@ -371,7 +591,7 @@ export class RedisStockGatekeeper {
     try {
       if (tagOrKey) {
         const claimKey = this.getClaimKey(referenceId, tagOrKey);
-        await redis.client.del(claimKey);
+        await redis.client.del(claimKey, `${claimKey}:alloc`);
       }
       // Also delete legacy un-tagged key if present
       const legacyKey = redis.keys.namespace("stock", "claim", referenceId);
@@ -395,16 +615,36 @@ export class RedisStockGatekeeper {
     const { itemKey, referenceId, quantity } = params;
     const stockKey = this.getStockKey(itemKey);
     const claimKey = this.getClaimKey(referenceId, itemKey);
+    const allocKey = `${claimKey}:alloc`;
+    // In bucketed mode, base `stockKey` has no matching key in Redis. Restore
+    // the fallback quantity to bucket 0 when the allocation record is missing.
+    const bucketCount =
+      typeof itemKey.bucketIndex === "number"
+        ? 1
+        : this.getConfiguredBucketCount();
+    const fallbackStockKey =
+      bucketCount > 1
+        ? this.getStockKey({ ...itemKey, bucketIndex: 0 })
+        : stockKey;
 
     try {
+      assertClusterSlotAlignment(
+        [claimKey, allocKey, stockKey, fallbackStockKey],
+        {
+          requireStructuralTag: true,
+          tagPattern: TENANT_WAREHOUSE_TAG_PATTERN,
+        },
+      );
       inventoryMetrics.gatekeeperRollbacksTotal.inc();
       await evalTenantWarehouseSafe(
         redis.client,
         ROLLBACK_LUA,
-        2,
-        stockKey,
+        3,
         claimKey,
+        allocKey,
+        fallbackStockKey,
         String(quantity),
+        stockKey,
       );
       logger.info("Rolled back Redis gatekeeper stock claim", {
         itemKey,
@@ -434,23 +674,43 @@ export class RedisStockGatekeeper {
     quantity: number,
   ): Promise<void> {
     if (quantity <= 0) return;
-    const stockKey = this.getStockKey(key);
+    const bucketCount =
+      typeof key.bucketIndex === "number" ? 1 : this.getConfiguredBucketCount();
 
     try {
-      const updatedStock = (await evalTenantWarehouseSafe(
-        redis.client,
-        INCREMENT_LUA,
-        1,
-        stockKey,
-        String(quantity),
-      )) as number;
-
-      if (updatedStock >= 0) {
-        await writeCentralizedStockCache(
-          key.productId,
-          updatedStock,
-          key.variantId,
+      // Bucketed mode: restore into the first existing bucket so total stock is conserved.
+      for (let index = 0; index < bucketCount; index++) {
+        const stockKey = this.getStockKey(
+          bucketCount > 1 ? { ...key, bucketIndex: index } : key,
         );
+        const updatedStock = (await evalTenantWarehouseSafe(
+          redis.client,
+          INCREMENT_LUA,
+          1,
+          stockKey,
+          String(quantity),
+        )) as number;
+
+        if (updatedStock >= 0) {
+          let totalStock = updatedStock;
+          if (bucketCount > 1) {
+            const values = await redis.client.mget(
+              ...Array.from({ length: bucketCount }, (_, i) =>
+                this.getStockKey({ ...key, bucketIndex: i }),
+              ),
+            );
+            totalStock = values.reduce(
+              (sum, value) => sum + (Number(value) || 0),
+              0,
+            );
+          }
+          await writeCentralizedStockCache(
+            key.productId,
+            totalStock,
+            key.variantId,
+          );
+          return;
+        }
       }
     } catch (error) {
       if (
@@ -474,9 +734,19 @@ export class RedisStockGatekeeper {
     key: GatekeeperItemKey,
     quantity: number,
   ): Promise<void> {
-    const stockKey = this.getStockKey(key);
+    const bucketCount =
+      typeof key.bucketIndex === "number" ? 1 : this.getConfiguredBucketCount();
     try {
-      await redis.client.set(stockKey, String(quantity), "EX", 3600);
+      if (bucketCount > 1) {
+        await this.initializeBucketedStock({
+          itemKey: key,
+          totalQuantity: quantity,
+          bucketCount,
+        });
+      } else {
+        const stockKey = this.getStockKey(key);
+        await redis.client.set(stockKey, String(quantity), "EX", 3600);
+      }
       await writeCentralizedStockCache(key.productId, quantity, key.variantId);
     } catch (error) {
       logger.warn("Failed to set Redis gatekeeper stock counter", {
@@ -491,9 +761,20 @@ export class RedisStockGatekeeper {
    * Invalidates the stock counter in Redis (forces lazy reload on next reservation).
    */
   async invalidateCounter(key: GatekeeperItemKey): Promise<void> {
-    const stockKey = this.getStockKey(key);
+    const bucketCount =
+      typeof key.bucketIndex === "number" ? 1 : this.getConfiguredBucketCount();
     try {
-      await redis.client.del(stockKey);
+      if (bucketCount > 1) {
+        const keys = [
+          this.getStockKey(key),
+          ...Array.from({ length: bucketCount }, (_, index) =>
+            this.getStockKey({ ...key, bucketIndex: index }),
+          ),
+        ];
+        await redis.client.del(...keys);
+      } else {
+        await redis.client.del(this.getStockKey(key));
+      }
     } catch (error) {
       logger.warn("Failed to invalidate Redis gatekeeper stock counter", {
         key,

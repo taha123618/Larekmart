@@ -3,6 +3,7 @@ import {
   acquireIdempotencyLock,
   commitIdempotencyResponse,
   releaseIdempotencyLock,
+  computeRequestHash,
   type IdempotentResponse,
 } from "@repo/redis";
 import { stateRedis } from "../utils/redis.js";
@@ -50,6 +51,7 @@ export function idempotencyMiddleware(
     const idempotencyKey = stateRedis.keys.simple(
       `${prefix}${identity}:${rawKey.trim()}`,
     );
+    const requestHash = computeRequestHash(ctx.request.body ?? {});
 
     const lockResult = await acquireIdempotencyLock(
       stateRedis.client,
@@ -57,6 +59,7 @@ export function idempotencyMiddleware(
       {
         lockTtlMs: options.lockTtlMs ?? 10000,
         retentionTtlSec: options.retentionTtlSec ?? 86400,
+        requestHash,
       },
     );
 
@@ -71,7 +74,7 @@ export function idempotencyMiddleware(
     if (lockResult.status === "conflict") {
       ctx.status = 409;
       ctx.body = {
-        message: "A mutation with this Idempotency-Key is currently in-flight",
+        message: lockResult.message,
         statusCode: 409,
         idempotencyKey: rawKey,
       };
@@ -84,6 +87,7 @@ export function idempotencyMiddleware(
       return;
     }
 
+    const ownerToken = lockResult.ownerToken;
     try {
       await next();
 
@@ -99,13 +103,19 @@ export function idempotencyMiddleware(
           responsePayload,
           {
             retentionTtlSec: options.retentionTtlSec ?? 86400,
+            ownerToken,
+            requestHash,
           },
         );
       } else {
-        await releaseIdempotencyLock(stateRedis.client, idempotencyKey);
+        await releaseIdempotencyLock(stateRedis.client, idempotencyKey, {
+          ownerToken,
+        });
       }
     } catch (error) {
-      await releaseIdempotencyLock(stateRedis.client, idempotencyKey);
+      await releaseIdempotencyLock(stateRedis.client, idempotencyKey, {
+        ownerToken,
+      });
       throw error;
     }
   };

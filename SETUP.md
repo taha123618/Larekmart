@@ -43,10 +43,10 @@ two copies fails to start, and Grafana shows "No data".
 
 ## 3. MinIO bucket initializer & key local ports
 
-`docker-compose.rootprint.yml` uses `quay.io/minio/mc:latest` for
-`minio-init-buckets` (replacing the deprecated Docker Hub `minio/mc:latest`
-repository), so `docker compose up -d --build` pulls and provisions the
-`quickwit-indexes`, `quickwit-metastore`, and `media` buckets automatically.
+`docker-compose.rootprint.yml` uses `cgr.dev/chainguard/minio-client:latest`
+for `minio-init-buckets` (a maintained, non-deprecated MinIO client image), so
+`docker compose up -d --build` pulls and provisions the `quickwit-indexes`,
+`quickwit-metastore`, and `media` buckets automatically.
 
 Key loopback ports bound to `127.0.0.1` by default:
 

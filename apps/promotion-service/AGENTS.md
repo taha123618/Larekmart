@@ -29,7 +29,7 @@ Node.js (TypeScript strict) + Hono 4 promotion engine microservice: centralized 
 - Concurrency & Flash-Sale Invariants:
   - `ReservationRepository.createReservation` locks the promotion rule row via `FOR UPDATE` within the transaction and calculates `totalUsage = lockedRule.usageCount + activeUnexpiredReservations` against `globalLimit` to eliminate flash-sale overselling.
   - Per-customer usage limits (`maxPerCustomer`) account for both historical redemptions and active unexpired reservations.
-  - State-mutating routes support the `Idempotency-Key` header with in-flight conflict rejection (409) and transparent replay caching (201/200).
+  - State-mutating routes support the `Idempotency-Key` header with in-flight conflict rejection (409) and transparent replay caching (201/200). The key is bound to the request payload via `computeRequestHash()`; replaying a key with a different body is rejected as a conflict.
 - `src/observability/` — Prometheus metrics and structured Pino logger via `@repo/monitoring`.
 - `src/workers/` — `reservation-expiry.worker.ts`: periodically releases abandoned reservations whose TTL expired.
 

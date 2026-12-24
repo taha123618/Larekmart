@@ -4,6 +4,7 @@ import {
   acquireIdempotencyLock,
   commitIdempotencyResponse,
   releaseIdempotencyLock,
+  computeRequestHash,
 } from "../src/idempotency.js";
 
 // Mock Redis client for unit testing idempotency primitives
@@ -127,6 +128,45 @@ async function runIdempotencyTests(): Promise<void> {
   }
   console.log(
     "  ✓ HTTP mutation idempotency lock, commit, and replay verified",
+  );
+
+  // 4b. Request payload hash binding: same payload replays, different payload is rejected
+  console.log("\n4b. Testing request payload hash binding...");
+  assert.equal(
+    computeRequestHash({ a: 1, b: 2 }),
+    computeRequestHash({ b: 2, a: 1 }),
+    "Request hash must be stable across key order",
+  );
+  const hashLock = await acquireIdempotencyLock(mockRedis, "idemp_hash_001", {
+    requestHash: "hash-a",
+  });
+  assert.equal(hashLock.status, "acquired");
+  await commitIdempotencyResponse(
+    mockRedis,
+    "idemp_hash_001",
+    { statusCode: 201, body: { ok: true } },
+    { requestHash: "hash-a" },
+  );
+  const sameHashReplay = await acquireIdempotencyLock(
+    mockRedis,
+    "idemp_hash_001",
+    { requestHash: "hash-a" },
+  );
+  assert.equal(
+    sameHashReplay.status,
+    "replayed",
+    "Same payload hash must replay the cached response",
+  );
+  const mismatch = await acquireIdempotencyLock(mockRedis, "idemp_hash_001", {
+    requestHash: "hash-b",
+  });
+  assert.equal(
+    mismatch.status,
+    "conflict",
+    "Different payload with the same Idempotency-Key must be rejected",
+  );
+  console.log(
+    "  ✓ Same payload replays; reused key with a different payload is rejected",
   );
 
   // 5. Lock release
