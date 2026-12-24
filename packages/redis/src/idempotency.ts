@@ -62,6 +62,30 @@ export function computeRequestHash(payload: unknown): string {
 }
 
 /**
+ * Atomically reclaims a corrupt/unparseable idempotency record. Only overwrites
+ * the key when its current value cannot be decoded as JSON.
+ *
+ * KEYS[1]: lock key
+ * ARGV[1]: new in-progress payload JSON
+ * ARGV[2]: lock TTL in ms
+ *
+ * Returns 1 if reclaimed, 0 otherwise.
+ */
+const RECLAIM_CORRUPT_LOCK_LUA = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then
+  redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
+  return 1
+end
+local ok = pcall(cjson.decode, raw)
+if not ok then
+  redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
+  return 1
+end
+return 0
+`;
+
+/**
  * Atomically reclaims an in-progress lock only if it is still stale at the
  * moment of execution. Prevents two concurrent callers from both reclaiming
  * the same stale lock (TOCTOU race).
@@ -216,9 +240,35 @@ export async function acquireIdempotencyLock(
     try {
       parsed = JSON.parse(raw);
     } catch {
-      // Overwrite corrupted payload with fresh auto-expiring lease
-      await client.set(key, JSON.stringify(inProgressPayload), "PX", lockTtlMs);
-      return { status: "acquired", ownerToken };
+      // Corrupt payload: atomically reclaim only if the record is still
+      // unparseable, so two concurrent callers cannot both overwrite it.
+      if (supportsEval(client)) {
+        const reclaimed = Number(
+          await client.eval(
+            RECLAIM_CORRUPT_LOCK_LUA,
+            1,
+            key,
+            JSON.stringify(inProgressPayload),
+            String(lockTtlMs),
+          ),
+        );
+        if (reclaimed === 1) {
+          return { status: "acquired", ownerToken };
+        }
+        return {
+          status: "conflict",
+          message:
+            "A mutation with this Idempotency-Key is currently in-flight",
+        };
+      } else {
+        await client.set(
+          key,
+          JSON.stringify(inProgressPayload),
+          "PX",
+          lockTtlMs,
+        );
+        return { status: "acquired", ownerToken };
+      }
     }
 
     // 3. Transparent replay for completed mutations
@@ -362,6 +412,74 @@ export async function releaseIdempotencyLock(
 
     const deleted = await client.del(key);
     return deleted > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Renews the TTL of an in-progress idempotency lock, but only when the caller
+ * still owns it. Prevents a long-running mutation from losing its lease.
+ *
+ * KEYS[1]: lock key
+ * ARGV[1]: owner token
+ * ARGV[2]: new lock TTL in ms
+ *
+ * Returns 1 if renewed, 0 otherwise.
+ */
+const RENEW_LEASE_LUA = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then
+  return 0
+end
+local ok, rec = pcall(cjson.decode, raw)
+if not ok then
+  return 0
+end
+if rec.state ~= 'IN_PROGRESS' then
+  return 0
+end
+if rec.token ~= ARGV[1] then
+  return 0
+end
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
+return 1
+`;
+
+/**
+ * Renews the in-progress lease TTL for an idempotency key owned by `ownerToken`.
+ * Returns true if the lease was renewed, false otherwise (lost ownership or not in progress).
+ */
+export async function renewIdempotencyLease(
+  client: Redis,
+  key: string,
+  ownerToken: string,
+  lockTtlMs: number = DEFAULT_LOCK_TTL_MS,
+): Promise<boolean> {
+  try {
+    if (supportsEval(client)) {
+      const renewed = Number(
+        await client.eval(
+          RENEW_LEASE_LUA,
+          1,
+          key,
+          ownerToken,
+          String(lockTtlMs),
+        ),
+      );
+      return renewed === 1;
+    }
+    // Fallback: only renew if the key still exists (best-effort, no ownership check).
+    const raw = await client.get(key);
+    if (!raw) return false;
+    try {
+      const parsed = JSON.parse(raw) as StoredIdempotencyRecord;
+      if (parsed.token !== ownerToken) return false;
+    } catch {
+      return false;
+    }
+    const res = await client.pexpire(key, lockTtlMs);
+    return res === 1;
   } catch {
     return false;
   }

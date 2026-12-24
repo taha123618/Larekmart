@@ -188,6 +188,8 @@ export class RedisStockGatekeeper {
   /**
    * Deterministic cluster claim key blueprint:
    * stock:claim:{tenant_id:warehouse_id}:referenceId
+   * When scoped by an item key, the claim key also includes the product/variant
+   * identity so two SKUs cannot share one claim key.
    * Shares the exact same hash tag {tag} as getStockKey, guaranteeing execution on the identical cluster slot.
    */
   public getClaimKey(
@@ -198,7 +200,11 @@ export class RedisStockGatekeeper {
       typeof tagOrKey === "string"
         ? this.getClusterHashTag(tagOrKey)
         : this.getClusterHashTag(tagOrKey.warehouseId, tagOrKey.tenantId);
-    return `stock:claim:${tag}:${referenceId}`;
+    const identity =
+      typeof tagOrKey !== "string"
+        ? `:${tagOrKey.productId}:${tagOrKey.variantId}`
+        : "";
+    return `stock:claim:${tag}${identity}:${referenceId}`;
   }
 
   /**

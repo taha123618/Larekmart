@@ -681,7 +681,7 @@ Before designing or modifying cross-service flows, consult the authoritative pla
 - **[Daraz-Scale Production Readiness](docs/plans/daraz-scale-production-readiness.md)**: Multi-DB dual-ACK Saga, PgBouncer pooling, ring-buffer analytics.
 - **[Transactional Outbox Pattern](docs/plans/transactional-outbox-order-service.md)**: Dual-write atomicity and recovery sweepers.
 - **[Chaos Engineering & Rate Limiting](docs/plans/chaos-engineering-and-rate-limiting-guardrails.md)**: Chaos Mesh CRDs and parallel mixed-traffic resilience.
-- **[Distributed Mutation Idempotency](docs/plans/distributed-mutation-idempotency-key.md)**: IETF `Idempotency-Key` and Redis lease locking with owner-token fencing and `requestHash` payload binding across order, cart, pricing, promotion, return, support, and tax services.
+- **[Distributed Mutation Idempotency](docs/plans/distributed-mutation-idempotency-key.md)**: IETF `Idempotency-Key` and Redis lease locking with owner-token fencing, owner-fenced lease renewal (`renewIdempotencyLease`), and `requestHash` payload binding across order, cart, pricing, promotion, return, support, and tax services.
 - Full directory index: [`docs/plans/README.md`](docs/plans/README.md).
 
 ## 9. Definition of done

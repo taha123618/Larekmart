@@ -33,6 +33,7 @@ Larekmart strictly separates volatile cache workloads from durable state workloa
 - **Distributed Mutation Idempotency & Rate Limiting**:
   - `checkRateLimit`, `acquireIdempotencyLock`, `commitIdempotencyResponse`, `releaseIdempotencyLock`, `claimEventIdempotency`.
   - Owner-token fencing (`{ ownerToken }`) and payload binding via `computeRequestHash()` / `{ requestHash }` so a reused key with a different body is rejected as a conflict.
+  - Lease renewal via `renewIdempotencyLease` (owner-fenced, Lua `PEXPIRE`) so long-running in-progress mutations keep their lease alive.
 - **Distributed Cluster Locking, Redlock & Leader Election**:
   - `acquireClusterLock`, `releaseClusterLock`, `renewClusterLock`, `withClusterLock`, `acquireRedlockConsensus`, `DistributedLeaderElector` (fail-closed atomic Redis `INCR` fencing tokens — never wall-clock `Date.now()`).
 - **Cluster Sharding & Read-Your-Writes (RYW / WAL LSN)**:

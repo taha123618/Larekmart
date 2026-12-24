@@ -244,14 +244,15 @@ export function checkoutScenario() {
   const duration = Date.now() - started;
   checkoutLatency.add(duration);
 
-  // 201 = created; 409 = idempotent replay / in-flight conflict (acceptable);
-  // 400 = validation mismatch (acceptable under partial quote data).
-  const ok =
+  // The quote step must succeed (200/201) and the order step must be an
+  // accepted or replayed result (200/201/409). A failed quote must fail the
+  // iteration even if the order step also fails.
+  const quoteOk = quoteRes.status === 200 || quoteRes.status === 201;
+  const orderOk =
     orderRes.status === 201 ||
     orderRes.status === 409 ||
-    orderRes.status === 200 ||
-    quoteRes.status === 200 ||
-    quoteRes.status === 201;
+    orderRes.status === 200;
+  const ok = quoteOk && orderOk;
   unexpectedErrorRate.add(!ok);
   check(orderRes, {
     "checkout order step did not 5xx": (r) => r.status < 500,

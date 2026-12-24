@@ -90,6 +90,7 @@ export {
   acquireIdempotencyLock,
   commitIdempotencyResponse,
   releaseIdempotencyLock,
+  renewIdempotencyLease,
   claimEventIdempotency,
   computeRequestHash,
   DEFAULT_LOCK_TTL_MS,

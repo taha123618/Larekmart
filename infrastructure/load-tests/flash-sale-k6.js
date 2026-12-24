@@ -26,6 +26,8 @@ const HMAC_SECRET =
 const claimsAcceptedCounter = new Counter("flash_sale_claims_accepted");
 const fastRejectsCounter = new Counter("flash_sale_fast_rejects_409");
 const oversellViolationsCounter = new Counter("flash_sale_oversell_violations");
+// Per-VU tracking of order ids to detect duplicate order creation within a VU.
+const seenOrderIds = new Set();
 const duplicateOrderViolationsCounter = new Counter(
   "flash_sale_duplicate_order_violations",
 );
@@ -272,6 +274,21 @@ export default function () {
     return;
   }
 
+  // Detect duplicate order creation within this VU (cross-VU detection requires
+  // backend reconciliation; see teardown()).
+  try {
+    const orderBody = JSON.parse(orderRes.body);
+    const orderId =
+      orderBody._id || orderBody.id || (orderBody.data && orderBody.data.id);
+    if (orderId) {
+      if (seenOrderIds.has(orderId)) {
+        duplicateOrderViolationsCounter.add(1);
+      } else {
+        seenOrderIds.add(orderId);
+      }
+    }
+  } catch (_) {}
+
   // --------------------------------------------------------------------------
   // STEP 4: Idempotency Replay Verification
   // Re-submitting identical payload with identical x-idempotency-key must return
@@ -296,4 +313,29 @@ export default function () {
 
   successRate.add(true);
   sleep(0.05); // Tiny throttle between iterations per VU
+}
+
+// ============================================================================
+// Teardown: best-effort reconciliation against durable data.
+// Cross-VU duplicate/order and oversell detection cannot be done inside the VU
+// scope, so this runs once at the end. It queries the inventory availability
+// endpoint and increments the violation counters if stock went negative.
+// ============================================================================
+export function teardown(data) {
+  try {
+    const res = http.get(
+      `${GATEWAY_URL}/api/v1/inventory/${HOT_PRODUCT_ID}/availability?warehouseId=${WAREHOUSE_ID}`,
+    );
+    if (res.status === 200) {
+      const body = JSON.parse(res.body);
+      const available = Number(
+        body.available ?? body.stock ?? (body.data && body.data.available) ?? 0,
+      );
+      if (available < 0) {
+        oversellViolationsCounter.add(1);
+      }
+    }
+  } catch (_) {
+    // Reconciliation is best-effort; a failure here does not invalidate the run.
+  }
 }

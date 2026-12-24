@@ -3,6 +3,7 @@ import {
   acquireIdempotencyLock,
   commitIdempotencyResponse,
   releaseIdempotencyLock,
+  renewIdempotencyLease,
   computeRequestHash,
   type IdempotentResponse,
 } from "@repo/redis";
@@ -95,6 +96,14 @@ export async function executeWithIdempotency<T>(
 
   // Lock acquired: execute mutation handler with lock owner token for fencing
   const ownerToken = lockResult.ownerToken;
+  const lockTtlMs = options.lockTtlMs ?? 10000;
+  // Renew the lease while the handler runs so a long-running mutation does not
+  // lose its lock and allow a second request to begin the same operation.
+  const renewalInterval = Math.max(1000, Math.floor(lockTtlMs / 2));
+  const renewalTimer = setInterval(() => {
+    void renewIdempotencyLease(redis.client, redisKey, ownerToken, lockTtlMs);
+  }, renewalInterval);
+
   try {
     const result = await handler();
 
@@ -123,8 +132,10 @@ export async function executeWithIdempotency<T>(
       );
     }
 
+    clearInterval(renewalTimer);
     return reply.status(result.statusCode).send(result.data);
   } catch (error: unknown) {
+    clearInterval(renewalTimer);
     // Release lock so client can legitimately retry the failed mutation
     await releaseIdempotencyLock(redis.client, redisKey, { ownerToken });
     if (

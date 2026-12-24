@@ -89,6 +89,7 @@ It consumes `payment.successful` to create orders and publishes `order.created` 
   - Completed execution caches `{ statusCode, body }` with 24h TTL; subsequent retries transparently replay the response with `Idempotent-Replayed: true` without duplicating database writes or Kafka events.
   - Handler errors release the lock, allowing legitimate retries.
   - The key is bound to the request payload via `computeRequestHash()`; replaying a key with a different body is rejected as a conflict.
+  - The lock lease is renewed with owner-token-fenced `renewIdempotencyLease` while the handler runs, so a long-running mutation cannot lose its lock.
 
 ## Error handling
 

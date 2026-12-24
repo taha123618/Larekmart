@@ -71,6 +71,7 @@ This document is the authoritative standard for all engineering practices, archi
    - High-impact state-mutating HTTP requests (e.g., checkout mutations, order creations, payments) must enforce client-supplied `Idempotency-Key` headers.
    - Mutual exclusion must be acquired via Redis atomic leases (`acquireIdempotencyLock`) to prevent duplicate writes and safely replay cached responses with `Idempotent-Replayed: true`.
    - Replaying a key with a different request body must be rejected as a conflict. Bind the key to the payload with `computeRequestHash()` and `{ requestHash }` (see `docs/plans/distributed-mutation-idempotency-key.md`).
+   - Long-running in-progress mutations must renew their lease with owner-token-fenced renewal (`renewIdempotencyLease`) so a slow operation cannot lose its lock while still running.
 7. **Thundering Herd Shielding (`SingleFlight`)**:
    - Aggregation routes and high-velocity read endpoints prone to cache misses must coalesce concurrent in-flight promises via `SingleFlightGroup` before initiating downstream network fetches.
 

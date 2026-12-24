@@ -1,6 +1,6 @@
 # Larekmart Flash-Sale Load Testing & Saga Benchmark
 
-High-throughput distributed load testing suite designed with [k6](https://k6.io/) to benchmark Larekmart's **50,000+ RPS Flash-Sale Architecture**:
+High-throughput distributed load testing suite designed with [k6](https://k6.io/). The **50,000+ RPS** figure is a design target, not a measured result. The default run uses `SCALE_FACTOR=0.1` (~280 scheduled iteration starts per second); scale factor 1.0 targets ~2,800 iteration starts per second.
 
 - **Pricing Service**: Zero-DB cryptographic HMAC-signed price quote generation (`/api/v1/prices/quote`).
 - **Inventory Service**: Atomic Redis Lua stock gatekeeper & bucket partitioning (`/api/v1/inventory/reservations`).
