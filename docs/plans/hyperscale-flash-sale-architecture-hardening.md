@@ -59,10 +59,11 @@ flowchart TD
 2. **Fast-Path Redis Claim**: Executes `redisStockGatekeeper.precheckAndClaim()` via atomic Lua script.
    - If stock is depleted, returns `409 Conflict` immediately in **<0.5ms** without touching PostgreSQL.
    - If stock is available, decrements the Redis stock counter and registers a claim lock with a 15-minute TTL.
-3. **Immediate Acknowledgement**: Responds to the caller with `HTTP 202 Accepted`:
+3. **Immediate Acknowledgement**: Responds to the caller with `HTTP 202 Accepted`
+   (`ACCEPTED` = queued, not persisted; only step 5 creates the reservation):
    ```json
    {
-     "status": "RESERVED",
+     "status": "ACCEPTED",
      "referenceId": "res_8f9a2b1c",
      "productId": 101,
      "variantId": "var_red_l",

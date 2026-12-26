@@ -1,4 +1,4 @@
-import type { Redis } from "ioredis";
+import type { RedisClient } from "./types.js";
 
 // ─── Redis HyperLogLog Helpers (PFADD / PFCOUNT / PFMERGE) ────────────────────
 
@@ -7,7 +7,7 @@ import type { Redis } from "ioredis";
  * Returns `true` if the HyperLogLog cardinality estimate changed, `false` otherwise.
  */
 export async function hllAdd(
-  client: Redis,
+  client: RedisClient,
   key: string,
   elements: string | string[],
   ttlSeconds?: number,
@@ -29,7 +29,7 @@ export async function hllAdd(
  * Returns the approximate unique cardinality across one or more Redis HyperLogLog keys.
  */
 export async function hllCount(
-  client: Redis,
+  client: RedisClient,
   ...keys: string[]
 ): Promise<number> {
   if (keys.length === 0) return 0;
@@ -44,7 +44,7 @@ export async function hllCount(
  * Merges multiple Redis HyperLogLog keys into `destKey` (e.g. daily keys into a weekly rollup).
  */
 export async function hllMerge(
-  client: Redis,
+  client: RedisClient,
   destKey: string,
   ...sourceKeys: string[]
 ): Promise<boolean> {

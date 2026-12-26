@@ -19,7 +19,8 @@ Scope rules for AI coding agents working in this package.
 - A **distributed leader election framework** (`DistributedLeaderElector` / `LeaderElection`) ensuring exactly one active replica executes background singletons (e.g., outbox sweepers) with auto-renew heartbeats, monotonically increasing `fencingToken` guards, and automatic standby failover
 - **Cluster Sharding & Hash-Tag Validation** (`assertClusterSlotAlignment`, `extractHashTag`, `CrossSlotValidationError`) ensuring multi-key Redis transactions pin to identical CRC16 hash slots (e.g. `{tenant_id:warehouse_id}`) in clustered topologies
 - **Read-Your-Writes Consistency Leases & Dynamic WAL LSN Tracking** (`markReadYourWrites`, `isReadYourWritesActive`, `clearReadYourWrites`, `markReadYourWritesWithLSN`, `getSessionLSN`, `parseLSN`, `DEFAULT_RYW_TTL_MS`) enabling temporary session leases and PostgreSQL WAL LSN tracking that force primary database reads and bypass asynchronous replica lag when drift is detected
-- The re-exported ioredis `Redis` client type
+- **Redis Cluster, Sentinel and single-node connections.** `createRedisClient` returns an ioredis `Cluster` when `clusterNodes` (env: `REDIS_CLUSTER_NODES`) is set, a Sentinel-backed `Redis` when `sentinels` is set, and a plain `Redis` otherwise. Helpers take the shared `RedisClient = Redis | Cluster` union.
+- The re-exported ioredis `Redis` and `Cluster` client types
 
 ## 2. What belongs here
 

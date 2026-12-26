@@ -12,16 +12,30 @@ bottlenecks. Every section lists the owning manifests/code and how to verify it.
 - **Invariant**: `availableQuantity + reservedQuantity + soldQuantity = quantity`
   is preserved per SKU; each shard claim/rollback is a single-key Lua script,
   and duplicate `claimId`s are idempotent.
+- **Claim lifecycle**: a claim is `CLAIMED` (stock deducted, indexed by deadline
+  in `<quotaKey>:claims`) and becomes terminal on `finalize` (persisted as a
+  sale, never compensated) or on `rollback` (stock restored). Expired unpersisted
+  claims give their stock back: the claim, stock-sync, and explicit
+  `releaseExpiredClaims()` paths sweep the index before they touch the counter,
+  so an abandoned claim cannot keep stock unavailable.
+- **Claim-safe sync**: `setStockCounter()` applies the database target minus the
+  units still held by active claims per shard.
 - **Verify**: `pnpm --filter inventory-service test` (covers
-  `tests/quota-stock-allocator.test.ts` and
-  `tests/gatekeeper-claim-lifecycle.test.ts`).
+  `tests/quota-stock-allocator.test.ts`, `tests/quota-claim-expiry.test.ts`
+  against real Redis, and `tests/gatekeeper-claim-lifecycle.test.ts`).
 
 ## 2. Redis topology: cache cluster + State Sentinel HA
 
-| Plane | Endpoint env                                | Manifest                                                 | Policy                                                   |
-| ----- | ------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------- |
-| Cache | `REDIS_URL` / `REDIS_CACHE_URL`             | `infrastructure/kubernetes/base/data/redis-cluster.yaml` | 6-node Redis Cluster (3 primaries + 3 replicas), LRU/LFU |
-| State | `REDIS_STATE_URL` / `REDIS_STATE_SENTINELS` | `infrastructure/kubernetes/base/data/redis-state.yaml`   | 3 pods + Sentinel sidecars, `noeviction`, AOF            |
+| Plane | Endpoint env                    | Manifest                                                 | Policy                                                   |
+| ----- | ------------------------------- | -------------------------------------------------------- | -------------------------------------------------------- |
+| Cache | `REDIS_URL` / `REDIS_CACHE_URL` | `infrastructure/kubernetes/base/data/redis-cluster.yaml` | 6-node Redis Cluster (3 primaries + 3 replicas), LRU/LFU |
+
+> **Note**: `@repo/redis` builds an ioredis `Cluster` when `REDIS_CLUSTER_NODES`
+> is set (it is not set in the shared configmaps). Application traffic still
+> uses `redis-master`. Before a deployment opts in, its multi-key commands must
+> use `{hashTag}` keys, otherwise they fail with `CROSSSLOT`. See
+> `docs/HYPERSCALE-READINESS-GAPS.md` § 1.5.
+> | State | `REDIS_STATE_URL` / `REDIS_STATE_SENTINELS` | `infrastructure/kubernetes/base/data/redis-state.yaml` | 3 pods + Sentinel sidecars, `noeviction`, AOF |
 
 - `@repo/redis` (`packages/redis/src/client.ts`) resolves Sentinel addresses
   from `REDIS_STATE_SENTINELS` + `REDIS_STATE_SENTINEL_NAME` (default

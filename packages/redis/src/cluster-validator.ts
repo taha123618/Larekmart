@@ -1,4 +1,4 @@
-import type { Redis } from "ioredis";
+import type { RedisClient } from "./types.js";
 import {
   calculateClusterSlot,
   createClusterHashTag,
@@ -159,7 +159,7 @@ export function assertClusterSlotAlignment(
  * before sending the EVAL command to the Redis server.
  */
 export async function evalClusterSafe(
-  client: Redis,
+  client: RedisClient,
   script: string,
   numKeys: number,
   ...args: (string | number)[]
@@ -181,7 +181,7 @@ export async function evalClusterSafe(
  * across multi-tenant shards.
  */
 export async function evalTenantWarehouseSafe(
-  client: Redis,
+  client: RedisClient,
   script: string,
   numKeys: number,
   ...args: (string | number)[]

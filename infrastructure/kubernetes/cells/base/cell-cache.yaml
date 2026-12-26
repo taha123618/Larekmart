@@ -195,3 +195,18 @@ spec:
       targetPort: 6379
   selector:
     app.kubernetes.io/name: cell-redis-state
+---
+# Cache plane carries two pods; keep one serving during a node drain.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cell-redis-cache-pdb
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-redis-cache
+    larekmart.io/component: cell-cache
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cell-redis-cache

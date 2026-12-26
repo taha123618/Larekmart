@@ -1,4 +1,4 @@
-import type { Redis } from "ioredis";
+import type { RedisClient } from "./types.js";
 
 /**
  * Generic typed cache helpers.
@@ -38,7 +38,7 @@ export type CacheReadResult<T> =
  * unavailable. Prefer this over a plain `GET` anywhere the outcome is measured.
  */
 export async function cacheRead<T>(
-  client: Redis,
+  client: RedisClient,
   key: string,
 ): Promise<CacheReadResult<T>> {
   let raw: string | null;
@@ -77,7 +77,7 @@ export async function cacheRead<T>(
  *                     for ephemeral cache data).
  */
 export async function cacheSet<T>(
-  client: Redis,
+  client: RedisClient,
   key: string,
   value: T,
   ttlSeconds: number,
@@ -98,7 +98,7 @@ export async function cacheSet<T>(
  * Deletes a single key.  Returns `true` if the key existed, `false` otherwise
  * (including when Redis is unreachable).
  */
-export async function cacheDel(client: Redis, key: string): Promise<boolean> {
+export async function cacheDel(client: RedisClient, key: string): Promise<boolean> {
   try {
     const count = await client.del(key);
     return count > 0;
@@ -114,7 +114,7 @@ export async function cacheDel(client: Redis, key: string): Promise<boolean> {
  * @returns The new counter value, or `null` on error.
  */
 export async function cacheIncr(
-  client: Redis,
+  client: RedisClient,
   key: string,
   ttlSeconds?: number,
 ): Promise<number | null> {
@@ -135,7 +135,7 @@ export async function cacheIncr(
  * @returns `true` if the key exists and the TTL was updated, `false` otherwise.
  */
 export async function cacheExpire(
-  client: Redis,
+  client: RedisClient,
   key: string,
   ttlSeconds: number,
 ): Promise<boolean> {
@@ -177,7 +177,7 @@ export async function cacheExpire(
  * @returns           - The new version number.
  */
 export async function bumpNamespaceVersion(
-  client: Redis,
+  client: RedisClient,
   versionKey: string,
   fallback: { value: number },
 ): Promise<number> {
@@ -211,7 +211,7 @@ export async function bumpNamespaceVersion(
  * @returns The version stored in Redis, or `fallback.value` on error.
  */
 export async function getNamespaceVersion(
-  client: Redis,
+  client: RedisClient,
   versionKey: string,
   fallback: { value: number },
 ): Promise<number> {

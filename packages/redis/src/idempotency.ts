@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { Redis } from "ioredis";
+import type { RedisClient } from "./types.js";
 
 export type IdempotencyState = "IN_PROGRESS" | "COMPLETED";
 
@@ -204,7 +204,7 @@ end
 return 0
 `;
 
-function supportsEval(client: Redis): boolean {
+function supportsEval(client: RedisClient): boolean {
   return typeof (client as unknown as { eval?: unknown }).eval === "function";
 }
 
@@ -218,7 +218,7 @@ function supportsEval(client: Redis): boolean {
  * - Returns `status: "error"` if Redis is unreachable.
  */
 export async function acquireIdempotencyLock(
-  client: Redis,
+  client: RedisClient,
   key: string,
   options: IdempotencyOptions = {},
 ): Promise<AcquireLockResult> {
@@ -375,7 +375,7 @@ export async function acquireIdempotencyLock(
  * if the caller still owns the in-progress lock.
  */
 export async function commitIdempotencyResponse(
-  client: Redis,
+  client: RedisClient,
   key: string,
   response: IdempotentResponse,
   options: IdempotencyOptions = {},
@@ -425,7 +425,7 @@ export async function commitIdempotencyResponse(
  * lock owner can delete the key.
  */
 export async function releaseIdempotencyLock(
-  client: Redis,
+  client: RedisClient,
   key: string,
   options: IdempotencyOptions = {},
 ): Promise<boolean> {
@@ -487,7 +487,7 @@ return 1
  * Returns true if the lease was renewed, false otherwise (lost ownership or not in progress).
  */
 export async function renewIdempotencyLease(
-  client: Redis,
+  client: RedisClient,
   key: string,
   ownerToken: string,
   lockTtlMs: number = DEFAULT_LOCK_TTL_MS,
@@ -561,7 +561,7 @@ export interface LeaseRenewalHandle {
  * the request handler can stop treating its exclusivity guarantee as valid.
  */
 export function startIdempotencyLeaseRenewal(
-  client: Redis,
+  client: RedisClient,
   key: string,
   ownerToken: string,
   options: LeaseRenewalOptions = {},
@@ -629,7 +629,7 @@ export function startIdempotencyLeaseRenewal(
  * @param ttlSeconds - Retention TTL in seconds (default: 86,400s / 24 hours)
  */
 export async function claimEventIdempotency(
-  client: Redis,
+  client: RedisClient,
   eventId: string,
   ttlSeconds: number = 86400,
 ): Promise<boolean> {

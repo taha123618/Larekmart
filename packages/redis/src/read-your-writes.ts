@@ -1,4 +1,4 @@
-import type { Redis } from "ioredis";
+import type { RedisClient } from "./types.js";
 
 /**
  * Default Read-Your-Writes consistency lease duration in milliseconds.
@@ -42,7 +42,7 @@ export function buildReadYourWritesKey(
  * @returns True if the lease was successfully set in Redis.
  */
 export async function markReadYourWrites(
-  client: Redis,
+  client: RedisClient,
   clientId: string,
   options?: ReadYourWritesOptions,
 ): Promise<boolean> {
@@ -69,7 +69,7 @@ export async function markReadYourWrites(
  * @returns True if a valid unexpired lease exists.
  */
 export async function isReadYourWritesActive(
-  client: Redis,
+  client: RedisClient,
   clientId: string,
   options?: ReadYourWritesOptions,
 ): Promise<boolean> {
@@ -94,7 +94,7 @@ export async function isReadYourWritesActive(
  * @returns True if an existing lease was removed.
  */
 export async function clearReadYourWrites(
-  client: Redis,
+  client: RedisClient,
   clientId: string,
   options?: ReadYourWritesOptions,
 ): Promise<boolean> {
@@ -148,7 +148,7 @@ export function buildReadYourWritesLsnKey(
  * @returns True if the LSN was successfully cached in Redis.
  */
 export async function markReadYourWritesWithLSN(
-  client: Redis,
+  client: RedisClient,
   clientId: string,
   lsn: string,
   options?: ReadYourWritesOptions & { lsnTtlMs?: number },
@@ -183,7 +183,7 @@ export async function markReadYourWritesWithLSN(
  * @returns The LSN string (e.g. "0/1A2B3C4") or null.
  */
 export async function getSessionLSN(
-  client: Redis,
+  client: RedisClient,
   clientId: string,
   options?: ReadYourWritesOptions,
 ): Promise<string | null> {

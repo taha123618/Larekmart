@@ -343,7 +343,8 @@ Comprehensive catalog of all HTTP endpoints exposed by Larekmart backend service
 
 - **Auth**: Authenticated user
 - **Body**: `{ productId, variantId, warehouseId, quantity, referenceType, referenceId, expiresAt }`
-- **Side Effect**: Atomically moves available stock to reserved stock and emits `inventory.reserved`
+- **Response**: `201` `{ data: reservation }` when it runs synchronously (`?sync=true` or `ASYNC_INVENTORY_RESERVATIONS=false`); `202` `{ status: "ACCEPTED", referenceId, ... }` when the Redis claim is queued for the Kafka worker
+- **Side Effect**: Atomically moves available stock to reserved stock and emits `inventory.reserved`; `202` only claims stock in Redis and publishes `inventory.reservation.requested`
 
 ### `POST /api/v1/inventory/reservations/:id/confirm`
 

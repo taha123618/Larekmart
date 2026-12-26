@@ -9,7 +9,7 @@
  * - OpenFeature resolution structure and evaluation reasons.
  */
 
-import type Redis from "ioredis";
+import type { RedisClient } from "./types.js";
 import { crc16 } from "./key-builder.js";
 
 export type FlagValueType =
@@ -83,8 +83,8 @@ export interface EvaluationResult<T = any> {
 }
 
 export interface FeatureFlagEngineOptions {
-  redis: Redis;
-  subscriberClient?: Redis;
+  redis: RedisClient;
+  subscriberClient?: RedisClient;
   keyPrefix?: string;
   cacheTtlMs?: number;
   maxLocalCacheEntries?: number;
@@ -97,8 +97,8 @@ export interface FeatureFlagEngineOptions {
 }
 
 export class FeatureFlagEngine {
-  private readonly redis: Redis;
-  private readonly subClient?: Redis;
+  private readonly redis: RedisClient;
+  private readonly subClient?: RedisClient;
   private readonly keyPrefix: string;
   private readonly cacheTtlMs: number;
   private readonly maxLocalCacheEntries: number;

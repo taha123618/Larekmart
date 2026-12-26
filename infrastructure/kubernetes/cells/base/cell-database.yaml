@@ -451,6 +451,11 @@ spec:
           env:
             - name: discovery.type
               value: single-node
+            # OPEN GAP: the security plugin is off, so any pod in the cell can
+            # read/write the index without credentials. Enabling it needs a live
+            # cluster test (demo certs + OPENSEARCH_USERNAME/PASSWORD in the
+            # search-service and product-service deployments). Tracked in
+            # docs/HYPERSCALE-READINESS-GAPS.md.
             - name: plugins.security.disabled
               value: "true"
             - name: OPENSEARCH_JAVA_OPTS
@@ -510,3 +515,38 @@ spec:
       targetPort: 9200
   selector:
     app.kubernetes.io/name: cell-opensearch
+---
+# =============================================================================
+# PodDisruptionBudgets for the multi-replica cell data plane
+#
+# Cell Mongo runs 3 members and PgBouncer runs 2 pods, so a node drain must never
+# take both/all of them at once. Cell PostgreSQL stays at replicas: 1 on purpose:
+# two independent primaries are not HA, they are divergent data.
+# =============================================================================
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cell-mongodb-pdb
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-mongodb
+    larekmart.io/component: cell-database
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cell-mongodb
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cell-pgbouncer-pdb
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-pgbouncer
+    larekmart.io/component: cell-database
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cell-pgbouncer

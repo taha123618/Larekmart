@@ -48,7 +48,9 @@ Incoming checkout reservations (`POST /api/v1/inventory/reservations`) first pas
 
 - **<1ms Fast Rejection**: If `availableQuantity < requestedQuantity`, the request is rejected immediately with HTTP 409 without touching PostgreSQL.
 - **Cluster-Safe Dual-Token Hash Tagging**: All Redis keys strictly enforce structural `{tenant_id:warehouse_id}` hash tag pinning (e.g. `stock:available:{tenant_pk:pk_khi_01}:prod:var` and `stock:claim:{tenant_pk:pk_khi_01}:referenceId`). This guarantees that multi-key Lua executions (`RESERVE_LUA`, `ROLLBACK_LUA`) always map to identical CRC16 slots, completely preventing fatal `CROSSSLOT` exceptions when transitioning to distributed multi-node Redis clusters.
-- **Atomic Claim & 202 Accepted**: If stock is available, Redis decrements the stock counter, registers a temporary claim token, and immediately responds with `HTTP 202 Accepted` (`{ status: "RESERVED", referenceId, expiresAt, ... }`).
+- **Atomic Claim & 202 Accepted**: If stock is available, Redis decrements the stock counter, registers a temporary claim token, and immediately responds with `HTTP 202 Accepted` (`{ status: "ACCEPTED", referenceId, expiresAt, ... }`).
+  `ACCEPTED` means the request is queued, not persisted: the reservation only
+  exists once the Kafka worker writes it.
 - **Asynchronous Kafka Micro-Batch Queue**: Publishes `inventory.reservation.requested` to Kafka keyed by `${productId}:${variantId}`, serializing all reservations for that SKU onto a single partition.
 - **Synchronous Fallback Mode**: Opt-in synchronous database persistence is available via `?sync=true` or `ASYNC_INVENTORY_RESERVATIONS=false` for tests or explicit sync workflows.
 

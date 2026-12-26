@@ -550,9 +550,12 @@ inventoryRoute.post("/reservations", shouldBeUser, async (c) => {
 
     inventoryMetrics.reservationsCreatedTotal.inc();
 
+    // 202 means "queued", not "reserved": the Kafka worker persists the
+    // reservation later. Report ACCEPTED so callers never treat the fast path
+    // as a durable reservation.
     return c.json(
       {
-        status: "RESERVED",
+        status: "ACCEPTED",
         referenceId: parsed.data.referenceId,
         productId: parsed.data.productId,
         variantId: parsed.data.variantId,

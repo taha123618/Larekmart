@@ -1,8 +1,20 @@
+import type { Cluster, Redis } from "ioredis";
+
 /** A Sentinel node address used for HA primary discovery. */
 export interface RedisSentinelNode {
   host: string;
   port: number;
 }
+
+/**
+ * Client returned by `createRedisClient`.
+ *
+ * A cluster deployment returns an ioredis `Cluster`; single-node and Sentinel
+ * deployments return a `Redis`. Both support the same commands, so helpers
+ * accept this union. Multi-key commands must stay inside one hash slot on a
+ * cluster — use the `{tenant:warehouse}` tags from `key-builder.ts`.
+ */
+export type RedisClient = Redis | Cluster;
 
 /**
  * Configuration accepted by `createRedisClient`.
@@ -32,6 +44,12 @@ export interface RedisClientConfig {
   sentinelName?: string;
   /** Optional password for Sentinel itself (ACL/requirepass). */
   sentinelPassword?: string;
+  /**
+   * Redis Cluster seed nodes. When present the client is an ioredis `Cluster`
+   * and discovers the full slot map from these nodes. Takes precedence over
+   * `sentinels` and `url` for the connection; `url` stays the lifecycle id.
+   */
+  clusterNodes?: RedisSentinelNode[];
   /**
    * Maximum number of reconnect attempts before the client gives up.
    * Defaults to 5. Pass `Infinity` to retry forever.

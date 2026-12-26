@@ -5,19 +5,25 @@
  * sub-millisecond local caching, and distributed pub/sub cache invalidation.
  */
 
-import { createFeatureFlagEngine, type FeatureFlagEngine } from "@repo/redis";
+import {
+  createFeatureFlagEngine,
+  isClusterClient,
+  type FeatureFlagEngine,
+} from "@repo/redis";
 import { redis } from "./redis.js";
 import { logger } from "../observability/logger.js";
 
 let subscriberClient: typeof redis.client | undefined;
 if (
   process.env.NODE_ENV !== "test" &&
-  typeof (redis.client as any)?.duplicate === "function"
+  typeof redis.client?.duplicate === "function"
 ) {
-  subscriberClient = redis.client.duplicate({
-    enableOfflineQueue: false,
-    lazyConnect: false,
-  });
+  // Redis and Cluster take different `duplicate` arguments, so branch on the
+  // topology instead of casting.
+  const subscriberOptions = { enableOfflineQueue: false, lazyConnect: false };
+  subscriberClient = isClusterClient(redis.client)
+    ? redis.client.duplicate(undefined, subscriberOptions)
+    : redis.client.duplicate(subscriberOptions);
   subscriberClient.on("error", (err: Error) => {
     logger.warn(
       `[FeatureFlags] Redis Pub/Sub subscriber error: ${err.message}`,

@@ -44,8 +44,11 @@ export {
   closeRedisClient,
   closeAllRedisClients,
   checkRedisConnection,
+  isClusterClient,
   isRedisClientUsable,
   parseRedisSentinelUrls,
+  parseRedisClusterNodes,
+  resolveCacheRedisConfig,
   resolveStateRedisConfig,
 } from "./client.js";
 
@@ -190,6 +193,7 @@ export type {
 
 // Shared types
 export type {
+  RedisClient,
   RedisClientConfig,
   RedisLogger,
   RedisSentinelNode,
@@ -201,4 +205,4 @@ export type {
  * The underlying ioredis client type, re-exported so consumers never need
  * `ioredis` in their own `package.json` just to annotate a variable.
  */
-export type { Redis } from "ioredis";
+export type { Cluster, Redis } from "ioredis";

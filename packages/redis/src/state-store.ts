@@ -1,7 +1,7 @@
-import type Redis from "ioredis";
+import type { RedisClient } from "./types.js";
 import { createRedisClient } from "./client.js";
 
-let sharedStateRedis: Redis | null | undefined;
+let sharedStateRedis: RedisClient | null | undefined;
 
 function isTestExecution(): boolean {
   if (process.env.NODE_ENV === "test") return true;
@@ -11,7 +11,7 @@ function isTestExecution(): boolean {
   );
 }
 
-function resolveStateRedisClient(explicit?: Redis | null): Redis | null {
+function resolveStateRedisClient(explicit?: RedisClient | null): RedisClient | null {
   if (isTestExecution()) return null;
   if (explicit !== undefined) return explicit;
   if (sharedStateRedis !== undefined) return sharedStateRedis;
@@ -32,7 +32,7 @@ export interface BoundedStateMapOptions {
   /** Maximum entries retained in local process memory (FIFO/LRU eviction). Defaults to 5,000. */
   maxEntries?: number;
   /** Optional Redis client (prefer state plane on :6380) for cross-replica write-through persistence. */
-  redis?: Redis | null;
+  redis?: RedisClient | null;
   /** Redis Hash key used when `redis` (or `REDIS_STATE_URL`) is configured (e.g. `state:order:fulfillment`). */
   redisHashKey?: string;
 }
@@ -48,7 +48,7 @@ export interface BoundedStateMapOptions {
  */
 export class BoundedStateMap<K extends string, V> extends Map<K, V> {
   private readonly maxEntries: number;
-  private explicitRedis?: Redis | null;
+  private explicitRedis?: RedisClient | null;
   private readonly redisHashKey?: string;
 
   constructor(options: BoundedStateMapOptions = {}) {
@@ -58,12 +58,12 @@ export class BoundedStateMap<K extends string, V> extends Map<K, V> {
     this.explicitRedis = options.redis;
   }
 
-  private getRedis(): Redis | null {
+  private getRedis(): RedisClient | null {
     if (!this.redisHashKey) return null;
     return resolveStateRedisClient(this.explicitRedis);
   }
 
-  public attachRedis(client: Redis | null): void {
+  public attachRedis(client: RedisClient | null): void {
     this.explicitRedis = isTestExecution() ? null : client;
   }
 
@@ -128,7 +128,7 @@ export interface BoundedStateListOptions {
   /** Maximum items retained in memory (newest kept). Defaults to 2,000. */
   maxEntries?: number;
   /** Optional Redis client (prefer state plane on :6380) for write-through persistence. */
-  redis?: Redis | null;
+  redis?: RedisClient | null;
   /** Redis List key used when `redis` is configured. */
   redisListKey?: string;
 }
@@ -139,7 +139,7 @@ export interface BoundedStateListOptions {
 export class BoundedStateList<T> {
   private readonly items: T[] = [];
   private readonly maxEntries: number;
-  private explicitRedis?: Redis | null;
+  private explicitRedis?: RedisClient | null;
   private readonly redisListKey?: string;
 
   constructor(options: BoundedStateListOptions = {}) {
@@ -148,7 +148,7 @@ export class BoundedStateList<T> {
     this.explicitRedis = options.redis;
   }
 
-  private getRedis(): Redis | null {
+  private getRedis(): RedisClient | null {
     if (!this.redisListKey) return null;
     return resolveStateRedisClient(this.explicitRedis);
   }

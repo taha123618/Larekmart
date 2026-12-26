@@ -15,9 +15,15 @@ data:
   REDIS_URL: "redis://cell-redis-cache.larekmart-cell-a.svc.cluster.local:6379"
   REDIS_CACHE_URL: "redis://cell-redis-cache.larekmart-cell-a.svc.cluster.local:6379"
   REDIS_STATE_URL: "redis://cell-redis-state-0.cell-redis-state.larekmart-cell-a.svc.cluster.local:6379"
-  REDIS_CLUSTER_NODES: "cell-redis-cache.larekmart-cell-a.svc.cluster.local:6379"
   REDIS_STATE_SENTINELS: ""
   REDIS_STATE_SENTINEL_NAME: ""
+
+  # Physically sharded stock gatekeeper. Leave empty until the cell runs a
+  # second independent Redis primary; one URL or empty keeps the single-counter
+  # path. See docs/DATA-PLANE-SCALING.md.
+  REDIS_STOCK_SHARD_URLS: ""
+  REDIS_STOCK_SHARD_WEIGHTS: ""
+  INVENTORY_QUOTA_CLAIM_TTL_SECONDS: "900"
 
   MYSQL_HOST: "cell-mysql.larekmart-cell-a.svc.cluster.local"
   MYSQL_PORT: "3306"
