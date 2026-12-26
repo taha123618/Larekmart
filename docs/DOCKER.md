@@ -275,6 +275,16 @@ If developing individual services locally using `pnpm dev`, start only the datab
 docker compose up -d postgres postgres-inventory postgres-pricing postgres-payout pgbouncer postgres-analytics clickhouse mongo mysql mysql-returns redis redis-state kafka kafka-broker-2 kafka-broker-3 opensearch kafka-ui
 ```
 
+### 5. Development Overlay
+
+```bash
+# Hot-reload dev mode with bind-mounted source directories (auto-reload on change)
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+
+# Immutable staging environment with pinned image tags (no source mount)
+docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --no-build
+```
+
 ### 4. Stop the Environment
 
 ```bash

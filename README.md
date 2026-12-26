@@ -241,6 +241,9 @@ pnpm setup
 docker compose up -d --build
 ```
 
+**Hot-reload dev overlay:** `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d` (bind-mounted sources).
+**Immutable staging overlay:** `docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --no-build`.
+
 **Option B — Backing infrastructure in Docker + apps in local dev mode:**
 
 ```bash
@@ -280,7 +283,9 @@ pnpm test               # Run workspace test suites via Turborepo
 pnpm test:dast          # Run 8-phase OWASP API Security Top 10 DAST suite
 pnpm audit:devsecops    # Validate K8s PSS, Helm, Terraform, types, and DAST
 pnpm audit:mlops        # Validate MLOps K8s/Compose, Trivy IaC, and ML pytest suites
+pnpm verify:enterprise-security  # Validate Falco rules, Kyverno RBAC, Terraform DNSSEC/WAF, runbook links
 pnpm e2e                # Run Playwright browser tests (@repo/e2e)
+pnpm hooks:install      # Enable versioned git hooks under .githooks
 bash hooks/self-check.sh # Verify safety hook rules
 
 # Hyperscale static verification gates (M1–M6, see docs/HYPERSCALE-VALIDATION-EVIDENCE.md)
@@ -308,11 +313,13 @@ node scripts/verify-ci-governance.mjs
 ## Technology Stack
 
 - **Monorepo**: pnpm 9 workspaces, Turborepo 2, TypeScript 5.9 (strict)
+- **AI Skills**: Canonical skills in `.agents/skills/` synced to `.cursor`, `.claude`, `.gemini`, `.github` via `pnpm skills:sync`
 - **Frontends**: Next.js 16 (React 19), Nuxt 3 (Vue 3.5), Tailwind CSS v4, Zustand, Pinia, TanStack Query & Table
 - **Backends**: Fastify 5, NestJS 11, Express 5, Hono 4, Koa 2, Go 1.27 (Chi), Python 3.12+ (FastAPI, scikit-learn), Socket.IO
 - **Data & Messaging**: PostgreSQL (Prisma, Drizzle, pgvector, PgBouncer), MongoDB (Mongoose), MySQL 8.0, ClickHouse, Redis, OpenSearch, Apache Kafka (KRaft) + Karapace + Debezium CDC
 - **Auth & Payments**: Clerk, Stripe, plus JazzCash, EasyPaisa, and COD adapter flows
 - **Infra & Observability**: Docker, Kubernetes (Kustomize), Helm, Terraform, Ansible, Argo CD, Prometheus, Grafana, Alertmanager, Loki, Tempo, OpenTelemetry, Trivy
+- **Standards**: DevSecOps (devsecops-standards), MLOps (mlops-standards), AI Engineering (ai-engineering-standards), Testing (testing), Docker (docker-devops)
 
 ---
 
@@ -326,6 +333,7 @@ node scripts/verify-ci-governance.mjs
 - Kubernetes Kustomize overlays (32 PDBs, 29 HPAs with 300s scale-down stabilization, PgBouncer `:6432`, isolated `redis-state` `:6380`, Strimzi KRaft Kafka in `namespace: kafka`, zero-trust Ingress), hardened Helm chart, Terraform modules, MLOps (`fraud-service`, `recommendation-service`) pipelines, and CI/CD workflows passing type checks, unit/contract suites, DAST, `kubectl kustomize`, `trivy config` (0 HIGH/CRITICAL), and `helm lint`.
 - Full-stack P0/P1/P2 architectural hardening verified and tracked in [docs/ARCHITECTURE-AUDIT-LEDGER.md](docs/ARCHITECTURE-AUDIT-LEDGER.md).
 - Hyperscale milestones M1–M6 implemented and gate-verified: sharded Redis stock gatekeeper and data-plane scaling ([docs/DATA-PLANE-SCALING.md](docs/DATA-PLANE-SCALING.md)), SLO/error-budget alerting and chaos schedules ([docs/SLO.md](docs/SLO.md)), gated canary + rollback ([docs/PROGRESSIVE-DELIVERY.md](docs/PROGRESSIVE-DELIVERY.md)), staged benchmark harness ([docs/BENCHMARK-HARNESS.md](docs/BENCHMARK-HARNESS.md)), cell architecture ([docs/CELL-ARCHITECTURE.md](docs/CELL-ARCHITECTURE.md)), active-passive multi-region DR ([docs/MULTI-REGION-DR.md](docs/MULTI-REGION-DR.md)), and honest evidence reporting ([docs/HYPERSCALE-VALIDATION-EVIDENCE.md](docs/HYPERSCALE-VALIDATION-EVIDENCE.md)). Runtime-only measurements require a live cluster and are marked `runtime-validation-required` until executed.
+- Enterprise AI engineering standards ([docs/AI-ENGINEERING-STANDARDS.md](docs/AI-ENGINEERING-STANDARDS.md)), DevSecOps enterprise security validation (`pnpm verify:enterprise-security`), and hot-reload dev / immutable staging Docker overlays (`docker-compose.dev.yml`, `docker-compose.staging.yml`) available.
 
 ### Environment-Dependent / Sandbox Implementations
 
@@ -344,7 +352,7 @@ If you are an AI coding assistant or a developer exploring a specific area, star
 - **Development & Testing**: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/CONVENTIONS.md](docs/CONVENTIONS.md), [docs/TESTING.md](docs/TESTING.md), [docs/CI-CD.md](docs/CI-CD.md)
 - **Containers, Cloud & Operations**: [docs/DOCKER.md](docs/DOCKER.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [infrastructure/kubernetes/README.md](infrastructure/kubernetes/README.md)
 - **Hyperscale & Reliability (M1–M6)**: [docs/DATA-PLANE-SCALING.md](docs/DATA-PLANE-SCALING.md), [docs/SLO.md](docs/SLO.md), [docs/PROGRESSIVE-DELIVERY.md](docs/PROGRESSIVE-DELIVERY.md), [docs/BENCHMARK-HARNESS.md](docs/BENCHMARK-HARNESS.md), [docs/CELL-ARCHITECTURE.md](docs/CELL-ARCHITECTURE.md), [docs/MULTI-REGION-DR.md](docs/MULTI-REGION-DR.md), [docs/HYPERSCALE-VALIDATION-EVIDENCE.md](docs/HYPERSCALE-VALIDATION-EVIDENCE.md), [docs/runbooks/INDEX.md](docs/runbooks/INDEX.md)
-- **Security & ML**: [docs/SECURITY.md](docs/SECURITY.md), [docs/DEVSECOPS-ARCHITECTURE-AND-COMPLIANCE.md](docs/DEVSECOPS-ARCHITECTURE-AND-COMPLIANCE.md), [docs/MLOPS-ARCHITECTURE-AND-RUNBOOKS.md](docs/MLOPS-ARCHITECTURE-AND-RUNBOOKS.md)
+- **Security & ML**: [docs/SECURITY.md](docs/SECURITY.md), [docs/DEVSECOPS-ARCHITECTURE-AND-COMPLIANCE.md](docs/DEVSECOPS-ARCHITECTURE-AND-COMPLIANCE.md), [docs/MLOPS-ARCHITECTURE-AND-RUNBOOKS.md](docs/MLOPS-ARCHITECTURE-AND-RUNBOOKS.md), [docs/AI-ENGINEERING-STANDARDS.md](docs/AI-ENGINEERING-STANDARDS.md)
 - **Design Plans**: [docs/plans/README.md](docs/plans/README.md)
 
 ---

@@ -621,6 +621,16 @@ docker compose logs -f
 docker compose down
 
 # ==============================================================================
+# Option A1: Hot-Reload Dev Overlay (bind-mounted sources)
+# ==============================================================================
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+
+# ==============================================================================
+# Option A2: Immutable Staging Overlay (pull images, no build)
+# ==============================================================================
+docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --no-build
+
+# ==============================================================================
 # Option B: High-Throughput Flash-Sale Topology (Tier-1 Split Databases & CDC)
 # ==============================================================================
 # Spins up dedicated physical PostgreSQL containers for inventory_db (:5434),

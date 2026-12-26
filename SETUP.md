@@ -29,6 +29,17 @@ so 24 `env_file:` references resolve to 22 files.
 docker compose up -d --build
 ```
 
+## 2a. Development & Staging Overlays
+
+- Hot-reload dev mode (bind-mounted source dirs):
+  ```bash
+  docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+  ```
+- Immutable staging mode (pinned images, no source mount):
+  ```bash
+  docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --no-build
+  ```
+
 The root `docker-compose.yml` `include:`s the observability, security,
 rootprint, traefik, dozzle, caddy, cdc, schema-registry, tier1-db, and mlops
 files, so this one command starts databases, Kafka, all services, all

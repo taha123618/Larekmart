@@ -29,6 +29,11 @@ docker compose up -d --build
 # Starts all databases, Redis, 3-broker Kafka cluster, OpenSearch, Kafka UI, 28 microservices, and 3 frontend apps (Next.js storefront, Next.js admin, Nuxt 3 seller dashboard) with Traefik edge routing.
 # See docs/DOCKER.md for full operations guide.
 
+# Hot-reload dev overlay:
+# docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+# Immutable staging overlay:
+# docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --no-build
+
 # ------------------------------------------------------------------------------
 # Option B: Local Development with Containerized Backing Infrastructure
 # ------------------------------------------------------------------------------

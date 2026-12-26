@@ -681,6 +681,8 @@ pnpm --filter wishlist-service db:migrate    # Stage 3: Wishlists (after product
 docker compose up -d --build                 # start entire microservices stack (26 services + backing DBs)
 docker compose down                          # stop all containers preserving volumes
 docker compose up -d postgres mongo mongo-express redis kafka opensearch kafka-ui mysql # backing infra only
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d   # hot-reload dev overlay
+docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --no-build  # immutable staging overlay
 # See docs/DOCKER.md for complete operations manual
 ```
 
