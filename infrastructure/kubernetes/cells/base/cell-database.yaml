@@ -550,3 +550,76 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/name: cell-pgbouncer
+
+---
+# Template only: not applied while `plugins.security.disabled=true`.
+# To enable OpenSearch security, an operator must:
+#   1. Generate TLS certs (node + admin + HTTP) and store them in a Secret
+#      `cell-opensearch-tls` (keys: node.pem, node-key.pem, root-ca.pem).
+#   2. Mount that Secret into the cell-opensearch StatefulSet and set
+#      `plugins.security.disabled=false`.
+#   3. Apply this ConfigMap as the security plugin config directory.
+#   4. Add `OPENSEARCH_USERNAME` / `OPENSEARCH_PASSWORD` (Secret refs) to the
+#      search-service and product-service deployments and restart them.
+#   5. Run the securityadmin.sh bootstrap once against the cluster.
+# Runtime validation required: the pod will not start if the config is wrong.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cell-opensearch-security-config
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-opensearch
+    larekmart.io/component: cell-database
+    larekmart.io/status: template-disabled
+data:
+  config.yml: |
+    _meta:
+      type: "config"
+      config_version: 2
+    config:
+      dynamic:
+        http:
+          anonymous_auth_enabled: false
+          xff:
+            enabled: false
+        authc:
+          basic_internal_auth_domain:
+            description: "Authenticate via HTTP Basic against internal users database"
+            http_enabled: true
+            transport_enabled: true
+            order: 1
+            http_authenticator:
+              type: basic
+              challenge: true
+            authentication_backend:
+              type: internal
+  roles.yml: |
+    _meta:
+      type: "roles"
+      config_version: 2
+    larekmart_readonly:
+      reserved: false
+      cluster_permissions:
+        - "cluster:monitor/health"
+      index_permissions:
+        - index_patterns: ["larekmart-*"]
+          allowed_actions: ["read", "search"]
+    larekmart_admin:
+      reserved: false
+      cluster_permissions:
+        - "cluster_all"
+      index_permissions:
+        - index_patterns: ["*"]
+          allowed_actions: ["indices_all"]
+  internal_users.yml: |
+    _meta:
+      type: "internalusers"
+      config_version: 2
+    # Passwords are injected via Secret at runtime; never commit real values.
+    admin:
+      hash: ""
+      reserved: true
+      backend_roles:
+        - "admin"
+      description: "Bootstrap admin (password from Secret)"

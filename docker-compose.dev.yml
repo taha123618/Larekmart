@@ -1,0 +1,232 @@
+# ============================================================================
+# Larekmart — Local Development Override (hot-reload containers)
+# ============================================================================
+# Layers on top of docker-compose.yml (and its 10 included module stacks):
+#   - Builds every application with the Dockerfile `development` target
+#     (full source tree + dev dependencies + `tsx watch` / `next dev` /
+#     `nuxt dev` / `uvicorn --reload` / `go run`).
+#   - Bind-mounts host source directories into the container so code edits
+#     are picked up immediately without rebuilding images.
+#   - Infrastructure (Postgres, PgBouncer, ClickHouse, MySQL, MongoDB, Redis,
+#     Kafka, OpenSearch), workers, reverse proxies and observability stacks
+#     are inherited unchanged from the base compose files.
+#
+# Usage (from repository root):
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml logs -f api-gateway
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml config --quiet
+#
+# Notes:
+#   - The `runner` stage stays the default build target, so a plain
+#     `docker compose build` / `docker build` still produces the hardened
+#     production image. This overlay only opts in to `target: development`.
+#   - media-worker and media-cleanup intentionally keep the production runner
+#     image because they execute compiled `dist/workers/*.js` entrypoints.
+# ============================================================================
+
+services:
+  # --------------------------------------------------------------------------
+  # Backend services — TypeScript / Node.js (`tsx watch`)
+  # --------------------------------------------------------------------------
+  product-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/product-service/src:/app/apps/product-service/src
+
+  order-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/order-service/src:/app/apps/order-service/src
+
+  payment-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/payment-service/src:/app/apps/payment-service/src
+
+  auth-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/auth-service/src:/app/apps/auth-service/src
+
+  search-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/search-service/src:/app/apps/search-service/src
+
+  inventory-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/inventory-service/src:/app/apps/inventory-service/src
+
+  cart-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/cart-service/src:/app/apps/cart-service/src
+
+  catalog-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/catalog-service/src:/app/apps/catalog-service/src
+
+  shipping-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/shipping-service/src:/app/apps/shipping-service/src
+
+  user-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/user-service/src:/app/apps/user-service/src
+
+  email-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/email-service/src:/app/apps/email-service/src
+
+  media-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/media-service/src:/app/apps/media-service/src
+
+  review-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/review-service/src:/app/apps/review-service/src
+
+  wishlist-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/wishlist-service/src:/app/apps/wishlist-service/src
+
+  promotion-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/promotion-service/src:/app/apps/promotion-service/src
+
+  tax-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/tax-service/src:/app/apps/tax-service/src
+
+  return-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/return-service/src:/app/apps/return-service/src
+
+  pricing-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/pricing-service/src:/app/apps/pricing-service/src
+
+  vendor-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/vendor-service/src:/app/apps/vendor-service/src
+
+  seller-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/seller-service/src:/app/apps/seller-service/src
+
+  commission-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/commission-service/src:/app/apps/commission-service/src
+
+  payout-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/payout-service/src:/app/apps/payout-service/src
+
+  support-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/support-service/src:/app/apps/support-service/src
+
+  chat-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/chat-service/src:/app/apps/chat-service/src
+
+  api-gateway:
+    build:
+      target: development
+    volumes:
+      - ./apps/api-gateway/src:/app/apps/api-gateway/src
+
+  # --------------------------------------------------------------------------
+  # Backend services — Go (`go run`)
+  # --------------------------------------------------------------------------
+  analytic-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/analytic-service:/src
+
+  notification-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/notification-service:/src
+
+  # --------------------------------------------------------------------------
+  # Backend services — Python / uv (`uvicorn --reload`)
+  # --------------------------------------------------------------------------
+  fraud-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/fraud-service/app:/app/app
+
+  recommendation-service:
+    build:
+      target: development
+    volumes:
+      - ./apps/recommendation-service/app:/app/app
+
+  # --------------------------------------------------------------------------
+  # Frontends — Next.js (`next dev --turbopack`) and Nuxt 3 (`nuxt dev`)
+  # --------------------------------------------------------------------------
+  client:
+    build:
+      target: development
+    volumes:
+      - ./apps/client/src:/app/apps/client/src
+      - ./apps/client/public:/app/apps/client/public
+
+  admin:
+    build:
+      target: development
+    volumes:
+      - ./apps/admin/src:/app/apps/admin/src
+      - ./apps/admin/public:/app/apps/admin/public
+
+  seller:
+    build:
+      target: development
+    volumes:
+      - ./apps/seller/app:/app/apps/seller/app

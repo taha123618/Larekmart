@@ -44,6 +44,9 @@ cd Larekmart
 ```bash
 # Full automated setup (installs dependencies, generates env files, syncs AI skills)
 pnpm run setup
+
+# Enable versioned git hooks (sets core.hooksPath to .githooks)
+pnpm hooks:install
 ```
 
 ### 4. Running the Development Stack
@@ -78,6 +81,23 @@ Before creating a pull request, ensure all checks pass:
 - [ ] **Format:** `pnpm format` formats all files according to Prettier standards.
 - [ ] **Secrets Check:** No `.env` files, API keys, or private tokens are staged.
 - [ ] **Documentation:** Relevant markdown files under `docs/` and `README.md` are updated.
+
+---
+
+## Git Hooks
+
+The repo ships versioned hooks under `.githooks/` with zero extra dependencies. Install them once per clone:
+
+```bash
+pnpm hooks:install   # chmod +x .githooks/* and git config core.hooksPath .githooks
+```
+
+| Hook         | What it enforces                                                                                                                                                                                                                                                           |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pre-commit` | Blocks direct commits to `main`/`master` (`ALLOW_MAIN_COMMIT=1` overrides), rejects staged `.env*` (except `.env.example`) / private keys / credential files, flags high-confidence secrets in added lines of code or config, and runs `prettier --check` on staged files. |
+| `commit-msg` | Validates the subject line against Conventional Commits (`<type>(<scope>): <summary>`, max 100 chars). Merge, revert, and autosquash commits are allowed.                                                                                                                  |
+
+Fix formatting failures with `pnpm exec prettier --write <files>` and re-stage. Use `git commit --no-verify` only in an emergency; CI runs the same checks on every pull request.
 
 ---
 

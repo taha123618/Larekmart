@@ -181,3 +181,10 @@ export const canaryProbeSlaPercentage = createGauge(
   "canary_probe_sla_percentage",
   "Rolling SLA uptime percentage for canary scenarios",
 );
+
+// First-party browser error tracking (client / admin error boundaries)
+export const gatewayClientErrorsTotal = createCounter(
+  metrics,
+  "gateway_client_errors_total",
+  "Total browser runtime errors reported by frontends partitioned by app and error kind",
+);

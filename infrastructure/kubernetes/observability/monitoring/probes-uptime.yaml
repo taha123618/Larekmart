@@ -1,0 +1,55 @@
+# Prometheus Operator Probe resources driving the Blackbox Exporter.
+# Selected by kube-prometheus-stack via the release=kube-prometheus-stack label.
+# Probe metrics (probe_success, probe_duration_seconds, probe_ssl_earliest_cert_expiry)
+# feed the uptime_blackbox alert group.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: larekmart-uptime-external
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: larekmart-uptime-external
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobName: blackbox-external
+  interval: 30s
+  scrapeTimeout: 10s
+  module: http_2xx
+  prober:
+    url: blackbox-exporter.observability.svc.cluster.local:9115
+    path: /probe
+  targets:
+    staticConfig:
+      static:
+        - https://larekmart.com
+        - https://admin.larekmart.com
+        - https://api.larekmart.com/health
+      labels:
+        probe_scope: external
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: larekmart-uptime-internal
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: larekmart-uptime-internal
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobName: blackbox-internal
+  interval: 30s
+  scrapeTimeout: 10s
+  module: http_2xx
+  prober:
+    url: blackbox-exporter.observability.svc.cluster.local:9115
+    path: /probe
+  targets:
+    staticConfig:
+      static:
+        - http://larekmart-api-gateway.larekmart.svc.cluster.local:8080/health
+        - http://client.larekmart.svc.cluster.local:3002
+        - http://admin.larekmart.svc.cluster.local:3003
+      labels:
+        probe_scope: internal

@@ -25,6 +25,7 @@ import (
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/middleware"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/models"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/observability"
+	"github.com/taha123618/Larekmart/apps/notification-service/internal/outbox"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/repositories"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/services"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/templates"
@@ -126,7 +127,36 @@ func main() {
 	go wsHub.Run(wsCtx)
 
 	// 10. Channel Implementations
-	emailChan := email.NewEmailChannel(cfg.KafkaBrokers, "email.dispatch", cfg.EmailServiceEnabled, logger)
+	// Transactional outbox relay for notification-service Kafka producers.
+	outboxPublisher := outbox.NewKafkaPublisher(cfg.KafkaBrokers)
+	defer func() { _ = outboxPublisher.Close() }()
+	outboxRelay := outbox.NewRelay(outbox.RelayOptions{
+		ServiceName: "notification-service",
+		Store:       outbox.NewPostgresStore(dbPool),
+		Publisher:   outboxPublisher,
+		Logger:      logger,
+	})
+	outboxRelayCtx, outboxRelayCancel := context.WithCancel(context.Background())
+	outboxRelay.Start(outboxRelayCtx)
+	defer func() {
+		outboxRelayCancel()
+		outboxRelay.Stop()
+	}()
+
+	emailChan := email.NewEmailChannel(
+		cfg.KafkaBrokers,
+		"email.dispatch",
+		cfg.EmailServiceEnabled,
+		logger,
+		email.WithOutboxEnqueuer(func(enqueueCtx context.Context, input outbox.EventInput) (string, error) {
+			id, err := outbox.Enqueue(enqueueCtx, dbPool, input)
+			if err != nil {
+				return "", err
+			}
+			outboxRelay.Trigger()
+			return id, nil
+		}),
+	)
 	defer func() { _ = emailChan.Close() }()
 
 	var smsProvider sms.Provider

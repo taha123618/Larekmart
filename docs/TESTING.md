@@ -109,6 +109,7 @@ When writing automated tests in Larekmart, adhere to the following architecture:
     - Guest cart persistence across reloads (`tests/cart-persistence.spec.ts`).
     - OpenSearch product discovery and category filtering (`tests/product-search.spec.ts`).
     - Seller order management table verification (`tests/seller-order-view.spec.ts`).
+    - Storefront SEO metadata, robots.txt, sitemap.xml, skip link, landmarks, 404 page (`tests/storefront-a11y-seo.spec.ts`).
   - Exported test fixtures (`fillStripePayment`, `assertCartCount`) available to `client`, `admin`, and `seller` packages.
 - **Chaos drills** are the E2E layer for degraded infrastructure. Validate manifests with
   `kubectl kustomize infrastructure/chaos/` and run `flash-sale-mixed-traffic.yaml` on a
@@ -160,6 +161,7 @@ Static gates for the privacy and secret-management controls:
 ```bash
 pnpm verify:privacy-retention
 pnpm verify:vault-mtls
+pnpm verify:enterprise-security
 pnpm privacy:retention:plan
 ```
 

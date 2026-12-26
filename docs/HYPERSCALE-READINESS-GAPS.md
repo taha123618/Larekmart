@@ -81,6 +81,14 @@ figure is a design target; see `infrastructure/load-tests/README.md`.
 - **Warning**: raising `cell-postgres` replicas to 2 does **not** add HA. A
   StatefulSet has no replication; two primaries diverge. Real HA needs streaming
   replicas, a failover controller, and read/write split — a separate project.
+- **Recommended topology** (not yet applied; runtime-validation-required):
+  - `cell-postgres`: primary + 1 streaming replica under Patroni or a managed
+    Postgres, with a read/write Service split and `minAvailable: 1` PDB.
+  - `cell-mysql`: primary + 1 replica with semi-sync replication.
+  - `cell-opensearch`: 3-node cluster (`discovery.type: zen`, `cluster.initial_master_nodes`)
+    with `replicas: 3` and a PDB of `minAvailable: 2`.
+  - `cell-redis-state`: Sentinel or Cluster (Redis Cluster client now exists in
+    `@repo/redis`; see section 1.5).
 - **Current cover**: regional DR and per-cell backups
   (`docs/MULTI-REGION-DR.md`, `infrastructure/kubernetes/cells/base/cell-backup.yaml`).
 
@@ -92,9 +100,18 @@ figure is a design target; see `infrastructure/load-tests/README.md`.
 - `search-service` and `product-service` already send
   `OPENSEARCH_USERNAME`/`OPENSEARCH_PASSWORD` when both are set, so the code
   side exists.
+- **Enablement (template provided, not applied)**:
+  `cell-database.yaml` now ships a `cell-opensearch-security-config` ConfigMap
+  (roles, internal users, basic auth) marked `template-disabled`. To enable:
+  1. Generate node/admin/HTTP TLS certs into Secret `cell-opensearch-tls`.
+  2. Mount that Secret, set `plugins.security.disabled=false`.
+  3. Mount the ConfigMap as the security plugin config directory.
+  4. Add `OPENSEARCH_USERNAME`/`OPENSEARCH_PASSWORD` Secret refs to
+     `search-service` and `product-service` deployments.
+  5. Run `securityadmin.sh` once against the cluster.
 - **Not done here**: flipping the flag needs the demo certificates plus admin
   credentials in both deployments. A wrong value stops the pod from starting,
-  and this change cannot be tested without a cluster.
+  and this change cannot be tested without a cluster (runtime-validation-required).
 
 ### 2.3 Sharded gatekeeper is off in every environment
 
@@ -109,6 +126,17 @@ figure is a design target; see `infrastructure/load-tests/README.md`.
 - `staged-benchmark.sh` stages are smoke 0.05, baseline 0.25, target 1.0,
   sustained 1.0; the default k6 run uses `SCALE_FACTOR=0.1` (~280 iteration
   starts/s, `marketplace-mixed-benchmark-k6.js:28`).
+- **To run (requires the full stack up)**:
+  ```bash
+  docker compose up -d
+  ./infrastructure/load-tests/seed-flash-sale.sh
+  SCALE_FACTOR=0.1 DURATION=30s k6 run infrastructure/load-tests/marketplace-mixed-benchmark-k6.js
+  ```
+  For capacity proof, use `staged-benchmark.sh` with `STAGES=smoke,baseline,target,sustained`.
+- **Blocker observed (2026-12-26)**: `docker compose up -d` triggered a rebuild
+  and `seller-service` failed `pnpm install --frozen-lockfile`. This is a
+  pre-existing build issue, not caused by these changes. Until it is fixed, no
+  live benchmark numbers can be produced.
 - No run result is stored in this repo. Until one is, every RPS, latency and
   failover claim is `runtime-validation-required`.
 

@@ -25,8 +25,11 @@ from app.core.telemetry import setup_telemetry
 from app.db.session import engine
 from app.messaging.consumers.event_consumer import register_all_consumers
 from app.messaging.kafka import kafka_manager
-from app.messaging.publishers.event_publisher import kafka_producer
+from app.messaging.publishers.event_publisher import kafka_producer, start_recommendation_outbox_relay
+from app.mlops.runtime import runtime_state
 from app.observability.metrics import (
+    ML_INFERENCE_LATENCY_SECONDS,
+    ML_INFERENCE_TOTAL,
     RECOMMENDATION_REQUEST_DURATION_SECONDS,
     RECOMMENDATION_REQUESTS_TOTAL,
 )
@@ -58,6 +61,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         await kafka_producer.start()
     except Exception as exc:
         logger.warning("kafka_start_warning", error=str(exc))
+
+    try:
+        await start_recommendation_outbox_relay()
+    except Exception as exc:
+        logger.warning("outbox_relay_start_warning", error=str(exc))
 
     yield
 
@@ -108,6 +116,18 @@ def create_app() -> FastAPI:
                     endpoint=endpoint_label,
                     recommendation_type=rec_type,
                 ).observe(duration)
+
+                # ML inference telemetry (exclude MLOps control-plane endpoints)
+                if "/mlops/" not in path:
+                    runtime_state.record_inference(duration)
+                    ML_INFERENCE_LATENCY_SECONDS.labels(
+                        service="recommendation-service", endpoint=endpoint_label
+                    ).observe(duration)
+                    ML_INFERENCE_TOTAL.labels(
+                        service="recommendation-service",
+                        endpoint=endpoint_label,
+                        status=status_code,
+                    ).inc()
 
             response.headers["x-request-id"] = request_id
             add_security_headers(response)

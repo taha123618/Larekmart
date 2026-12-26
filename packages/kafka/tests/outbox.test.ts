@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { getSharedMetricsRegistry } from "@repo/monitoring";
 import {
   buildOutboxEvent,
   createOutboxRelay,
@@ -12,14 +13,18 @@ console.log("Starting Transactional Outbox relay tests...");
 
 class InMemoryOutboxStore implements OutboxStore {
   public rows = new Map<string, OutboxEventRecord>();
-  public failedMarks: Array<{ id: string; error: string; retryDelayMs: number }> = [];
+  public failedMarks: Array<{
+    id: string;
+    error: string;
+    retryDelayMs: number;
+  }> = [];
   public publishedIds: string[] = [];
   public claimCalls = 0;
 
   constructor(
     private readonly leaseableIds: string[],
     private readonly maxAttempts = 3,
-  ) { }
+  ) {}
 
   seed(record: Omit<OutboxEventRecord, "attempts" | "maxAttempts" | "status">) {
     this.rows.set(record.id, {
@@ -97,6 +102,14 @@ class InMemoryOutboxStore implements OutboxStore {
     row.lockedUntil = null;
     row.status = row.attempts >= row.maxAttempts ? "FAILED" : "PENDING";
   }
+
+  async countPending(): Promise<number> {
+    let pending = 0;
+    for (const row of this.rows.values()) {
+      if (row.status === "PENDING" || row.status === "PROCESSING") pending++;
+    }
+    return pending;
+  }
 }
 
 // 1. buildOutboxEvent derives envelope, partition key, and correlation headers
@@ -168,7 +181,9 @@ class InMemoryOutboxStore implements OutboxStore {
   assert.equal(options.headers?.["x-event-id"], "ob_1");
   assert.equal(options.headers?.["x-outbox-service"], "test-service");
   assert.equal(store.rows.get("ob_1")?.status, "PUBLISHED");
-  console.log("  ✓ Relay publishes claimed rows, injects headers, marks PUBLISHED");
+  console.log(
+    "  ✓ Relay publishes claimed rows, injects headers, marks PUBLISHED",
+  );
 }
 
 // 3. Publish failure schedules a retry, terminal failure marks FAILED
@@ -201,11 +216,35 @@ class InMemoryOutboxStore implements OutboxStore {
   assert.equal(store.failedMarks[0]?.retryDelayMs, 1234);
   assert.match(store.failedMarks[0]?.error ?? "", /broker unavailable/);
 
+  const exported = getSharedMetricsRegistry().toPrometheus();
+  assert.match(
+    exported,
+    /outbox_events_failed_total\{service="test-service"\} 1/,
+    "Failed publish must increment outbox_events_failed_total{service}",
+  );
+  assert.match(
+    exported,
+    /outbox_pending_backlog\{service="test-service"\} 1/,
+    "Relay sweep must refresh outbox_pending_backlog{service}",
+  );
+
   const second = await relay.sweepOnce();
   assert.equal(second, 0);
   assert.equal(store.rows.get("ob_fail")?.status, "FAILED");
   assert.equal(attempts, 2);
-  console.log("  ✓ Failed publishes retry with backoff and dead-letter at maxAttempts");
+  const afterDeadLetter = getSharedMetricsRegistry().toPrometheus();
+  assert.match(
+    afterDeadLetter,
+    /outbox_events_failed_total\{service="test-service"\} 2/,
+  );
+  assert.match(
+    afterDeadLetter,
+    /outbox_pending_backlog\{service="test-service"\} 0/,
+    "Dead-lettered rows must no longer count as pending backlog",
+  );
+  console.log(
+    "  ✓ Failed publishes retry with backoff and dead-letter at maxAttempts",
+  );
 }
 
 // 4. Superseded lease does not crash and preserves retry semantics
@@ -271,10 +310,16 @@ class InMemoryOutboxStore implements OutboxStore {
   const [countA, countB] = await Promise.all([sweepA, sweepB]);
   assert.equal(countA, 1);
   assert.equal(countB, 1);
-  assert.equal(store.claimCalls, 1, "Concurrent sweeps should coalesce onto one claim");
+  assert.equal(
+    store.claimCalls,
+    1,
+    "Concurrent sweeps should coalesce onto one claim",
+  );
 
   await relay.stop();
-  console.log("  ✓ Concurrent sweeps coalesce and stop settles in-flight drain");
+  console.log(
+    "  ✓ Concurrent sweeps coalesce and stop settles in-flight drain",
+  );
 }
 
 console.log("ALL TRANSACTIONAL OUTBOX TESTS PASSED");

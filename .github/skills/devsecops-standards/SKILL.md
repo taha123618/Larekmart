@@ -510,6 +510,13 @@ Every new service **MUST** propagate `traceparent` and `tracestate` headers:
 - Validate with `kube-bench` on every cluster upgrade.
 - Findings tracked and remediated within 30 days (Critical: 7 days).
 
+### 10.4 Enterprise Security Architecture Docs and Frameworks
+
+- The authoritative risk, identity, detection, cryptography, and continuity artifacts are `docs/THREAT-MODEL.md`, `docs/IDENTITY-ACCESS-MANAGEMENT.md`, `docs/SECURITY-OPERATIONS-SIEM.md`, `docs/DATA-PROTECTION-CRYPTOGRAPHY.md`, and `docs/BUSINESS-CONTINUITY-AND-RANSOMWARE-RECOVERY.md`. Update the relevant document when changing trust boundaries, detection rules, IAM, encryption, or backups.
+- Compliance mapping in `docs/DEVSECOPS-ARCHITECTURE-AND-COMPLIANCE.md § 6` covers SOC 2, ISO/IEC 27001, GDPR, CIS Kubernetes, PCI DSS v4.0, NIST CSF 2.0, and HIPAA applicability (currently not applicable — no PHI).
+- Security-specific runbooks live in `docs/runbooks/security-incidents.md`, `docs/runbooks/digital-forensics.md`, and `docs/runbooks/ransomware-recovery.md`; Terraform DNSSEC and WAF logging operations are in `docs/DEVSECOPS-RUNBOOKS.md § 11`.
+- Verify drift with `pnpm verify:enterprise-security` (R1 Falco rules count/names, Kyverno RBAC hardening, Terraform DNSSEC/WAF logging, compliance rows, runbook links).
+
 ---
 
 ## 11. DevSecOps Definition of Done (DoD) Checklist
@@ -558,6 +565,7 @@ Before any feature, service, or infra change is considered complete:
 - [ ] `pnpm audit --audit-level=high` passes (0 high/critical npm vulnerabilities).
 - [ ] Hyperscale evidence is honest: unexecuted runtime checks are marked `runtime-validation-required`; static gates (`scripts/verify-*.mjs`, `verify-karpenter.sh`, `verify-ci-governance.mjs`) pass.
 - [ ] Privacy/secret readiness gates pass: `pnpm verify:privacy-retention`, `pnpm verify:vault-mtls`, and `packages/monitoring/tests/logger-redaction.test.ts`.
+- [ ] Enterprise security gate passes: `pnpm verify:enterprise-security`.
 
 **Documentation:**
 
@@ -592,7 +600,7 @@ Full runbooks: `docs/DEVSECOPS-RUNBOOKS.md` (create this file when adding a new 
 | Trivy         | Container + IaC vulnerability scanning | `trivy.yaml`                               |
 | CodeQL        | SAST — static code analysis            | `.github/workflows/sast.yml`               |
 | TruffleHog    | Secret scanning in git history         | CI step                                    |
-| Falco         | Runtime threat detection (K8s)         | `infrastructure/security/falco/`           |
+| Falco         | Runtime threat detection (K8s)         | `infrastructure/observability/falco/`      |
 | Vault         | Secrets management                     | `infrastructure/security/vault/`           |
 | kube-bench    | CIS K8s benchmark validation           | `scripts/kube-bench.sh`                    |
 | cosign        | Image signing (Sigstore)               | CI step                                    |

@@ -4,6 +4,7 @@ import { startKafka } from "./events/index.js";
 import { closeDatabase } from "./db/connection.js";
 import { redis, stateRedis } from "./utils/redis.js";
 import { producer, consumer } from "./utils/kafka.js";
+import { startTaxOutboxRelay, stopTaxOutboxRelay } from "./outbox/outbox.js";
 
 async function main() {
   console.log("Starting Larekmart tax-service...");
@@ -12,6 +13,7 @@ async function main() {
   startKafka().catch((err) => {
     console.warn("[tax-service] Kafka initialization warning:", err);
   });
+  startTaxOutboxRelay();
 
   // 2. Build & Start Fastify HTTP Server
   const app = await buildServer();
@@ -38,6 +40,7 @@ async function main() {
       );
       try {
         await app.close();
+        await stopTaxOutboxRelay();
         await Promise.allSettled([
           consumer.disconnect(),
           producer.disconnect(),

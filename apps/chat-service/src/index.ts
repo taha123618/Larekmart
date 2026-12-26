@@ -7,7 +7,12 @@ import { registerHealthRoutes } from "./routes/health.routes.js";
 import { initSocketIO, closeSocketIO } from "./websocket/chat.gateway.js";
 import { closeDatabase } from "./db/connection.js";
 import { closeRedisClient } from "./middleware/idempotency.middleware.js";
-import { connectKafkaProducer, closeKafkaProducer } from "./kafka/producer.js";
+import {
+  connectKafkaProducer,
+  closeKafkaProducer,
+  startChatOutboxRelay,
+  stopChatOutboxRelay,
+} from "./kafka/producer.js";
 import {
   startUserErasureConsumer,
   stopUserErasureConsumer,
@@ -49,6 +54,7 @@ export async function startServer() {
     await app.ready();
     initSocketIO(app.server);
     await connectKafkaProducer();
+    startChatOutboxRelay();
     await startUserErasureConsumer();
 
     await app.listen({
@@ -72,6 +78,7 @@ export async function startServer() {
     await closeDatabase();
     await closeRedisClient();
     await stopUserErasureConsumer();
+    await stopChatOutboxRelay();
     await closeKafkaProducer();
     process.exit(0);
   };

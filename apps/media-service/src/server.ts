@@ -6,6 +6,10 @@ import { getDomainDeletionTopicHandlers } from "./messaging/consumers/domain-del
 import { handleProductMediaClaim } from "./messaging/consumers/product-claim.consumer.js";
 import { handleUserAvatarClaim } from "./messaging/consumers/user-claim.consumer.js";
 import { db } from "./db/client.js";
+import {
+  startMediaOutboxRelay,
+  stopMediaOutboxRelay,
+} from "./outbox/outbox.js";
 
 /**
  * media-service API entrypoint. Owns HTTP routing + upload lifecycle;
@@ -20,6 +24,7 @@ async function start(): Promise<void> {
   try {
     await producer.connect();
     await consumer.connect();
+    startMediaOutboxRelay();
 
     const domainDeletionHandlers = getDomainDeletionTopicHandlers(db);
 
@@ -84,6 +89,11 @@ async function stop(signal: string): Promise<void> {
       httpServer?.close(() => resolve());
     });
     httpServer = null;
+  }
+  try {
+    await stopMediaOutboxRelay();
+  } catch (error) {
+    logger.error("Error stopping outbox relay", error);
   }
   try {
     await consumer.disconnect();

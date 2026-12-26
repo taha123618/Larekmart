@@ -12,7 +12,8 @@ packages/e2e/
 │   ├── cart-persistence.spec.ts    # Guest cart preservation across reloads & sessions
 │   ├── customer-checkout.spec.ts   # End-to-end checkout flow with Stripe test card
 │   ├── product-search.spec.ts      # Product discovery, category filtering & navigation
-│   └── seller-order-view.spec.ts   # Seller dashboard authentication & order table
+│   ├── seller-order-view.spec.ts   # Seller dashboard authentication & order table
+│   └── storefront-a11y-seo.spec.ts # SEO metadata, robots/sitemap, skip link & 404 page
 ├── playwright.config.ts      # Multi-project browser matrix & dev web server config
 └── package.json              # Workspace package manifest
 ```

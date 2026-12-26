@@ -17,6 +17,25 @@ export interface RedisSentinelNode {
 export type RedisClient = Redis | Cluster;
 
 /**
+ * Minimal typed surface for Redis connection event subscription.
+ *
+ * `Redis` and `Cluster` each declare their own generic `.on()` overloads, and
+ * TypeScript cannot call a method on a union of incompatible overload sets
+ * (TS2349) under older `@types/node` EventEmitter typings. This interface
+ * exposes only the lifecycle events the platform listens to so callers remain
+ * type-safe without narrowing the client.
+ */
+export interface RedisEventSource {
+  on(event: "connect" | "ready" | "close", listener: () => void): unknown;
+  on(event: "error", listener: (error: Error) => void): unknown;
+  on(event: "reconnecting", listener: (delayMs: number) => void): unknown;
+  on(
+    event: "message",
+    listener: (channel: string, message: string) => void,
+  ): unknown;
+}
+
+/**
  * Configuration accepted by `createRedisClient`.
  *
  * Note there is intentionally no `keyPrefix` option here: keys are composed by

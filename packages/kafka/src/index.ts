@@ -56,6 +56,23 @@ export {
   type OutboxRelay,
 } from "./outbox";
 export {
+  POSTGRES_OUTBOX_DDL,
+  MYSQL_OUTBOX_DDL,
+  createPgOutboxExecutor,
+  createPrismaOutboxExecutor,
+  createMysqlOutboxExecutor,
+  createPostgresOutboxStore,
+  createMysqlOutboxStore,
+  enqueuePostgresOutboxEvent,
+  enqueueMysqlOutboxEvent,
+  type OutboxSqlExecutor,
+  type OutboxSqlResult,
+  type PgQueryable,
+  type PrismaRawClient,
+  type MysqlConnectionLike,
+  type MysqlPoolLike,
+} from "./outbox-sql";
+export {
   discoverDlqTopics,
   getDlqTopicSummaries,
   fetchDlqRecords,

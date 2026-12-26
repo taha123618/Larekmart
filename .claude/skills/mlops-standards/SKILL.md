@@ -34,6 +34,8 @@ triggers:
 
 # MLOps Standards — Larekmart
 
+Full MLOps standards: `docs/MLOPS-STANDARDS.md`.
+
 ---
 
 ## 1. Scope & Services

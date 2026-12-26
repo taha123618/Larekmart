@@ -1,0 +1,224 @@
+# ============================================================================
+# Larekmart — Single-Host Staging Override (prebuilt immutable images)
+# ============================================================================
+# Layers on top of docker-compose.yml (and its 10 included module stacks) to
+# run the staging environment from the exact images built and signed by CI:
+#   - Every application service pulls
+#       ghcr.io/<GHCR_OWNER>/larekmart/<service>:<IMAGE_TAG>
+#     from GitHub Container Registry instead of building locally.
+#   - `build: !reset null` removes the local build context so Compose cannot
+#     silently fall back to an untested local build. `!reset` is a Compose-spec
+#     YAML tag (not standard YAML), so it requires Docker Compose >= v2.24.0;
+#     generic YAML linters/IDEs need it declared as a custom tag.
+#   - `pull_policy: always` guarantees the immutable tag is fetched on every
+#     deploy. Use the 40-char git SHA as IMAGE_TAG (never `:latest`).
+#   - Infrastructure (Postgres, PgBouncer, ClickHouse, MySQL, MongoDB, Redis,
+#     Kafka, OpenSearch), reverse proxies and observability stacks are
+#     inherited unchanged from the base compose files. Application ports stay
+#     bound to 127.0.0.1; public traffic enters through Traefik/Caddy/NGINX.
+#
+# Usage (from repository root, on the staging host):
+#   export GHCR_OWNER=<github-org-or-user>
+#   export IMAGE_TAG=<40-char-git-sha>
+#   export TRAEFIK_ACME_EMAIL=ops@example.com
+#   docker compose --env-file .env.staging \
+#     -f docker-compose.yml -f docker-compose.staging.yml pull
+#   docker compose --env-file .env.staging \
+#     -f docker-compose.yml -f docker-compose.staging.yml up -d --no-build
+#   docker compose --env-file .env.staging \
+#     -f docker-compose.yml -f docker-compose.staging.yml config --quiet
+#
+# On-demand database maintenance jobs (partition maintenance, privacy
+# retention) are in docker-compose.scheduler.yml and run against this stack:
+#   docker compose --env-file .env.staging \
+#     -f docker-compose.yml -f docker-compose.staging.yml \
+#     -f docker-compose.scheduler.yml --profile scheduler run --rm \
+#     inventory-partition-maintenance
+#
+# Required staging secrets (supply via `.env.staging` or the CI host env —
+# never commit them): POSTGRES_PASSWORD, CLERK_SECRET_KEY, STRIPE_SECRET_KEY,
+# STRIPE_WEBHOOK_SECRET, REDIS_PASSWORD, plus the per-service `.env` files.
+# ============================================================================
+
+services:
+  # --------------------------------------------------------------------------
+  # Backend services — TypeScript / Node.js
+  # --------------------------------------------------------------------------
+  product-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/product-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  order-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/order-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  payment-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/payment-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  auth-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/auth-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  search-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/search-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  inventory-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/inventory-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  cart-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/cart-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  catalog-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/catalog-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  shipping-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/shipping-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  user-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/user-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  email-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/email-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  media-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/media-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  media-worker:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/media-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  media-cleanup:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/media-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  review-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/review-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  wishlist-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/wishlist-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  promotion-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/promotion-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  tax-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/tax-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  return-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/return-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  pricing-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/pricing-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  vendor-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/vendor-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  seller-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/seller-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  commission-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/commission-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  payout-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/payout-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  support-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/support-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  chat-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/chat-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  api-gateway:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/api-gateway:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  # --------------------------------------------------------------------------
+  # Backend services — Go
+  # --------------------------------------------------------------------------
+  analytic-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/analytic-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  notification-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/notification-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  # --------------------------------------------------------------------------
+  # Backend services — Python / uv
+  # --------------------------------------------------------------------------
+  fraud-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/fraud-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  recommendation-service:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/recommendation-service:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  # --------------------------------------------------------------------------
+  # Frontends — Storefront, Admin, Seller
+  # --------------------------------------------------------------------------
+  client:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/client:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  admin:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/admin:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always
+
+  seller:
+    image: ghcr.io/${GHCR_OWNER:-taha123618}/larekmart/seller:${IMAGE_TAG:-staging}
+    build: !reset null
+    pull_policy: always

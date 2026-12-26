@@ -1,4 +1,5 @@
 import { producer } from "../utils/kafka.js";
+import { enqueueShippingOutboxEvent } from "../outbox/outbox.js";
 import { v4 as uuidv4 } from "uuid";
 import type {
   ShipmentStatus,
@@ -18,13 +19,36 @@ export class ShippingPublisher {
     topic: string,
     payload: unknown,
   ): Promise<void> {
+    const eventId =
+      payload && typeof payload === "object" && "eventId" in payload
+        ? (payload as { eventId?: string }).eventId
+        : undefined;
     try {
-      await producer.send(topic, { value: payload });
+      await enqueueShippingOutboxEvent({
+        topic,
+        payload: payload as Record<string, unknown>,
+        eventId,
+      });
     } catch (err) {
+      if (process.env.NODE_ENV === "production") {
+        console.error(
+          `[ShippingPublisher] Failed to enqueue to topic '${topic}':`,
+          err instanceof Error ? err.message : err,
+        );
+        throw err;
+      }
       console.warn(
-        `[ShippingPublisher] Failed to publish to topic '${topic}':`,
+        `[ShippingPublisher] Outbox unavailable for topic '${topic}'; sending directly:`,
         err instanceof Error ? err.message : err,
       );
+      try {
+        await producer.send(topic, { value: payload });
+      } catch (sendErr) {
+        console.warn(
+          `[ShippingPublisher] Failed to publish to topic '${topic}':`,
+          sendErr instanceof Error ? sendErr.message : sendErr,
+        );
+      }
     }
   }
 

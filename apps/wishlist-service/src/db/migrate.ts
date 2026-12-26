@@ -1,3 +1,4 @@
+import { POSTGRES_OUTBOX_DDL } from "@repo/kafka";
 import { pool } from "./connection.js";
 
 export async function runMigrations(): Promise<void> {
@@ -60,6 +61,8 @@ export async function runMigrations(): Promise<void> {
       CREATE INDEX IF NOT EXISTS wishlist_events_type_idx ON wishlist_events(event_type);
       CREATE INDEX IF NOT EXISTS wishlist_events_created_idx ON wishlist_events(created_at);
     `);
+
+    await client.query(POSTGRES_OUTBOX_DDL);
 
     console.log("wishlist-service database migrations completed successfully.");
   } catch (error) {

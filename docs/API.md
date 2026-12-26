@@ -2,6 +2,8 @@
 
 Comprehensive catalog of all HTTP endpoints exposed by Larekmart backend services.
 
+API style: synchronous client traffic uses REST endpoints behind `api-gateway` (validated with Zod, documented below), while all cross-service integration is asynchronous via Kafka events. GraphQL is intentionally not used — see `docs/adr/0009-rest-and-kafka-over-graphql.md`.
+
 ## Service Ports & Protocols
 
 | Service                  | Port   | Framework              | Auth Guard                         | Owner                                                                     |
@@ -1680,6 +1682,14 @@ Centralized edge routing, operations, and dynamic runtime governance endpoints.
 - **Body**: `{ scenario?: "read" | "checkout" }`
 - **Response**: `200 OK` with `{ success: true, message: string, data: CanaryProbeRun }`
 - **Description**: Triggers an immediate on-demand synthetic canary journey verification.
+
+### `POST /api/v1/telemetry/client-errors`
+
+- **Auth**: Public (rate limit: 30 requests/min per client IP)
+- **Body** (strict JSON, max 32 KB): `{ app: "client" | "admin" | "seller", message: string (1-1000), name?, stack?, componentStack?, digest?, path?, release?, occurredAt? }`
+- **Response**: `202 Accepted` with `{ success: true, requestId }`; `400 Bad Request` on schema violation; `413` when over 32 KB
+- **Side Effect**: Redacts bearer tokens/JWTs, logs structured `Client runtime error reported`, increments `gateway_client_errors_total{app,kind}`
+- **Description**: First-party browser error ingest used by storefront and admin error boundaries. See `docs/OBSERVABILITY.md` and `docs/runbooks/client-error-telemetry.md`.
 
 ---
 

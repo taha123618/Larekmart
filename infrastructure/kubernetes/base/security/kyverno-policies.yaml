@@ -246,3 +246,77 @@ spec:
                 - keyless:
                     subject: "https://github.com/taha123618/Larekmart/.github/workflows/reusable-docker-build.yml@refs/heads/staging"
                     issuer: "https://token.actions.githubusercontent.com"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: larekmart-rbac-hardening
+  annotations:
+    policies.kyverno.io/title: Larekmart RBAC & ServiceAccount Hardening
+    policies.kyverno.io/category: Access Control
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/description: >
+      Restricts namespace RBAC to least privilege: workloads must not auto-mount
+      service account tokens, RoleBindings must not reference cluster-admin, and
+      Roles must not grant wildcard verbs or resources.
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: require-serviceaccount-automount-false
+      match:
+        any:
+          - resources:
+              namespaces:
+                - larekmart
+              kinds:
+                - ServiceAccount
+      exclude:
+        any:
+          # The namespace controller creates this ServiceAccount automatically.
+          - resources:
+              names:
+                - default
+      validate:
+        message: "ServiceAccounts in larekmart must set automountServiceAccountToken: false."
+        pattern:
+          automountServiceAccountToken: false
+
+    - name: disallow-cluster-admin-rolebinding
+      match:
+        any:
+          - resources:
+              namespaces:
+                - larekmart
+              kinds:
+                - RoleBinding
+      validate:
+        message: "Binding cluster-admin inside larekmart is prohibited; use namespace-scoped least-privilege Roles."
+        deny:
+          conditions:
+            any:
+              - key: "{{ request.object.roleRef.name }}"
+                operator: Equals
+                value: cluster-admin
+
+    - name: disallow-wildcard-role-permissions
+      match:
+        any:
+          - resources:
+              namespaces:
+                - larekmart
+              kinds:
+                - Role
+      validate:
+        message: "Roles in larekmart must not grant wildcard verbs or resources."
+        deny:
+          conditions:
+            any:
+              - key: "{{ request.object.rules[].verbs[] || `[]` }}"
+                operator: AnyIn
+                value:
+                  - "*"
+              - key: "{{ request.object.rules[].resources[] || `[]` }}"
+                operator: AnyIn
+                value:
+                  - "*"

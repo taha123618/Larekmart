@@ -131,5 +131,14 @@ export function createCommissionOutboxStore(
         [id, workerId, error, retryDelayMs],
       );
     },
+
+    async countPending(): Promise<number> {
+      const result = await pool.query<{ count: number | string }>(
+        `SELECT COUNT(*)::int AS count
+         FROM outbox_events
+         WHERE status IN ('PENDING', 'PROCESSING')`,
+      );
+      return Number(result.rows[0]?.count ?? 0);
+    },
   };
 }

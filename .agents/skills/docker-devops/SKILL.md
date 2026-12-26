@@ -8,6 +8,8 @@ description: >
 
 # Docker DevOps & Cloud-Native Operations — Larekmart
 
+Full DevOps, Kubernetes, and observability standards: `docs/DEVOPS-SQA-STANDARDS.md` (Part A).
+
 ## Purpose
 
 This skill provides the authoritative reference for containerisation, orchestration,

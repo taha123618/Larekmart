@@ -14,3 +14,9 @@ variable "enable_cloudfront_waf" {
   type        = bool
   default     = false
 }
+
+variable "waf_log_retention_days" {
+  description = "Retention (days) for WAF v2 request logs delivered to CloudWatch Logs"
+  type        = number
+  default     = 90
+}

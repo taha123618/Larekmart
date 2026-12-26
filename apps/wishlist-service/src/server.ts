@@ -12,6 +12,10 @@ import { runMigrations } from "./db/migrate.js";
 import { pool } from "./db/connection.js";
 import { redis } from "./utils/redis.js";
 import { logger } from "./observability/metrics.js";
+import {
+  startWishlistOutboxRelay,
+  stopWishlistOutboxRelay,
+} from "./outbox/outbox.js";
 
 export { buildApp };
 
@@ -29,6 +33,7 @@ export async function startServer() {
 
   // 2. Initialize Kafka Producers & Consumers
   await initProducer();
+  startWishlistOutboxRelay();
   await startKafkaConsumers();
 
   // 3. Build & Start Fastify App
@@ -56,7 +61,11 @@ export async function startServer() {
       );
       try {
         await app.close();
-        await Promise.allSettled([stopKafkaConsumers(), disconnectProducer()]);
+        await Promise.allSettled([
+          stopWishlistOutboxRelay(),
+          stopKafkaConsumers(),
+          disconnectProducer(),
+        ]);
         await pool.end();
         await redis.close();
         logger.info("[wishlist-service] Graceful shutdown complete.");

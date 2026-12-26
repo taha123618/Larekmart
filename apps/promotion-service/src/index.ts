@@ -8,6 +8,10 @@ import { producer, consumer } from "./utils/kafka.js";
 import { initProducer } from "./events/producers/promotion.producer.js";
 import { startKafkaConsumers } from "./events/consumers/index.js";
 import { startReservationExpiryWorker } from "./workers/reservation-expiry.worker.js";
+import {
+  startPromotionOutboxRelay,
+  stopPromotionOutboxRelay,
+} from "./outbox/outbox.js";
 
 let stopExpiryWorker: (() => void) | null = null;
 let httpServer: ReturnType<typeof serve> | null = null;
@@ -16,6 +20,7 @@ async function start(): Promise<void> {
   try {
     // 1. Initialize Kafka
     await initProducer();
+    startPromotionOutboxRelay();
     await startKafkaConsumers();
 
     // 2. Start background workers
@@ -41,6 +46,11 @@ async function shutdown(signal: string): Promise<void> {
       httpServer?.close(() => resolve());
     });
     httpServer = null;
+  }
+  try {
+    await stopPromotionOutboxRelay();
+  } catch (err) {
+    logger.error("Error stopping outbox relay", err);
   }
   try {
     await consumer.disconnect();

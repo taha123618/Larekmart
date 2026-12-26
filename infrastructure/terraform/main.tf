@@ -94,6 +94,7 @@ module "dns" {
   record_name      = var.dns_record_name
   primary_target   = var.dns_primary_target
   secondary_target = var.dns_secondary_target
+  enable_dnssec    = var.dns_enable_dnssec
 }
 
 module "s3" {
@@ -110,4 +111,9 @@ module "s3" {
   kms_key_arn        = var.media_kms_key_arn
   enable_replication = var.media_enable_replication
   replica_region     = var.media_replica_region
+
+  enable_backup_bucket              = var.enable_backup_bucket
+  backup_bucket_name                = var.backup_bucket_name
+  backup_object_lock_mode           = var.backup_object_lock_mode
+  backup_object_lock_retention_days = var.backup_object_lock_retention_days
 }

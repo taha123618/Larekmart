@@ -1,3 +1,4 @@
+import { MYSQL_OUTBOX_DDL } from "@repo/kafka";
 import { getPool } from "./connection.js";
 
 export async function runMigrations(): Promise<void> {
@@ -121,6 +122,9 @@ export async function runMigrations(): Promise<void> {
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
+
+    // 8. outbox_events (transactional outbox for @repo/kafka polling relay)
+    await conn.query(MYSQL_OUTBOX_DDL);
 
     console.log(
       "tax-service MySQL database migrations completed successfully.",

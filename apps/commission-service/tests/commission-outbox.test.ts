@@ -111,6 +111,9 @@ console.log("Starting commission-service outbox contract tests...");
       if (text.includes("RETURNING")) {
         return { rows: [row], rowCount: 1 };
       }
+      if (text.includes("SELECT COUNT(*)")) {
+        return { rows: [{ count: 3 }], rowCount: 1 };
+      }
       if (text.includes("SET status = 'PUBLISHED'")) {
         return {
           rows: [],
@@ -150,7 +153,13 @@ console.log("Starting commission-service outbox contract tests...");
     retryDelayMs: 1234,
   });
   assert.equal(queries[queries.length - 1]?.values?.[3], 1234);
-  console.log("  ✓ PostgreSQL outbox store lease/claim/retry contract verified");
+
+  assert.equal(await store.countPending?.(), 3);
+  const countQuery = queries[queries.length - 1]?.text ?? "";
+  assert.match(countQuery, /status IN \('PENDING', 'PROCESSING'\)/);
+  console.log(
+    "  ✓ PostgreSQL outbox store lease/claim/retry contract verified",
+  );
 }
 
 console.log("ALL COMMISSION OUTBOX TESTS PASSED");

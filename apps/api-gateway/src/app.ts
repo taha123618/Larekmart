@@ -19,6 +19,7 @@ import { inventoryEdgeRoutes } from "./aggregation/inventory-edge.js";
 import { adminDlqRoutes } from "./routing/admin-dlq.routes.js";
 import { adminFeatureFlagsRoutes } from "./routing/admin-feature-flags.routes.js";
 import { adminCanaryRoutes } from "./routing/admin-canary.routes.js";
+import { clientErrorRoutes } from "./routing/client-errors.routes.js";
 import {
   metrics,
   gatewayRequestsTotal,
@@ -124,6 +125,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(adminDlqRoutes);
   await app.register(adminFeatureFlagsRoutes);
   await app.register(adminCanaryRoutes);
+  await app.register(clientErrorRoutes);
 
   // 10. Register Microservice Proxy Upstreams
   await registerProxyRoutes(app);

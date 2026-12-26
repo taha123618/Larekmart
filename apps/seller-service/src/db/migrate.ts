@@ -1,3 +1,4 @@
+import { POSTGRES_OUTBOX_DDL } from "@repo/kafka";
 import { pool } from "./connection.js";
 
 export async function runMigrations(): Promise<void> {
@@ -131,6 +132,8 @@ export async function runMigrations(): Promise<void> {
       VALUES ('marketplace', TRUE, TRUE, TRUE, NOW())
       ON CONFLICT (id) DO NOTHING;
     `);
+
+    await client.query(POSTGRES_OUTBOX_DDL);
 
     console.log("[SellerService] Migrations completed successfully.");
   } catch (error) {

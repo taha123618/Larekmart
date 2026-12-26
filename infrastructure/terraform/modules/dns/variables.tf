@@ -40,3 +40,9 @@ variable "health_check_path" {
   type        = string
   default     = "/health/ready"
 }
+
+variable "enable_dnssec" {
+  description = "Enable DNSSEC signing for a hosted zone created by this module (requires a Route 53 DNSSEC KMS key in us-east-1 and a DS record at the registrar)"
+  type        = bool
+  default     = false
+}

@@ -7,8 +7,13 @@ import {
   messages,
   conversationBlocks,
 } from "../db/schema.js";
-import { CreateConversationDto, ConversationFilterDto } from "@repo/types";
-import { publishChatConversationCreated } from "../kafka/producer.js";
+import {
+  CreateConversationDto,
+  ConversationFilterDto,
+  CHAT_KAFKA_TOPICS,
+} from "@repo/types";
+import { chatOutboxRelay } from "../kafka/producer.js";
+import { enqueueChatOutboxEvent } from "../outbox/outbox.js";
 
 export class ConversationService {
   /**
@@ -99,77 +104,84 @@ export class ConversationService {
         ? `Support Case #${dto.ticketId || "General"}`
         : "Marketplace Inquiry");
 
-    // Insert conversation
-    const [conv] = await db
-      .insert(conversations)
-      .values({
-        id: conversationId,
-        type: dto.type || "DIRECT_BUYER_SELLER",
-        title,
-        status: "ACTIVE",
-        sellerId: dto.sellerId || null,
-        orderId: dto.orderId || null,
-        ticketId: dto.ticketId || null,
-        createdById: creatorUserId,
-        metadata: dto.metadata || {},
-      })
-      .returning();
-
-    // Insert participants
-    for (const uid of participantUserIds) {
-      const role =
-        uid === creatorUserId
-          ? creatorRole === "seller"
-            ? "SELLER"
-            : creatorRole === "admin"
-              ? "ADMIN"
-              : "BUYER"
-          : dto.sellerId && uid.includes("seller")
-            ? "SELLER"
-            : "BUYER";
-
-      await db.insert(conversationParticipants).values({
-        id: uuidv4(),
-        conversationId,
-        userId: uid,
-        role,
-        unreadCount: 0,
-      });
-    }
-
-    // Optional initial message
-    if (dto.initialMessage) {
-      const msgId = uuidv4();
-      await db.insert(messages).values({
-        id: msgId,
-        conversationId,
-        senderId: creatorUserId,
-        senderRole: creatorRole === "seller" ? "SELLER" : "BUYER",
-        messageType: "TEXT",
-        content: dto.initialMessage,
-      });
-
-      await db
-        .update(conversations)
-        .set({
-          lastMessageId: msgId,
-          lastMessageAt: new Date(),
-          updatedAt: new Date(),
+    // Insert conversation, participants, optional initial message, and the
+    // conversation-created outbox event atomically.
+    const conv = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(conversations)
+        .values({
+          id: conversationId,
+          type: dto.type || "DIRECT_BUYER_SELLER",
+          title,
+          status: "ACTIVE",
+          sellerId: dto.sellerId || null,
+          orderId: dto.orderId || null,
+          ticketId: dto.ticketId || null,
+          createdById: creatorUserId,
+          metadata: dto.metadata || {},
         })
-        .where(eq(conversations.id, conversationId));
-    }
+        .returning();
 
-    // Publish Kafka Event
-    await publishChatConversationCreated({
-      conversationId,
-      type: dto.type || "DIRECT_BUYER_SELLER",
-      createdById: creatorUserId,
-      participantUserIds,
-      sellerId: dto.sellerId,
-      ticketId: dto.ticketId,
-      orderId: dto.orderId,
-      createdAt: new Date().toISOString(),
+      for (const uid of participantUserIds) {
+        const role =
+          uid === creatorUserId
+            ? creatorRole === "seller"
+              ? "SELLER"
+              : creatorRole === "admin"
+                ? "ADMIN"
+                : "BUYER"
+            : dto.sellerId && uid.includes("seller")
+              ? "SELLER"
+              : "BUYER";
+
+        await tx.insert(conversationParticipants).values({
+          id: uuidv4(),
+          conversationId,
+          userId: uid,
+          role,
+          unreadCount: 0,
+        });
+      }
+
+      // Optional initial message
+      if (dto.initialMessage) {
+        const msgId = uuidv4();
+        await tx.insert(messages).values({
+          id: msgId,
+          conversationId,
+          senderId: creatorUserId,
+          senderRole: creatorRole === "seller" ? "SELLER" : "BUYER",
+          messageType: "TEXT",
+          content: dto.initialMessage,
+        });
+
+        await tx
+          .update(conversations)
+          .set({
+            lastMessageId: msgId,
+            lastMessageAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(conversations.id, conversationId));
+      }
+
+      await enqueueChatOutboxEvent(tx, {
+        topic: CHAT_KAFKA_TOPICS.CONVERSATION_CREATED,
+        payload: {
+          conversationId,
+          type: dto.type || "DIRECT_BUYER_SELLER",
+          createdById: creatorUserId,
+          participantUserIds,
+          sellerId: dto.sellerId,
+          ticketId: dto.ticketId,
+          orderId: dto.orderId,
+          createdAt: new Date().toISOString(),
+        },
+      });
+
+      return created;
     });
+    if (process.env.NODE_ENV !== "test") chatOutboxRelay.trigger();
 
     return conv;
   }

@@ -323,3 +323,64 @@ Operational checks (`runtime-validation-required` until applied to an AWS accoun
 | kube-bench CIS (`scripts/kube-bench.sh`)                       |   ✔ (syntax + guards)    | Run against cluster after provisioning/upgrade               |
 | Terraform cloud security baseline                              | ✔ (`terraform validate`) | `terraform apply` in target account                          |
 | Falco, GuardDuty, Security Hub, Loki/Prometheus alerts         |      config present       | Live alerts drill (`docs/HYPERSCALE-VALIDATION-EVIDENCE.md`) |
+| DNSSEC signing, WAF log delivery                               | ✔ (`terraform validate`) | `terraform apply` + DNS resolver validation (§ 11)           |
+
+---
+
+## 11. DNSSEC Enablement and WAF Logging Operations
+
+### 11.1 DNSSEC (Route 53)
+
+Terraform resources live in `infrastructure/terraform/modules/dns/dnssec.tf`; the
+feature is gated by `dns_enable_dnssec` (default `false`) and requires
+`create_zone = true`. The KMS key (`ECC_NIST_P256`, `SIGN_VERIFY`) and hosted zone
+signing are created in `us-east-1`; a precondition fails the plan if the module is
+applied in any other region.
+
+Enablement procedure:
+
+1. Set `dns_enable_dnssec = true` in the target environment's tfvars and run
+   `terraform plan` — confirm only additive resources (`aws_kms_key.dnssec`,
+   `aws_kms_alias.dnssec`, `aws_route53_key_signing_key.main`,
+   `aws_route53_hosted_zone_dnssec.main`).
+2. `terraform apply`; read the DS record from the `dns_dnssec_ds_record` output
+   (`key_tag`, `digest_algorithm`, `digest_type`, `digest`).
+3. Publish the DS record at the domain registrar (or parent zone). Without the DS
+   record, validating resolvers treat the zone as unsigned.
+4. Verify: `dig +dnssec <domain> DNSKEY` returns DNSKEY records, and
+   `delv @1.1.1.1 <domain> A` reports no validation failure (requires `dig`/`delv`).
+   This verification is `runtime-validation-required` until applied.
+5. **Rotation:** before rotating the KSK, publish the new DS record at the registrar
+   and wait for propagation, then switch the key and remove the old DS record. Do not
+   delete the KMS key until the old DS record is removed from the registrar.
+6. **Disablement:** set `dns_enable_dnssec = false`, remove the DS record at the
+   registrar first, then apply so the key can be scheduled for deletion
+   (`deletion_window_in_days = 7`).
+
+### 11.2 WAF logging (AWS WAF v2)
+
+Implemented in `infrastructure/terraform/modules/security/waf-logging.tf`:
+
+- CloudWatch log group `aws-waf-logs-larekmart-<env>` with retention
+  `waf_log_retention_days` (default `90`).
+- Resource policy `larekmart-waf-logging-<env>` allowing only
+  `delivery.logs.amazonaws.com` from the current account to write to this group.
+- Logging configurations for the regional Web ACL and (when
+  `enable_cloudfront_waf = true`) the CloudFront Web ACL, with `authorization` and
+  `cookie` headers redacted.
+
+Operational checks:
+
+1. `terraform plan`/`apply`; then generate test traffic (including a blocked request)
+   and confirm log streams appear in `aws-waf-logs-larekmart-<env>`.
+2. Query with CloudWatch Logs Insights, for example:
+   `fields @timestamp, action, terminatingRuleId, httpRequest.uri, httpRequest.clientIp | filter action = "BLOCK" | sort @timestamp desc | limit 50`.
+3. Confirm `authorization` and `cookie` headers are redacted in stored events.
+4. Adjust `waf_log_retention_days` per compliance requirements and re-apply.
+5. Note: `aws_wafv2_blocked_requests_total` in the security dashboard has no
+   Prometheus exporter in this repository; use CloudWatch Logs Insights or add an
+   exporter before relying on that panel.
+
+See also: [THREAT-MODEL.md](./THREAT-MODEL.md) (TM-01, TM-02),
+[SECURITY-OPERATIONS-SIEM.md](./SECURITY-OPERATIONS-SIEM.md) § 2,
+[DATA-PROTECTION-CRYPTOGRAPHY.md](./DATA-PROTECTION-CRYPTOGRAPHY.md) § 4.

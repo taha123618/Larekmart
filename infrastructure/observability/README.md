@@ -2,20 +2,21 @@
 
 This directory contains configuration files, alert rules, and dashboards for the Larekmart observability stack.
 
-> **Note**: The YAML and JSON files in this directory (`prometheus.yml`, `alerts.yml`, `alertmanager.yml`, `dashboards/*.json`, `loki.yml`, `promtail.yml`) are **application configuration files** for telemetry daemons, not raw Kubernetes API manifests. Do not pass them directly to `kubectl apply -f`.
+> **Note**: The YAML and JSON files in this directory (`prometheus.yml`, `alerts.yml`, `alertmanager.yml`, `dashboards/*.json`, `loki.yml`, `promtail.yml`) are **application configuration files** for telemetry daemons, not raw Kubernetes API manifests. Do not pass them directly to `kubectl apply -f`. The one Kubernetes-ready bundle is `falco/` (`kustomization.yaml` renders the Falco DaemonSet, RBAC, Service and generated `falco-rules` ConfigMap); it is synced by Argo CD app `observability-security`. Kubernetes log shipping lives in `infrastructure/kubernetes/observability/logging/` (Promtail DaemonSet, Argo app `observability-logging`).
 
 ---
 
 ## Directory Overview
 
 - **`alertmanager/alertmanager.yml`**: Routing, inhibition rules, and Slack (`${SLACK_WEBHOOK_URL}`) / PagerDuty (`${PAGERDUTY_INTEGRATION_KEY}`) notification receivers for cluster alerts.
-- **`prometheus/prometheus.yml`**: Scrape targets and scrape intervals for all 28 backend microservices, `api-gateway`, backing datastores (PostgreSQL, MongoDB, Redis Cache + Redis State, Kafka via `kafka-exporter:9308`, OpenSearch, ClickHouse, MinIO, Debezium CDC `/q/metrics`), system exporters, cAdvisor (`:8087`/`/healthz`), Falco, Tempo, and OpenTelemetry Collector. The local Compose Prometheus runs in agent mode with rules evaluated downstream; `remote_write` is `[]` and only enabled when a real central write endpoint exists (never point it at a non-existent host).
+- **`prometheus/prometheus.yml`**: Scrape targets and scrape intervals for all 28 backend microservices, `api-gateway`, backing datastores (PostgreSQL, MongoDB, Redis Cache + Redis State, Kafka via `kafka-exporter:9308`, OpenSearch, ClickHouse, MinIO, Debezium CDC `/q/metrics`), system exporters, cAdvisor (`:8087`/`/healthz`), Falco (`falco-exporter:9376`), Tempo, and OpenTelemetry Collector. The local Compose Prometheus runs in agent mode with rules evaluated downstream; `remote_write` is `[]` and only enabled when a real central write endpoint exists (never point it at a non-existent host).
 - **`prometheus/rules/alerts.yml`**: Production alert definitions covering service downtime (`ServiceDown`), 5xx error spikes (`HighErrorRate`), p99 latency (`HighLatencyP99`), per-minute payment webhook signature tampering (`PaymentWebhookSignatureFailureSpike`), pod crash loops, resource saturation, and Kafka lag.
 - **`otel-collector/otel-collector-config.yml`**: OpenTelemetry Collector pipeline configuration with OTLP gRPC (`4317`) and HTTP (`4318`) receivers, memory limiter, batch processor, and Prometheus exporter.
 - **`grafana/dashboards/`**: Pre-built Grafana JSON dashboards (`infrastructure.json`, `service-health.json`).
 - **`grafana/provisioning/`**: Automated datasource and dashboard provider configurations.
 - **`loki/loki.yml`**: Loki log storage and chunk engine configuration.
-- **`promtail/promtail.yml`**: Log scraper and Docker log pipeline configurations.
+- **`promtail/promtail.yml`**: Log scraper and Docker log pipeline configurations (Compose).
+- **`falco/`**: `falco-rules.yaml` (12 runtime detection rules), `falco-daemonset.yaml` (Falco + `falco-exporter` sidecar scraping the gRPC unix socket and exposing `falco_events` on `:9376`), `falco-rbac.yaml`, `falco-service.yaml`, and `kustomization.yaml` (generates the `falco-rules` ConfigMap). Prometheus Operator scrapes `falco-exporter` through `infrastructure/kubernetes/observability/monitoring/falco-servicemonitor.yaml`.
 
 ---
 

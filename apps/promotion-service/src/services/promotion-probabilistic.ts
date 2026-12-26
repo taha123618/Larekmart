@@ -1,4 +1,4 @@
-import { CuckooFilter, hllAdd, hllCount, type Redis } from "@repo/redis";
+import { CuckooFilter, hllAdd, hllCount, type RedisClient } from "@repo/redis";
 import { redis } from "../utils/redis.js";
 import { logger } from "../observability/metrics.js";
 
@@ -90,7 +90,7 @@ export class CampaignProbabilisticTracker {
   public async trackCampaignUniqueUser(
     campaignId: string,
     userId: string,
-    client: Redis = redis.client,
+    client: RedisClient = redis.client,
     ttlSeconds?: number,
   ): Promise<boolean> {
     if (!campaignId || !userId) return false;
@@ -111,7 +111,7 @@ export class CampaignProbabilisticTracker {
    */
   public async getCampaignUniqueUsers(
     campaignId: string,
-    client: Redis = redis.client,
+    client: RedisClient = redis.client,
   ): Promise<number> {
     if (!campaignId) return 0;
     try {
@@ -131,7 +131,7 @@ export class CampaignProbabilisticTracker {
    */
   public async getCombinedCampaignUniqueUsers(
     campaignIds: string[],
-    client: Redis = redis.client,
+    client: RedisClient = redis.client,
   ): Promise<number> {
     const keys = campaignIds
       .filter(Boolean)

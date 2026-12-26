@@ -355,10 +355,12 @@ scrape_configs:
           service: minio
           component: object-storage
 
+  # falco-exporter sidecar turns Falco's gRPC event stream into the
+  # `falco_events` metric consumed by FalcoCriticalSecurityEvent.
   - job_name: falco
     metrics_path: /metrics
     static_configs:
-      - targets: ["falco:8765"]
+      - targets: ["falco-exporter:9376"]
         labels:
           service: falco
           component: runtime-security
@@ -369,6 +371,49 @@ scrape_configs:
       - targets: ["debezium-inventory:8080", "debezium-payout:8080"]
         labels:
           component: cdc-outbox
+
+  # ──────────────────────────────────────────
+  # Synthetic uptime probes (Blackbox Exporter)
+  # ──────────────────────────────────────────
+  - job_name: blackbox-http
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - http://api-gateway:8090/health
+          - http://client:3002
+          - http://admin:3003
+          - http://product-service:8000/health
+        labels:
+          probe_type: http
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  - job_name: blackbox-tcp
+    metrics_path: /probe
+    params:
+      module: [tcp_connect]
+    static_configs:
+      - targets:
+          - postgres:5432
+          - redis:6379
+          - kafka:9092
+          - mongo:27017
+        labels:
+          probe_type: tcp
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
 
 # Remote write is intentionally disabled in the local stack: the previous
 # `http://central-prometheus:9090/api/v1/write` target does not exist in any

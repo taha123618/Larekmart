@@ -14,11 +14,10 @@ import {
   MessageFilterDto,
   ReportMessageDto,
   BlockUserDto,
+  CHAT_KAFKA_TOPICS,
 } from "@repo/types";
-import {
-  publishChatMessageCreated,
-  publishChatMessageReported,
-} from "../kafka/producer.js";
+import { chatOutboxRelay } from "../kafka/producer.js";
+import { enqueueChatOutboxEvent } from "../outbox/outbox.js";
 import { ConversationService } from "./conversation.service.js";
 
 export class MessageService {
@@ -150,28 +149,33 @@ export class MessageService {
           ),
         );
 
+      const recipientUserIds = participants
+        .map((p) => p.userId)
+        .filter((uid) => uid !== senderUserId);
+
+      await enqueueChatOutboxEvent(tx, {
+        topic: CHAT_KAFKA_TOPICS.MESSAGE_CREATED,
+        payload: {
+          messageId,
+          conversationId: dto.conversationId,
+          conversationType: conv.type as any,
+          senderId: senderUserId,
+          senderRole: role as any,
+          content: dto.content,
+          messageType: (dto.messageType || "TEXT") as any,
+          recipientUserIds,
+          sellerId: conv.sellerId || undefined,
+          ticketId: conv.ticketId || undefined,
+          orderId: conv.orderId || undefined,
+          createdAt: now.toISOString(),
+        },
+      });
+
       return inserted;
     });
 
-    // 7. Publish to Kafka
-    const recipientUserIds = participants
-      .map((p) => p.userId)
-      .filter((uid) => uid !== senderUserId);
-
-    await publishChatMessageCreated({
-      messageId,
-      conversationId: dto.conversationId,
-      conversationType: conv.type as any,
-      senderId: senderUserId,
-      senderRole: role as any,
-      content: dto.content,
-      messageType: (dto.messageType || "TEXT") as any,
-      recipientUserIds,
-      sellerId: conv.sellerId || undefined,
-      ticketId: conv.ticketId || undefined,
-      orderId: conv.orderId || undefined,
-      createdAt: new Date().toISOString(),
-    });
+    // Relay the committed outbox row immediately (latency shaping).
+    if (process.env.NODE_ENV !== "test") chatOutboxRelay.trigger();
 
     return createdMsg;
   }
@@ -351,23 +355,29 @@ export class MessageService {
       );
     }
 
-    await db
-      .update(messages)
-      .set({ isReported: true, updatedAt: new Date() })
-      .where(eq(messages.id, messageId));
-
     const reportId = uuidv4();
 
-    await publishChatMessageReported({
-      reportId,
-      messageId,
-      conversationId: msg.conversationId,
-      reporterUserId,
-      reportedUserId: msg.senderId,
-      reason: dto.reason,
-      category: dto.category,
-      reportedAt: new Date().toISOString(),
+    await db.transaction(async (tx) => {
+      await tx
+        .update(messages)
+        .set({ isReported: true, updatedAt: new Date() })
+        .where(eq(messages.id, messageId));
+
+      await enqueueChatOutboxEvent(tx, {
+        topic: CHAT_KAFKA_TOPICS.MESSAGE_REPORTED,
+        payload: {
+          reportId,
+          messageId,
+          conversationId: msg.conversationId,
+          reporterUserId,
+          reportedUserId: msg.senderId,
+          reason: dto.reason,
+          category: dto.category,
+          reportedAt: new Date().toISOString(),
+        },
+      });
     });
+    if (process.env.NODE_ENV !== "test") chatOutboxRelay.trigger();
 
     return { success: true, reportId };
   }

@@ -3,7 +3,9 @@
 Security architecture, authentication standards, perimeter protection, and data security guidelines across Larekmart.
 
 > [!IMPORTANT]
-> For the authoritative DevSecOps threat model, Kyverno admission policies, Zero-Trust network segmentation, Helm deployment guides, and SOC 2 / ISO 27001 compliance mapping, consult [`docs/DEVSECOPS-ARCHITECTURE-AND-COMPLIANCE.md`](DEVSECOPS-ARCHITECTURE-AND-COMPLIANCE.md).
+> For the authoritative DevSecOps threat model, Kyverno admission policies, Zero-Trust network segmentation, Helm deployment guides, and SOC 2 / ISO 27001 / PCI DSS v4.0 / NIST CSF 2.0 compliance mapping, consult [`docs/DEVSECOPS-ARCHITECTURE-AND-COMPLIANCE.md`](DEVSECOPS-ARCHITECTURE-AND-COMPLIANCE.md).
+>
+> Enterprise security architecture docs: [THREAT-MODEL.md](THREAT-MODEL.md), [IDENTITY-ACCESS-MANAGEMENT.md](IDENTITY-ACCESS-MANAGEMENT.md), [SECURITY-OPERATIONS-SIEM.md](SECURITY-OPERATIONS-SIEM.md), [DATA-PROTECTION-CRYPTOGRAPHY.md](DATA-PROTECTION-CRYPTOGRAPHY.md), [BUSINESS-CONTINUITY-AND-RANSOMWARE-RECOVERY.md](BUSINESS-CONTINUITY-AND-RANSOMWARE-RECOVERY.md), and the [runbooks index](runbooks/INDEX.md).
 
 ---
 

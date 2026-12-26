@@ -9,6 +9,10 @@ import {
   startCatalogBloomSync,
   stopCatalogBloomSync,
 } from "./cache/catalog-cache.js";
+import {
+  startCatalogOutboxRelay,
+  stopCatalogOutboxRelay,
+} from "./outbox/outbox.js";
 
 async function main() {
   logger.info("Starting catalog-service...", {
@@ -21,6 +25,7 @@ async function main() {
 
   // 1. Connect Kafka consumers & cross-pod Bloom sync
   await Promise.all([startKafkaConsumers(), startCatalogBloomSync()]);
+  startCatalogOutboxRelay();
 
   // 2. Start HTTP server
   try {
@@ -42,6 +47,8 @@ async function main() {
     try {
       await app.close();
       logger.info("Fastify server closed");
+
+      await stopCatalogOutboxRelay();
 
       try {
         await consumer.disconnect();

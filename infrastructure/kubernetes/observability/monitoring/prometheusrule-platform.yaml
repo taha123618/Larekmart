@@ -1,7 +1,7 @@
 # Generated from infrastructure/observability/prometheus/rules/alerts.yml.
 # Keep both files in sync (parity is verified by scripts/verify-slo-and-chaos.mjs).
 # Prometheus Operator selects this rule via the release=kube-prometheus-stack
-# label; groups carry all 47 platform alerts (11 groups).
+# label; groups carry all 52 platform alerts (13 groups).
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -476,6 +476,67 @@ spec:
             description: |
               A scheduled or manual retraining run on {{ $labels.service }} was rejected ({{ $labels.status }}).
               Remediation: Inspect MLflow experiment logs and dataset validation output before promoting any model.
+    - name: uptime_blackbox
+      rules:
+        - alert: UptimeProbeFailed
+          expr: probe_success == 0
+          for: 2m
+          labels:
+            severity: critical
+            tier: uptime
+          annotations:
+            summary: "CRITICAL: Uptime probe failed for {{ $labels.instance }}"
+            description: |
+              Blackbox probe for {{ $labels.instance }} has been failing for 2+ minutes.
+              Remediation: Verify the target endpoint, DNS/TLS chain, ingress routing, and service health logs.
+        - alert: UptimeProbeDegraded
+          expr: avg_over_time(probe_success[10m]) < 0.9
+          for: 5m
+          labels:
+            severity: warning
+            tier: uptime
+          annotations:
+            summary: "WARNING: Uptime probe success below 90% for {{ $labels.instance }}"
+            description: |
+              Probe success for {{ $labels.instance }} dropped to {{ $value | humanizePercentage }} over the last 10 minutes.
+              Remediation: Inspect intermittent failures, upstream latency, and recent deployments.
+        - alert: UptimeProbeLatencyHigh
+          expr: probe_duration_seconds > 2
+          for: 5m
+          labels:
+            severity: warning
+            tier: uptime
+          annotations:
+            summary: "WARNING: Uptime probe latency > 2s for {{ $labels.instance }}"
+            description: |
+              Blackbox probe duration for {{ $labels.instance }} is {{ $value }}s (threshold 2s).
+              Remediation: Check upstream service latency, database saturation, and network path.
+        - alert: UptimeTlsCertificateExpiring
+          expr: |
+            (probe_ssl_earliest_cert_expiry - time()) / 86400 < 14
+            and probe_ssl_earliest_cert_expiry > 0
+          for: 1h
+          labels:
+            severity: warning
+            tier: uptime
+          annotations:
+            summary: "WARNING: TLS certificate for {{ $labels.instance }} expires in {{ $value | humanize }} days"
+            description: |
+              The certificate presented by {{ $labels.instance }} expires in fewer than 14 days.
+              Remediation: Verify cert-manager renewal or the ACME certificate pipeline; renew manually if renewal stalled.
+    - name: client_error_telemetry
+      rules:
+        - alert: ClientErrorRateHigh
+          expr: sum by (app) (rate(gateway_client_errors_total[5m])) > 5
+          for: 10m
+          labels:
+            severity: warning
+            tier: frontend-telemetry
+          annotations:
+            summary: "WARNING: Client runtime error reports elevated for {{ $labels.app }}"
+            description: |
+              {{ $labels.app }} reported more than 5 client runtime errors per second over the last 5 minutes.
+              Remediation: Inspect gateway logs for "Client runtime error reported", group by error kind, and check the latest frontend release.
     - name: checkout_consistency
       rules:
         - alert: InventoryPaymentAttestationRejectedSpike

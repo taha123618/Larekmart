@@ -3,5 +3,6 @@
     {
       "mode": "auto"
     }
-  ]
+  ],
+  "yaml.customTags": ["!reset", "!override"]
 }

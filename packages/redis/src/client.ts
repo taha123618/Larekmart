@@ -2,9 +2,19 @@ import { Cluster, Redis } from "ioredis";
 import type {
   RedisClient,
   RedisClientConfig,
+  RedisEventSource,
   RedisLogger,
   RedisSentinelNode,
 } from "./types.js";
+
+/**
+ * Narrows a `Redis | Cluster` client to the typed event surface. Kept as a
+ * single cast because the two ioredis classes expose incompatible generic
+ * `.on()` overloads that TypeScript cannot call on the union.
+ */
+export function asRedisEventSource(client: RedisClient): RedisEventSource {
+  return client as unknown as RedisEventSource;
+}
 
 /**
  * Parses a comma-separated Sentinel address list (`host:port,host:port`).
@@ -187,25 +197,27 @@ export function createRedisClient(
           },
         });
 
-  client.on("connect", () => {
+  const events = asRedisEventSource(client);
+
+  events.on("connect", () => {
     log.info(`${prefix}Redis connected`, { url: config.url });
   });
 
-  client.on("ready", () => {
+  events.on("ready", () => {
     log.info(`${prefix}Redis client ready`);
   });
 
-  client.on("error", (err: Error) => {
+  events.on("error", (err: Error) => {
     log.warn(`${prefix}Redis error (service continues in degraded mode)`, {
       error: err.message,
     });
   });
 
-  client.on("close", () => {
+  events.on("close", () => {
     log.warn(`${prefix}Redis connection closed`);
   });
 
-  client.on("reconnecting", (delay: number) => {
+  events.on("reconnecting", (delay: number) => {
     log.warn(`${prefix}Redis reconnecting`, { delayMs: delay });
   });
 

@@ -28,7 +28,36 @@ COPY . .
 # Build static binary
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /bin/notification ./cmd/notification/main.go
 
-# Stage 2: Minimal hardened runtime
+# Stage 2: Development environment (hot-reload; never used in production)
+FROM ${BUILDER_IMAGE} AS development
+
+ENV GOTOOLCHAIN=auto \
+    GOPATH=/go \
+    GOCACHE=/tmp/go-build \
+    CGO_ENABLED=0
+
+WORKDIR /src
+
+RUN apk add --no-cache ca-certificates git
+
+COPY go.mod go.sum* ./
+RUN go mod download
+
+COPY . .
+
+# Security: Run as unprivileged system user with a writable Go build cache
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup && \
+    chown -R appuser:appgroup /src && \
+    mkdir -p /tmp/go-build && chown appuser:appgroup /tmp/go-build
+
+USER appuser
+
+EXPOSE 8005
+
+# The service directory is bind-mounted at /src by docker-compose.dev.yml
+CMD ["go", "run", "./cmd/notification/main.go"]
+
+# Stage 3: Minimal hardened runtime
 FROM ${RUNNER_IMAGE} AS runner
 
 RUN apk add --no-cache ca-certificates tzdata

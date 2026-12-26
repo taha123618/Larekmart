@@ -1,5 +1,6 @@
 import { Controller, Get, Res, HttpStatus } from "@nestjs/common";
 import type { FastifyReply } from "fastify";
+import { getSharedMetricsRegistry } from "@repo/monitoring";
 import { PrismaService } from "../database/prisma.service.js";
 
 @Controller()
@@ -43,6 +44,9 @@ export class HealthController {
   @Get("metrics")
   metrics(@Res() res: FastifyReply) {
     const memUsage = process.memoryUsage();
+    // Shared registry carries infrastructure metrics (e.g. polling outbox
+    // failures/backlog emitted by @repo/kafka) on this scrape endpoint.
+    const sharedMetrics = getSharedMetricsRegistry().toPrometheus();
     const body = [
       "# HELP process_uptime_seconds Process uptime in seconds",
       "# TYPE process_uptime_seconds gauge",
@@ -50,8 +54,11 @@ export class HealthController {
       "# HELP process_heap_bytes Process heap memory usage in bytes",
       "# TYPE process_heap_bytes gauge",
       `process_heap_bytes ${memUsage.heapUsed}`,
-    ].join("\n");
+      sharedMetrics.trimEnd(),
+    ]
+      .filter(Boolean)
+      .join("\n");
 
-    res.header("Content-Type", "text/plain").send(body);
+    res.header("Content-Type", "text/plain").send(`${body}\n`);
   }
 }

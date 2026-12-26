@@ -46,6 +46,7 @@ export {
   checkRedisConnection,
   isClusterClient,
   isRedisClientUsable,
+  asRedisEventSource,
   parseRedisSentinelUrls,
   parseRedisClusterNodes,
   resolveCacheRedisConfig,
@@ -195,6 +196,7 @@ export type {
 export type {
   RedisClient,
   RedisClientConfig,
+  RedisEventSource,
   RedisLogger,
   RedisSentinelNode,
   RateLimitOptions,

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { AlertTriangle, RefreshCw, Home } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
+import { reportAdminError } from "@/lib/report-client-error";
 
 export default function DashboardError({
   error,
@@ -13,8 +14,9 @@ export default function DashboardError({
   reset: () => void;
 }) {
   useEffect(() => {
-    // Log error to console for debugging
+    // Log error to console for debugging and forward to gateway telemetry
     console.error("Admin Dashboard Error Boundary Caught:", error);
+    reportAdminError(error);
   }, [error]);
 
   return (

@@ -174,7 +174,7 @@ Whenever building, modifying, expanding, or integrating any feature service (e.g
 
 ### 4.2 Senior DevOps Engineer & Cloud Infrastructure Architect Standards
 
-Every feature, service, and infrastructure change must comply with production-grade DevOps and cloud-native standards (load `.agents/skills/docker-devops/SKILL.md` before infrastructure, container, Kubernetes, CI/CD, or observability work):
+Every feature, service, and infrastructure change must comply with production-grade DevOps and cloud-native standards (load `.agents/skills/docker-devops/SKILL.md` before infrastructure, container, Kubernetes, CI/CD, or observability work). Full standards: `docs/DEVOPS-SQA-STANDARDS.md` (Part A).
 
 0. **Mandatory Pre-Change Project Analysis & Prioritized Assessment**:
    - **Analyze the Entire Project First**: Before modifying infrastructure, inspect the full architecture, frontends/backends, DB schemas/migrations, APIs/third-party integrations, auth/RBAC, queues/background jobs, WebSockets, object storage, env/config, Docker/Compose, CI/CD, logging/monitoring, error handling, tests, security, docs, and `.agents/skills/*`.
@@ -223,7 +223,7 @@ Every feature, service, and infrastructure change must comply with production-gr
 
 ### 4.3 Senior SQA Engineer Standards
 
-Every code change must adhere to the 15-Pillar SQA Quality Blueprint (load `.agents/skills/testing/SKILL.md` before writing or expanding tests):
+Every code change must adhere to the 15-Pillar SQA Quality Blueprint (load `.agents/skills/testing/SKILL.md` before writing or expanding tests). Full standards: `docs/DEVOPS-SQA-STANDARDS.md` (Part B).
 
 0. **Mandatory Pre-Test Project Analysis & Critical-Flow Prioritization**:
    - Thoroughly inspect frontend/backend architecture, auth/RBAC, APIs, DB schemas/migrations, business logic, UI/UX flows, state management, error handling/validation, real-time/WebSockets, background jobs/queues, third-party services, env/Docker config, existing test coverage, and `.agents/skills/*` before implementing tests.
@@ -300,7 +300,7 @@ Security is non-negotiable across all layers of the Larekmart architecture:
 
 ### 4.5 Senior MLOps Engineer Standards
 
-Every AI/ML feature, model training workflow, inference service, experiment tracking component, or retraining pipeline **MUST** comply with the enterprise MLOps architecture defined in `.agents/skills/mlops-standards/SKILL.md`. Load that skill before starting any ML/AI work. The mandatory requirements are summarised below:
+Every AI/ML feature, model training workflow, inference service, experiment tracking component, or retraining pipeline **MUST** comply with the enterprise MLOps architecture defined in `.agents/skills/mlops-standards/SKILL.md`. Load that skill before starting any ML/AI work. Full standards: `docs/MLOPS-STANDARDS.md`. The mandatory requirements are summarised below:
 
 1. **ML Service Module Structure**: Every Python ML service (`fraud-service`, `recommendation-service`, or any new ML service) **MUST** contain `app/mlops/{validator.py, drift_detector.py, registry.py, tuner.py}` and a live diagnostics endpoint at `GET /api/v1/<service>/mlops/status`.
 
@@ -415,7 +415,21 @@ node scripts/verify-ci-governance.mjs
 
 Environment hygiene: add new keys to the owning `.env.example` (commented for secret/optional overrides) with code defaults, then sync existing `.env` files append-only — never print or overwrite existing local secret values. `scripts/setup-env.js` only creates missing `.env` files; it does not merge new keys.
 
-### 4.8 Standard Lifecycle Stages (Before, While, After)
+### 4.8 Senior AI Engineer Standards
+
+Every AI-powered feature, LLM integration, RAG pipeline, or agent workflow **MUST** comply with the enterprise AI engineering architecture defined in `.agents/skills/ai-engineering-standards/SKILL.md`. Load that skill before any AI work. Full standards: `docs/AI-ENGINEERING-STANDARDS.md`. The mandatory requirements are summarised below:
+
+1. **Codebase Audit First**: Inspect the existing application, architecture, and dependencies before implementing AI. Do not assume.
+2. **Reuse Existing Infrastructure**: Reuse existing auth, databases, and API contracts. Do not rewrite the application.
+3. **Modular AI Services**: Implement dedicated AI services or modules with clear responsibilities. Keep AI logic independently maintainable.
+4. **Provider Abstraction**: Support multiple AI providers through an extensible provider abstraction when needed. Use environment variables only.
+5. **Background Processing**: Use background workers and queues for long-running AI tasks.
+6. **Security & Reliability**: Protect credentials, prevent prompt injection, enforce RBAC, validate inputs, sanitize outputs, apply rate limits, and treat AI output as untrusted.
+7. **Testing & Evaluation**: Test provider integrations, prompt execution, RAG retrieval, agent tools, background jobs, rate limits, and security boundaries.
+8. **Documentation**: Document architecture, APIs, environment variables, deployment, and operational requirements.
+9. **AI Engineering Definition of Done**: All checklist items in `.agents/skills/ai-engineering-standards/SKILL.md` § 6 must pass before an AI feature is complete.
+
+### 4.9 Standard Lifecycle Stages (Before, While, After)
 
 ### Before Making Changes
 

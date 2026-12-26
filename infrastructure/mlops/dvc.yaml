@@ -1,5 +1,6 @@
 # ==============================================================================
 # Larekmart - DVC Reproducible ML Training & Evaluation Pipeline
+# Data versioning (dvc add on training snapshots) + reproducible training.
 # ==============================================================================
 
 stages:
@@ -10,6 +11,7 @@ stages:
     deps:
       - apps/fraud-service/app/engine/ml_engine.py
       - apps/fraud-service/app/mlops/validator.py
+      - apps/fraud-service/app/mlops/tuner.py
     params:
       - infrastructure/mlops/params.yaml:
           - fraud.n_estimators
@@ -19,13 +21,32 @@ stages:
       - apps/fraud-service/ml_artifacts/fraud:
           persist: true
 
+  fraud_tune:
+    cmd: >
+      uv --directory apps/fraud-service run python -c
+      "from app.engine.ml_engine import SYNTHETIC_BENIGN_TRAINING_DATA; from app.mlops.tuner import tune_isolation_forest; r = tune_isolation_forest(SYNTHETIC_BENIGN_TRAINING_DATA); print(r.best_params, r.best_margin)"
+    deps:
+      - apps/fraud-service/app/mlops/tuner.py
+      - apps/fraud-service/app/mlops/validator.py
+    params:
+      - infrastructure/mlops/params.yaml:
+          - fraud.n_estimators_grid
+          - fraud.contamination_grid
+          - fraud.random_state
+
   recommendation_validate_eval:
     cmd: >
-      uv --directory apps/recommendation-service run pytest tests/unit/test_mlops_evaluator.py -q
+      uv --directory apps/recommendation-service run pytest tests/unit/test_mlops_evaluator.py tests/unit/test_mlops_validator.py tests/unit/test_mlops_tuner.py -q
     deps:
       - apps/recommendation-service/app/mlops/evaluator.py
+      - apps/recommendation-service/app/mlops/validator.py
+      - apps/recommendation-service/app/mlops/tuner.py
       - apps/recommendation-service/app/workers/training_tasks.py
     params:
       - infrastructure/mlops/params.yaml:
           - recommendation.top_k
           - recommendation.min_ndcg_at_k
+          - recommendation.min_precision_at_k
+          - recommendation.min_catalog_coverage
+          - recommendation.top_k_grid
+          - recommendation.popularity_weight_grid

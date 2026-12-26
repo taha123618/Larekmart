@@ -1,6 +1,6 @@
 import { Router } from "express";
 import clerkClient from "../utils/clerk.js";
-import { producer } from "../utils/kafka.js";
+import { publishIdentityEvent } from "../utils/kafka.js";
 import { createLogger, measureAsync } from "@repo/monitoring";
 import { UserFormSchema } from "@repo/types";
 import { shouldBeAdmin } from "../middleware/authMiddleware.js";
@@ -68,8 +68,9 @@ router.post("/", async (req, res) => {
 
     logger.info(`User created in Clerk with ID: ${user.id}`);
     try {
-      await producer.send("user.created", {
-        value: {
+      await publishIdentityEvent(
+        "user.created",
+        {
           userId: user.id,
           username: user.username,
           email: user.emailAddresses[0]?.emailAddress,
@@ -77,7 +78,8 @@ router.post("/", async (req, res) => {
           lastName: user.lastName,
           isSeller: Boolean(user.publicMetadata?.isSeller),
         },
-      });
+        `auth:user.created:${user.id}`,
+      );
     } catch (kafkaErr) {
       logger.error(
         `Failed to publish user.created event for user ${user.id}`,
@@ -109,11 +111,13 @@ router.delete("/:id", async (req, res) => {
 
     logger.info(`User deleted from Clerk with ID: ${id}`);
     try {
-      await producer.send("user.deleted", {
-        value: {
+      await publishIdentityEvent(
+        "user.deleted",
+        {
           userId: id.trim(),
         },
-      });
+        `auth:user.deleted:${id.trim()}`,
+      );
     } catch (kafkaErr) {
       logger.error(
         `Failed to publish user.deleted event for user ${id}`,

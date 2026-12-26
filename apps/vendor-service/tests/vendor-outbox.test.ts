@@ -64,7 +64,9 @@ async function runVendorOutboxTests() {
     String(insertedRows[1]!.id).startsWith("ob_"),
     "Generated outbox id must carry the ob_ prefix",
   );
-  console.log("  ✓ Envelope persisted with derived partition key & trace headers");
+  console.log(
+    "  ✓ Envelope persisted with derived partition key & trace headers",
+  );
 
   // ────────────────────────────────────────────────────────────
   // Test 2: Prisma store claims rows with SKIP LOCKED leases
@@ -93,11 +95,12 @@ async function runVendorOutboxTests() {
 
   let executeAffected = 1;
   const sqlClient = {
-    $queryRaw: async (
-      strings: TemplateStringsArray,
-      ...values: unknown[]
-    ) => {
-      rawCalls.push({ sql: strings.join(" ? "), values });
+    $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const sql = strings.join(" ? ");
+      rawCalls.push({ sql, values });
+      if (sql.includes("COUNT(*)")) {
+        return [{ count: 2 }];
+      }
       return [rawRow];
     },
     $executeRaw: async (
@@ -130,6 +133,15 @@ async function runVendorOutboxTests() {
   assert.equal(claimed[0]?.lockedBy, "worker-a");
   assert.equal(claimed[0]?.partitionKey, "vendor-9");
   console.log("  ✓ claimBatch leases rows atomically and maps them to records");
+
+  const pendingCount = await store.countPending?.();
+  assert.equal(pendingCount, 2);
+  const countSql = rawCalls[rawCalls.length - 1]?.sql ?? "";
+  assert.match(countSql, /COUNT\(\*\)::int/);
+  assert.match(countSql, /"status" IN \('PENDING', 'PROCESSING'\)/);
+  console.log(
+    "  ✓ countPending reports unpublished backlog for Prometheus gauge",
+  );
 
   // ────────────────────────────────────────────────────────────
   // Test 3: markPublished / markFailed honor the lease owner

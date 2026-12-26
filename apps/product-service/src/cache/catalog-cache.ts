@@ -20,6 +20,7 @@
  */
 import {
   BloomFilter,
+  asRedisEventSource,
   bumpNamespaceVersion,
   cacheRead,
   cacheSet,
@@ -63,10 +64,11 @@ export async function startProductBloomSync(): Promise<void> {
   if (bloomSubClient) return;
   try {
     const sub = redis.client.duplicate();
-    sub.on("error", () => {
+    const subEvents = asRedisEventSource(sub);
+    subEvents.on("error", () => {
       // Non-fatal: Bloom filter degrades gracefully if Redis Pub/Sub disconnects
     });
-    sub.on("message", (channel: string, message: string) => {
+    subEvents.on("message", (channel: string, message: string) => {
       if (channel === PRODUCT_BLOOM_SYNC_CHANNEL && message) {
         productBloom.add(message.trim());
       }

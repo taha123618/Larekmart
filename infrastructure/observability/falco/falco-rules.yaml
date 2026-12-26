@@ -54,3 +54,111 @@
     (user=%user.name pod=%k8s.pod.name file=%fd.name cmdline=%proc.cmdline)
   priority: ALERT
   tags: [security, credential_access]
+
+- rule: Write to System Configuration Directory in Container
+  desc: File Integrity Monitoring — detect writes to /etc inside a production container
+  condition: >
+    container.id != host and
+    k8s.ns.name = "larekmart" and
+    evt.dir = < and
+    open_write and
+    fd.name startswith /etc/
+  output: >
+    WARNING: File integrity violation — write to /etc inside container
+    (user=%user.name pod=%k8s.pod.name ns=%k8s.ns.name file=%fd.name command=%proc.cmdline)
+  priority: WARNING
+  tags: [security, file_integrity, mitre_persistence]
+
+- rule: Package Management Process in Container
+  desc: Detect OS package manager execution inside a production container
+  condition: >
+    container.id != host and
+    k8s.ns.name = "larekmart" and
+    evt.type = execve and
+    proc.name in (apt, apt-get, dpkg, apk, yum, dnf, rpm, rpm2cpio)
+  output: >
+    NOTICE: Package management process executed inside container
+    (user=%user.name pod=%k8s.pod.name ns=%k8s.ns.name package_manager=%proc.name cmdline=%proc.cmdline)
+  priority: NOTICE
+  tags: [security, supply_chain, mitre_persistence]
+
+- rule: Network Tool Spawned from Shell in Container
+  desc: Detect reverse-shell style network tooling launched from a shell
+  condition: >
+    container.id != host and
+    k8s.ns.name = "larekmart" and
+    evt.type = execve and
+    proc.name in (nc, ncat, netcat, socat, telnet, nmap) and
+    proc.pname in (sh, bash, ash, dash, zsh)
+  output: >
+    CRITICAL: Interactive network tool spawned from shell in container
+    (user=%user.name pod=%k8s.pod.name ns=%k8s.ns.name tool=%proc.name parent=%proc.pname cmdline=%proc.cmdline)
+  priority: CRITICAL
+  tags: [security, command_and_control, mitre_execution]
+
+- rule: Container Escape Tool or Namespace Manipulation
+  desc: Detect container escape utilities, namespace changes, or mount operations
+  condition: >
+    container.id != host and
+    k8s.ns.name = "larekmart" and
+    evt.type = execve and
+    proc.name in (nsenter, unshare, chroot, mount, pivot_root, kubectl, crictl, ctr)
+  output: >
+    CRITICAL: Container escape or runtime manipulation tool executed
+    (user=%user.name pod=%k8s.pod.name ns=%k8s.ns.name tool=%proc.name cmdline=%proc.cmdline)
+  priority: CRITICAL
+  tags: [security, container_escape, mitre_privilege_escalation]
+
+- rule: Kubernetes Service Account Token Accessed
+  desc: Detect reads of projected Kubernetes service account tokens (automount is disabled on workloads)
+  condition: >
+    container.id != host and
+    k8s.ns.name = "larekmart" and
+    open_read and
+    fd.name startswith /var/run/secrets/kubernetes.io/serviceaccount/
+  output: >
+    WARNING: Kubernetes service account token accessed in container
+    (user=%user.name pod=%k8s.pod.name ns=%k8s.ns.name file=%fd.name cmdline=%proc.cmdline)
+  priority: WARNING
+  tags: [security, credential_access, mitre_credential_access]
+
+- rule: Cryptocurrency Miner Process Detected
+  desc: Detect known crypto miner binaries or mining pool command lines
+  condition: >
+    container.id != host and
+    k8s.ns.name = "larekmart" and
+    evt.type = execve and
+    (proc.name in (xmrig, xmr-stak, minerd, cpuminer, ethminer, t-rex) or
+     proc.cmdline contains "stratum+tcp" or proc.cmdline contains "stratum+ssl")
+  output: >
+    ALERT: Cryptocurrency miner activity detected in container
+    (user=%user.name pod=%k8s.pod.name ns=%k8s.ns.name process=%proc.name cmdline=%proc.cmdline)
+  priority: ALERT
+  tags: [security, resource_abuse, mitre_impact]
+
+- rule: Privilege Bit Change in Container
+  desc: Detect setuid/setgid permission changes inside a production container
+  condition: >
+    container.id != host and
+    k8s.ns.name = "larekmart" and
+    evt.type = execve and
+    proc.name = chmod and
+    (proc.cmdline contains "u+s" or proc.cmdline contains "g+s" or proc.cmdline contains "4755" or proc.cmdline contains "2755")
+  output: >
+    ALERT: Setuid/setgid permission change attempted in container
+    (user=%user.name pod=%k8s.pod.name ns=%k8s.ns.name cmdline=%proc.cmdline)
+  priority: ALERT
+  tags: [security, privilege_escalation, mitre_privilege_escalation]
+
+- rule: Process Ptrace or Memory Injection in Container
+  desc: Detect ptrace-based process inspection or memory injection inside a container
+  condition: >
+    container.id != host and
+    k8s.ns.name = "larekmart" and
+    evt.type = ptrace and
+    evt.dir = <
+  output: >
+    ALERT: Ptrace syscall observed in container
+    (user=%user.name pod=%k8s.pod.name ns=%k8s.ns.name target_pid=%proc.pid source=%proc.name cmdline=%proc.cmdline)
+  priority: ALERT
+  tags: [security, credential_access, mitre_credential_access]

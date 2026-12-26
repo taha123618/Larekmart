@@ -62,11 +62,11 @@ model TicketCategory {
   createdAt       DateTime       @default(now()) @db.Timestamptz(6)
   updatedAt       DateTime       @updatedAt @db.Timestamptz(6)
 
-  slaPolicy       TicketSlaPolicy? @relation(fields: [slaPolicyId], references: [id], onDelete: SetNull)
-  tickets         Ticket[]
+  slaPolicy TicketSlaPolicy? @relation(fields: [slaPolicyId], references: [id], onDelete: SetNull)
+  tickets   Ticket[]
 
-  @@map("ticket_categories")
   @@index([isActive])
+  @@map("ticket_categories")
 }
 
 model TicketSlaPolicy {
@@ -81,11 +81,11 @@ model TicketSlaPolicy {
   createdAt                DateTime       @default(now()) @db.Timestamptz(6)
   updatedAt                DateTime       @updatedAt @db.Timestamptz(6)
 
-  categories               TicketCategory[]
-  tickets                  Ticket[]
+  categories TicketCategory[]
+  tickets    Ticket[]
 
-  @@map("ticket_sla_policies")
   @@index([isActive])
+  @@map("ticket_sla_policies")
 }
 
 model Ticket {
@@ -120,13 +120,12 @@ model Ticket {
   createdAt          DateTime       @default(now()) @db.Timestamptz(6)
   updatedAt          DateTime       @updatedAt @db.Timestamptz(6)
 
-  category           TicketCategory   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  slaPolicy          TicketSlaPolicy? @relation(fields: [slaPolicyId], references: [id], onDelete: SetNull)
-  messages           TicketMessage[]
-  assignments        TicketAssignment[]
-  history            TicketHistory[]
+  category    TicketCategory     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  slaPolicy   TicketSlaPolicy?   @relation(fields: [slaPolicyId], references: [id], onDelete: SetNull)
+  messages    TicketMessage[]
+  assignments TicketAssignment[]
+  history     TicketHistory[]
 
-  @@map("tickets")
   @@index([status])
   @@index([priority])
   @@index([customerId])
@@ -138,28 +137,29 @@ model Ticket {
   @@index([status, priority, createdAt])
   @@index([resolutionDueAt])
   @@index([firstResponseDueAt])
+  @@map("tickets")
 }
 
 model TicketMessage {
-  id               String       @id @default(uuid()) @db.Uuid
-  ticketId         String       @db.Uuid
-  senderId         String       @db.VarChar(128)
-  senderRole       SenderRole   @default(CUSTOMER)
-  senderName       String?      @db.VarChar(128)
-  isInternalNote   Boolean      @default(false)
-  content          String       @db.Text
-  mediaAttachments Json?        @default("[]")
-  createdAt        DateTime     @default(now()) @db.Timestamptz(6)
-  updatedAt        DateTime     @updatedAt @db.Timestamptz(6)
+  id               String     @id @default(uuid()) @db.Uuid
+  ticketId         String     @db.Uuid
+  senderId         String     @db.VarChar(128)
+  senderRole       SenderRole @default(CUSTOMER)
+  senderName       String?    @db.VarChar(128)
+  isInternalNote   Boolean    @default(false)
+  content          String     @db.Text
+  mediaAttachments Json?      @default("[]")
+  createdAt        DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime   @updatedAt @db.Timestamptz(6)
 
-  ticket           Ticket       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
-  @@map("ticket_messages")
   @@index([ticketId])
   @@index([senderId])
   @@index([isInternalNote])
   @@index([createdAt])
   @@index([ticketId, createdAt])
+  @@map("ticket_messages")
 }
 
 model TicketAssignment {
@@ -172,32 +172,52 @@ model TicketAssignment {
   status       String       @default("ACTIVE") @db.VarChar(32)
   notes        String?      @db.Text
 
-  ticket       Ticket       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
-  @@map("ticket_assignments")
   @@index([ticketId])
   @@index([assignedTo])
   @@index([assignedTeam])
   @@index([status])
+  @@map("ticket_assignments")
 }
 
 model TicketHistory {
-  id           String      @id @default(uuid()) @db.Uuid
-  ticketId     String      @db.Uuid
-  actorId      String      @db.VarChar(128)
-  actorRole    SenderRole  @default(SYSTEM)
-  action       String      @db.VarChar(64)
+  id           String     @id @default(uuid()) @db.Uuid
+  ticketId     String     @db.Uuid
+  actorId      String     @db.VarChar(128)
+  actorRole    SenderRole @default(SYSTEM)
+  action       String     @db.VarChar(64)
   fromState    Json?
   toState      Json?
-  changeReason String?     @db.Text
-  createdAt    DateTime    @default(now()) @db.Timestamptz(6)
+  changeReason String?    @db.Text
+  createdAt    DateTime   @default(now()) @db.Timestamptz(6)
 
-  ticket       Ticket      @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
-  @@map("ticket_history")
   @@index([ticketId])
   @@index([actorId])
   @@index([action])
   @@index([createdAt])
+  @@map("ticket_history")
 }
 
+model OutboxEvent {
+  id           String    @id @map("id")
+  topic        String    @map("topic")
+  payload      Json      @map("payload")
+  headers      Json?     @map("headers")
+  partitionKey String?   @map("partition_key")
+  status       String    @default("PENDING") @map("status")
+  attempts     Int       @default(0) @map("attempts")
+  maxAttempts  Int       @default(10) @map("max_attempts")
+  lockedBy     String?   @map("locked_by")
+  lockedUntil  DateTime? @map("locked_until") @db.Timestamptz(6)
+  lastError    String?   @map("last_error")
+  publishedAt  DateTime? @map("published_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@index([status, lockedUntil])
+  @@map("outbox_events")
+}

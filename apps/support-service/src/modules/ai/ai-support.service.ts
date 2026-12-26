@@ -1,4 +1,5 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, Inject } from "@nestjs/common";
+import { AiProviderService } from "./ai-provider.service.js";
 import type { AiSupportMessageInput, AiSupportResponse } from "@repo/types";
 
 export interface AiSupportInquiryRecord {
@@ -128,6 +129,11 @@ export class AiSupportService {
   private readonly modelVersion = "larekmart-support-kb-v2.1";
   private readonly baselineConfidence = 0.85;
 
+  constructor(
+    @Inject(AiProviderService)
+    private readonly aiProvider?: AiProviderService,
+  ) {}
+
   private totalInquiries = 142;
   private autoResolved = 118;
   private escalatedToTicket = 24;
@@ -176,6 +182,47 @@ export class AiSupportService {
     input: AiSupportMessageInput,
   ): Promise<AiSupportResponse> {
     const startNs = process.hrtime.bigint();
+
+    // Optional LLM enhancement: try the configured provider first, fall back
+    // to the knowledge base on any failure or when not configured.
+    if (this.aiProvider?.isConfigured()) {
+      const llmAnswer = await this.aiProvider!.answerQuestion(input.message);
+      if (llmAnswer) {
+        const elapsedMs = Number(process.hrtime.bigint() - startNs) / 1_000_000;
+        this.totalInquiries++;
+        this.confidenceSum += llmAnswer.confidence;
+        this.intentBreakdown[llmAnswer.intent] =
+          (this.intentBreakdown[llmAnswer.intent] || 0) + 1;
+        const isAutoResolved = llmAnswer.confidence >= 0.7;
+        if (isAutoResolved) {
+          this.autoResolved++;
+        } else {
+          this.escalatedToTicket++;
+        }
+        this.recentInquiries.unshift({
+          id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          timestamp: new Date().toISOString(),
+          query: input.message,
+          intent: llmAnswer.intent,
+          confidence: llmAnswer.confidence,
+          action: undefined,
+          autoResolved: isAutoResolved,
+        });
+        if (this.recentInquiries.length > 50) {
+          this.recentInquiries.pop();
+        }
+        this.latencySumMs += elapsedMs;
+        return {
+          answer: llmAnswer.answer,
+          intent: llmAnswer.intent as AiSupportResponse["intent"],
+          confidence: llmAnswer.confidence,
+          sources: llmAnswer.sources,
+          canEscalate: true,
+          suggestedAction: "OPEN_TICKET",
+        };
+      }
+    }
+
     const query = input.message.toLowerCase().trim();
     this.logger.log(`Processing AI support inquiry: "${query.slice(0, 80)}"`);
 

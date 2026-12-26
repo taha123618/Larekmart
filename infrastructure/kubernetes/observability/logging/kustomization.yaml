@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Kubernetes log shipping: Promtail DaemonSet tails pod logs from /var/log/pods
+# on every node and pushes labelled streams to Loki. Synced by the
+# `observability-logging` Argo CD Application into the `observability`
+# namespace. The local Compose equivalent lives in
+# infrastructure/observability/promtail/promtail.yml.
+resources:
+  - promtail.yaml

@@ -27,7 +27,25 @@ COPY --from=builder /app/out/full/ .
 RUN pnpm --filter @repo/catalog-db db:generate
 RUN pnpm turbo run build --filter=catalog-service...
 
-# Stage 4: Minimal hardened production runner (clean runtime, no corepack/pnpm)
+# Stage 4: Development environment (hot-reload, dev dependencies; never used in production)
+FROM installer AS development
+WORKDIR /app
+ENV NODE_ENV=development
+
+# Security: Same unprivileged UID as the production runner
+RUN (getent group nodejs || addgroup -g 1001 -S nodejs 2>/dev/null || addgroup --system --gid 1001 nodejs) && \
+    (getent passwd fastifyjs || adduser -u 1001 -S -G nodejs fastifyjs 2>/dev/null || adduser --system --uid 1001 --ingroup nodejs fastifyjs 2>/dev/null || adduser --system --uid 1001 -G nodejs fastifyjs)
+RUN chown -R fastifyjs:nodejs /app/apps/catalog-service
+USER fastifyjs
+
+WORKDIR /app/apps/catalog-service
+
+EXPOSE 8010
+
+# Source directories are bind-mounted by docker-compose.dev.yml for hot reload
+CMD ["./node_modules/.bin/tsx", "watch", "src/index.ts"]
+
+# Stage 5: Minimal hardened production runner (clean runtime, no corepack/pnpm)
 FROM ${BASE_IMAGE} AS runner
 WORKDIR /app
 ENV NODE_ENV=production

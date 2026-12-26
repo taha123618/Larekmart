@@ -5,13 +5,14 @@ from fastapi.responses import JSONResponse
 from app.api.admin import router as admin_router
 from app.api.health import router as health_router
 from app.api.internal import router as internal_router
+from app.api.routes.mlops import router as mlops_router
 from app.core.config import get_settings
 from app.core.logging import get_logger, setup_logging
 from app.core.security import SecurityHeadersMiddleware
 from app.core.telemetry import setup_telemetry
 from app.db.session import close_db
 from app.kafka.consumer import start_kafka_consumer, stop_kafka_consumer
-from app.kafka.producer import stop_kafka_producer
+from app.kafka.producer import start_fraud_outbox_relay, stop_kafka_producer
 from app.redis.replay import close_state_redis
 from app.redis.velocity import close_redis
 
@@ -23,6 +24,7 @@ async def lifespan(app: FastAPI):
     setup_logging()
     logger.info("Initializing fraud-service...")
     await start_kafka_consumer()
+    await start_fraud_outbox_relay()
     yield
     logger.info("Shutting down fraud-service...")
     await stop_kafka_consumer()
@@ -65,6 +67,7 @@ def create_app() -> FastAPI:
     app.include_router(health_router)
     app.include_router(internal_router)
     app.include_router(admin_router)
+    app.include_router(mlops_router)
 
     # Distributed Tracing Instrumentation
     setup_telemetry(app)

@@ -40,9 +40,35 @@ export const generateMetadata = async ({
     };
   }
 
+  const description =
+    product.description || product.shortDescription || undefined;
+  const imageValues = product.images
+    ? Object.values(product.images as Record<string, string>)
+    : [];
+  const ogImage = imageValues.find(
+    (src) => typeof src === "string" && /^https?:\/\//.test(src),
+  );
+  const canonicalPath = `/products/${encodeURIComponent(id)}`;
+
   return {
     title: product.name,
-    description: product.description,
+    description,
+    alternates: {
+      canonical: canonicalPath,
+    },
+    openGraph: {
+      title: product.name,
+      description,
+      url: canonicalPath,
+      type: "website",
+      images: ogImage ? [{ url: ogImage, alt: product.name }] : undefined,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: product.name,
+      description,
+      images: ogImage ? [ogImage] : undefined,
+    },
   };
 };
 

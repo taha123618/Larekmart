@@ -10,6 +10,7 @@
  */
 
 import type { RedisClient } from "./types.js";
+import { asRedisEventSource } from "./client.js";
 import { crc16 } from "./key-builder.js";
 
 export type FlagValueType =
@@ -149,7 +150,7 @@ export class FeatureFlagEngine {
       }
     });
 
-    this.subClient.on("message", (chan, message) => {
+    asRedisEventSource(this.subClient).on("message", (chan, message) => {
       if (chan === channel) {
         try {
           const payload = JSON.parse(message);

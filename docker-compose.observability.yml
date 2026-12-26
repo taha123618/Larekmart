@@ -21,7 +21,7 @@ name: larekmart-observability
 #   - Tempo: Distributed tracing storage & TraceQL engine (port 3200)
 #   - cAdvisor: Per-container resource utilization (port 8087)
 #   - OpenTelemetry Collector: Distributed traces & metrics ingestion (ports 4317/4318)
-#   - Exporters: Node (9100), Redis Cache (9121), Redis State (9122), Postgres (9187), Mongo (9216)
+#   - Exporters: Node (9100), Redis Cache (9121), Redis State (9122), Postgres (9187), Mongo (9216), Blackbox (9115)
 #
 # Access:
 #   - Grafana UI:           http://localhost:3001 (admin / grafana_admin_secret)
@@ -329,6 +329,28 @@ services:
       - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:9216:9216"
     networks:
       - larekmart-network
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # Blackbox Exporter — HTTP/TCP synthetic uptime probes
+  # ────────────────────────────────────────────────────────────────────────────
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.25.0
+    container_name: larekmart-blackbox-exporter
+    deploy: *obs-light-deploy
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/blackbox_exporter/config.yml
+    volumes:
+      - ./infrastructure/observability/blackbox/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    ports:
+      - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:9115:9115"
+    networks:
+      - larekmart-network
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9115/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
   # ────────────────────────────────────────────────────────────────────────────
   # cAdvisor — Per-container CPU, memory, network & I/O metrics → Prometheus

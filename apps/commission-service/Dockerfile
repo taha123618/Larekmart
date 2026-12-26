@@ -10,6 +10,21 @@ COPY apps/commission-service ./apps/commission-service
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter commission-service build
 
+# Stage 3: Development environment (hot-reload, dev dependencies; never used in production)
+FROM builder AS development
+WORKDIR /app
+ENV NODE_ENV=development
+RUN chown -R node:node /app/apps/commission-service
+USER node
+
+WORKDIR /app/apps/commission-service
+
+EXPOSE 8022
+
+# Source directories are bind-mounted by docker-compose.dev.yml for hot reload
+CMD ["./node_modules/.bin/tsx", "watch", "src/index.ts"]
+
+# Stage 4: Minimal hardened production runner
 FROM base AS runner
 WORKDIR /app
 ENV NODE_ENV=production

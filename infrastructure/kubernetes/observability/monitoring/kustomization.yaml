@@ -11,3 +11,6 @@ resources:
   - prometheusrule-platform.yaml
   - dashboards.yaml
   - alertmanager-externalsecret.yaml
+  - blackbox-exporter.yaml
+  - probes-uptime.yaml
+  - falco-servicemonitor.yaml

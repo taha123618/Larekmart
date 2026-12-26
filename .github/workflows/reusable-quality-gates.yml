@@ -264,6 +264,7 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.schema-registry.yml config --quiet
           docker compose -f docker-compose.yml -f docker-compose.tier1-db.yml -f docker-compose.cdc.yml config --quiet
           docker compose -f docker-compose.yml -f docker-compose.tier1-db.yml -f docker-compose.cdc.yml -f docker-compose.schema-registry.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.staging.yml config --quiet
 
       - name: Validate Flash-Sale Load Testing Scripts
         run: |
@@ -283,3 +284,4 @@ jobs:
           node scripts/verify-multi-region.mjs
           node scripts/verify-hyperscale-evidence.mjs
           node scripts/verify-ci-governance.mjs
+          node scripts/verify-enterprise-security.mjs

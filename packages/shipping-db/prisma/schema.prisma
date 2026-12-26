@@ -24,32 +24,32 @@ enum ShipmentStatus {
 }
 
 model Shipment {
-  id                  String             @id @default(uuid())
+  id                  String         @id @default(uuid())
   orderId             String
   userId              String?
   carrier             String
-  serviceType         String             @default("standard")
-  trackingNumber      String?            @unique
-  status              ShipmentStatus     @default(PENDING)
+  serviceType         String         @default("standard")
+  trackingNumber      String?        @unique
+  status              ShipmentStatus @default(PENDING)
   shippingAddress     Json
-  shippingRateAmount  Int                @default(0)
-  currency            String             @default("PKR")
-  isCod               Boolean            @default(false)
+  shippingRateAmount  Int            @default(0)
+  currency            String         @default("PKR")
+  isCod               Boolean        @default(false)
   codAmount           Int?
-  codFee              Int?               @default(0)
-  codStatus           String?            // PENDING_COLLECTION, COLLECTED, REMITTED, REFUSED
+  codFee              Int?           @default(0)
+  codStatus           String? // PENDING_COLLECTION, COLLECTED, REMITTED, REFUSED
   estimatedDeliveryAt DateTime?
   shippedAt           DateTime?
   deliveredAt         DateTime?
   metadata            Json?
-  createdAt           DateTime           @default(now())
-  updatedAt           DateTime           @updatedAt
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
 
-  items               ShipmentItem[]
-  packages            ShipmentPackage[]
-  labels              ShippingLabel[]
-  trackingEvents      TrackingEvent[]
-  deliveryAttempts    DeliveryAttempt[]
+  items            ShipmentItem[]
+  packages         ShipmentPackage[]
+  labels           ShippingLabel[]
+  trackingEvents   TrackingEvent[]
+  deliveryAttempts DeliveryAttempt[]
 
   @@index([orderId])
   @@index([orderId, status])
@@ -184,4 +184,25 @@ model CarrierAccount {
   settings        Json?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+}
+
+model OutboxEvent {
+  id           String    @id @map("id")
+  topic        String    @map("topic")
+  payload      Json      @map("payload")
+  headers      Json?     @map("headers")
+  partitionKey String?   @map("partition_key")
+  status       String    @default("PENDING") @map("status")
+  attempts     Int       @default(0) @map("attempts")
+  maxAttempts  Int       @default(10) @map("max_attempts")
+  lockedBy     String?   @map("locked_by")
+  lockedUntil  DateTime? @map("locked_until") @db.Timestamptz(6)
+  lastError    String?   @map("last_error")
+  publishedAt  DateTime? @map("published_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@index([status, lockedUntil])
+  @@map("outbox_events")
 }

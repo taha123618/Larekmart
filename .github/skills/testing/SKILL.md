@@ -5,6 +5,8 @@ description: Use when asked to test, verify, or add tests to Larekmart — inclu
 
 # Testing & Quality Assurance Guide — Larekmart
 
+Full SQA standards: `docs/DEVOPS-SQA-STANDARDS.md` (Part B).
+
 This skill provides the authoritative reference for running, authoring, and maintaining automated test suites and quality gates in the Larekmart monorepo.
 
 ---

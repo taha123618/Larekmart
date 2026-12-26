@@ -33,3 +33,7 @@
 
 Attack indicators cease, no unauthorized changes, rotate affected credentials, document findings
 in `docs/SECURITY-AUDIT-REPORT.md` follow-ups.
+
+For evidence capture during an active incident follow
+[digital-forensics.md](./digital-forensics.md). If ransomware or destructive malware is
+suspected, switch to [ransomware-recovery.md](./ransomware-recovery.md) immediately.

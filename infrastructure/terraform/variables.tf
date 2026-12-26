@@ -183,6 +183,12 @@ variable "dns_secondary_target" {
   default     = ""
 }
 
+variable "dns_enable_dnssec" {
+  description = "Enable DNSSEC signing for a hosted zone created by the dns module (requires us-east-1 and a DS record at the registrar)"
+  type        = bool
+  default     = false
+}
+
 variable "enable_media_bucket" {
   description = "Create the encrypted S3 media bucket"
   type        = bool
@@ -211,4 +217,28 @@ variable "media_replica_region" {
   description = "Replica region for the media bucket"
   type        = string
   default     = "eu-west-1"
+}
+
+variable "enable_backup_bucket" {
+  description = "Create the immutable database backup S3 bucket with Object Lock"
+  type        = bool
+  default     = true
+}
+
+variable "backup_bucket_name" {
+  description = "Globally unique backup bucket name (defaults to <media_bucket_name>-backups)"
+  type        = string
+  default     = ""
+}
+
+variable "backup_object_lock_mode" {
+  description = "Default S3 Object Lock retention mode for backups (GOVERNANCE or COMPLIANCE)"
+  type        = string
+  default     = "GOVERNANCE"
+}
+
+variable "backup_object_lock_retention_days" {
+  description = "Default S3 Object Lock retention period in days for backup objects"
+  type        = number
+  default     = 30
 }

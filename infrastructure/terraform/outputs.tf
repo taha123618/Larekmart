@@ -93,7 +93,27 @@ output "dns_name_servers" {
   value       = var.enable_dns ? module.dns[0].name_servers : null
 }
 
+output "dns_dnssec_ds_record" {
+  description = "DS record to publish at the registrar when DNSSEC signing is enabled"
+  value       = var.enable_dns ? module.dns[0].dnssec_ds_record : null
+}
+
 output "media_bucket_arn" {
   description = "ARN of the encrypted S3 media bucket when enabled"
   value       = var.enable_media_bucket ? module.s3[0].bucket_arn : null
+}
+
+output "backup_bucket_name" {
+  description = "Name of the immutable S3 database backup bucket when enabled"
+  value       = var.enable_media_bucket && var.enable_backup_bucket ? module.s3[0].backup_bucket_name : null
+}
+
+output "backup_bucket_arn" {
+  description = "ARN of the immutable S3 database backup bucket when enabled"
+  value       = var.enable_media_bucket && var.enable_backup_bucket ? module.s3[0].backup_bucket_arn : null
+}
+
+output "backup_break_glass_role_arn" {
+  description = "MFA-protected break-glass role ARN permitted to bypass backup Object Lock"
+  value       = var.enable_media_bucket && var.enable_backup_bucket ? module.s3[0].backup_break_glass_role_arn : null
 }

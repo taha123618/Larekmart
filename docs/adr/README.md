@@ -13,6 +13,7 @@ This directory documents the significant architectural decisions made in Larekma
 | [0005](./0005-seller-vendor-management-and-delegated-authority.md) | Seller and Vendor Management, Platform Controls, and Delegated Authority | Accepted | 2026-10-25 |
 | [0007](./0007-search-engine-opensearch-vs-typesense.md)            | Search Engine Selection (OpenSearch vs. Typesense vs. Elasticsearch)     | Accepted | 2026-12-07 |
 | [0008](./0008-zero-trust-workload-identity.md)                     | Zero-Trust Workload Identity Between Cells and Regions                   | Proposed | 2026-12-25 |
+| [0009](./0009-rest-and-kafka-over-graphql.md)                      | REST + Kafka Contracts over GraphQL for Client-Facing APIs               | Accepted | 2026-12-26 |
 
 ## Adding an ADR
 

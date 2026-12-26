@@ -1,4 +1,5 @@
 import pg from "pg";
+import { POSTGRES_OUTBOX_DDL } from "@repo/kafka";
 import { env } from "../config/env.js";
 
 const { Client } = pg;
@@ -138,6 +139,9 @@ export async function runMigrations(): Promise<void> {
       CREATE INDEX IF NOT EXISTS conversation_blocks_blocker_idx ON conversation_blocks(blocker_user_id);
       CREATE INDEX IF NOT EXISTS conversation_blocks_blocked_idx ON conversation_blocks(blocked_user_id);
     `);
+
+    // 7. Transactional Outbox Events Table
+    await client.query(POSTGRES_OUTBOX_DDL);
 
     await client.query("COMMIT;");
     console.log("chat-service database migrations completed successfully.");

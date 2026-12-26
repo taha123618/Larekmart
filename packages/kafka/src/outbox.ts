@@ -1,9 +1,31 @@
 import { randomUUID } from "node:crypto";
 import os from "node:os";
-import { createLogger, injectTraceContext } from "@repo/monitoring";
+import {
+  createCounter,
+  createGauge,
+  createLogger,
+  getSharedMetricsRegistry,
+  injectTraceContext,
+} from "@repo/monitoring";
 import type { KafkaProducer } from "./producer";
 
 const logger = createLogger("kafka-outbox");
+
+// Infrastructure metrics exposed on every hosting service's `/metrics`
+// endpoint via the shared registry. The PollingOutboxPublishFailureSpike and
+// PollingOutboxBacklogHigh alert rules consume these series, labelled by
+// `service` so one dashboard/alert covers every polling-outbox producer.
+const outboxMetricsRegistry = getSharedMetricsRegistry();
+const outboxFailedTotal = createCounter(
+  outboxMetricsRegistry,
+  "outbox_events_failed_total",
+  "Total polling outbox publish attempts that failed",
+);
+const outboxPendingBacklog = createGauge(
+  outboxMetricsRegistry,
+  "outbox_pending_backlog",
+  "Number of unpublished polling outbox events awaiting delivery",
+);
 
 export const OUTBOX_STATUSES = [
   "PENDING",
@@ -55,6 +77,12 @@ export interface OutboxStore {
     error: string;
     retryDelayMs: number;
   }): Promise<void>;
+  /**
+   * Optional count of unpublished rows (PENDING + PROCESSING). When present,
+   * the relay refreshes the `outbox_pending_backlog{service=...}` gauge after
+   * every sweep so PollingOutboxBacklogHigh can fire before lag compounds.
+   */
+  countPending?(): Promise<number>;
 }
 
 export interface OutboxEventInput {
@@ -98,7 +126,8 @@ export function derivePartitionKey(
   for (const field of PARTITION_KEY_FIELDS) {
     const value = payload[field];
     if (typeof value === "string" && value.length > 0) return value;
-    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    if (typeof value === "number" && Number.isFinite(value))
+      return String(value);
   }
   return null;
 }
@@ -175,9 +204,7 @@ export function createOutboxRelay(options: OutboxRelayOptions): OutboxRelay {
   let inFlight: Promise<number> | null = null;
   let stopped = false;
 
-  const publishRecord = async (
-    record: OutboxEventRecord,
-  ): Promise<boolean> => {
+  const publishRecord = async (record: OutboxEventRecord): Promise<boolean> => {
     const headers: Record<string, string> = { ...(record.headers ?? {}) };
     headers["x-event-id"] = headers["x-event-id"] || record.id;
     headers["x-outbox-service"] = serviceName;
@@ -188,9 +215,7 @@ export function createOutboxRelay(options: OutboxRelayOptions): OutboxRelay {
         record.topic,
         { value: record.payload },
         {
-          ...(record.partitionKey
-            ? { key: String(record.partitionKey) }
-            : {}),
+          ...(record.partitionKey ? { key: String(record.partitionKey) } : {}),
           headers,
         },
       );
@@ -217,6 +242,7 @@ export function createOutboxRelay(options: OutboxRelayOptions): OutboxRelay {
       return true;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      outboxFailedTotal.inc({ service: serviceName });
       logger.warn("Outbox publish failed; scheduling retry", {
         serviceName,
         id: record.id,
@@ -266,6 +292,19 @@ export function createOutboxRelay(options: OutboxRelayOptions): OutboxRelay {
         }
 
         if (batch.length < batchSize) break;
+      }
+
+      if (typeof store.countPending === "function") {
+        try {
+          const pending = await store.countPending();
+          outboxPendingBacklog.set(pending, { service: serviceName });
+        } catch (err) {
+          logger.warn("Failed to compute outbox pending backlog", {
+            serviceName,
+            workerId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
       }
 
       return published;

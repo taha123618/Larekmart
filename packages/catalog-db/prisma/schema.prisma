@@ -162,3 +162,24 @@ model ProcessedEvent {
   eventType   String
   processedAt DateTime @default(now())
 }
+
+model OutboxEvent {
+  id           String    @id @map("id")
+  topic        String    @map("topic")
+  payload      Json      @map("payload")
+  headers      Json?     @map("headers")
+  partitionKey String?   @map("partition_key")
+  status       String    @default("PENDING") @map("status")
+  attempts     Int       @default(0) @map("attempts")
+  maxAttempts  Int       @default(10) @map("max_attempts")
+  lockedBy     String?   @map("locked_by")
+  lockedUntil  DateTime? @map("locked_until") @db.Timestamptz(6)
+  lastError    String?   @map("last_error")
+  publishedAt  DateTime? @map("published_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@index([status, lockedUntil])
+  @@map("outbox_events")
+}

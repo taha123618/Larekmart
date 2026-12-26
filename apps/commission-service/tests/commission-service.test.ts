@@ -308,7 +308,7 @@ async function runTests() {
     assert.equal(lineItemPriceCeiling.feeCalculated, 15.0);
     assert.equal(
       lineItemPriceCeiling.feeCalculated <=
-      lineItemPriceCeiling.commissionableAmount,
+        lineItemPriceCeiling.commissionableAmount,
       true,
     );
     console.log("  ✓ Fee capped at item price (cannot exceed item value)");
@@ -459,8 +459,13 @@ async function runTests() {
   {
     const metricsRes = await app.inject({ method: "GET", url: "/metrics" });
     assert.equal(metricsRes.statusCode, 200);
-    const metrics = JSON.parse(metricsRes.body);
-    assert.equal(metrics.service, "commission-service");
+    assert.match(
+      metricsRes.headers["content-type"] ?? "",
+      /text\/plain/,
+      "/metrics must expose Prometheus text exposition format",
+    );
+    assert.match(metricsRes.body, /process_uptime_seconds/);
+    assert.match(metricsRes.body, /process_heap_bytes/);
     console.log("  ✓ GET /metrics endpoint verified");
 
     const healthRes = await app.inject({ method: "GET", url: "/health" });
