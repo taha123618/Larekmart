@@ -26,7 +26,9 @@ function parseArgs(argv) {
 
 function main() {
   const { mode, dryRun } = parseArgs(process.argv.slice(2));
-  const env = dryRun ? { ...process.env, RETENTION_DRY_RUN: "true" } : process.env;
+  const env = dryRun
+    ? { ...process.env, RETENTION_DRY_RUN: "true" }
+    : process.env;
   const plan = buildRetentionPlan(env);
 
   if (mode === "json") {

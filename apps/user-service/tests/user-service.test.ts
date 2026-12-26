@@ -279,7 +279,7 @@ async function runTests() {
   const mockReplyAdmin = {
     status(code: number) {
       statusSet = code;
-      return { send() {} };
+      return { send() { } };
     },
   };
   const mockReqAdmin = {

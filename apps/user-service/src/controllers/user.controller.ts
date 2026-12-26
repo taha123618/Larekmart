@@ -151,8 +151,7 @@ export class UserController {
       },
     }).catch((err: unknown) => {
       logger.error(
-        `Failed to publish security audit event for admin user update: ${
-          err instanceof Error ? err.message : String(err)
+        `Failed to publish security audit event for admin user update: ${err instanceof Error ? err.message : String(err)
         }`,
       );
     });

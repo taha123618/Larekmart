@@ -27,7 +27,9 @@ for (const rule of RETENTION_RULES) {
     `${rule.id} must not target financial tables`,
   );
 }
-console.log(`✓ ${RETENTION_RULES.length} retention rules validated as non-financial`);
+console.log(
+  `✓ ${RETENTION_RULES.length} retention rules validated as non-financial`,
+);
 
 // 2. Financial rules are rejected
 assert.throws(() =>
@@ -64,7 +66,9 @@ assert.throws(() =>
   resolveRetentionDays(chatRule, { RETENTION_CHAT_MESSAGES_DAYS: "0" }),
 );
 assert.throws(() =>
-  resolveRetentionDays(chatRule, { RETENTION_CHAT_MESSAGES_DAYS: "30; DROP TABLE" }),
+  resolveRetentionDays(chatRule, {
+    RETENTION_CHAT_MESSAGES_DAYS: "30; DROP TABLE",
+  }),
 );
 assert.throws(() =>
   resolveRetentionDays(chatRule, { RETENTION_CHAT_MESSAGES_DAYS: "99999" }),
@@ -78,7 +82,9 @@ console.log("✓ RETENTION_JOB_ENABLED=false disables the job");
 // 5. SQL generation is bounded and parameter-safe
 const resolved = resolveEnabledRules({});
 const chatResolved = resolved.find((r) => r.id === "chat-messages");
-const supportResolved = resolved.find((r) => r.id === "support-ticket-messages");
+const supportResolved = resolved.find(
+  (r) => r.id === "support-ticket-messages",
+);
 const analyticsResolved = resolved.find((r) => r.id === "analytics-events");
 assert.ok(chatResolved && supportResolved && analyticsResolved);
 
@@ -96,10 +102,7 @@ assert.match(
 );
 
 const analyticsSql = buildClickHouseStatement(analyticsResolved);
-assert.match(
-  analyticsSql,
-  /ALTER TABLE analytics_db\.analytics_events/,
-);
+assert.match(analyticsSql, /ALTER TABLE analytics_db\.analytics_events/);
 assert.match(
   analyticsSql,
   /DELETE WHERE created_at < now\(\) - INTERVAL 90 DAY/,
@@ -150,6 +153,8 @@ for (const expected of [
     `CronJob manifest is missing generated retention SQL fragment: ${expected}`,
   );
 }
-console.log("✓ CronJob manifest matches generated retention SQL and hardening rules");
+console.log(
+  "✓ CronJob manifest matches generated retention SQL and hardening rules",
+);
 
 console.log("\n=== All Privacy Retention Verifications Passed ===");

@@ -212,7 +212,7 @@ export async function startUserErasureConsumer(): Promise<void> {
 
 export async function stopUserErasureConsumer(): Promise<void> {
   if (consumer && isConnected) {
-    await consumer.disconnect().catch(() => {});
+    await consumer.disconnect().catch(() => { });
     isConnected = false;
   }
 }

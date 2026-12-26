@@ -12,6 +12,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/redis/go-redis/v9"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/channels/email"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/channels/inapp"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/channels/push"
@@ -29,8 +31,6 @@ import (
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/websocket"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/workers"
 	"github.com/taha123618/Larekmart/apps/notification-service/migrations"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"github.com/redis/go-redis/v9"
 )
 
 func main() {

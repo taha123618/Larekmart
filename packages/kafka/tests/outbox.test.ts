@@ -19,7 +19,7 @@ class InMemoryOutboxStore implements OutboxStore {
   constructor(
     private readonly leaseableIds: string[],
     private readonly maxAttempts = 3,
-  ) {}
+  ) { }
 
   seed(record: Omit<OutboxEventRecord, "attempts" | "maxAttempts" | "status">) {
     this.rows.set(record.id, {

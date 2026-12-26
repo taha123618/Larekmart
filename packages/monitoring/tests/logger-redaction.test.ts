@@ -150,7 +150,7 @@ function runLoggerRedactionTests() {
   );
   assert.ok(
     serialized.includes('"safe":"ok"') &&
-      serialized.includes('"userId":"user_123"'),
+    serialized.includes('"userId":"user_123"'),
     "safe metadata fields must be preserved",
   );
   console.log(

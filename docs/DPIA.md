@@ -21,15 +21,15 @@ the risks to data subjects, and the technical and organizational mitigations in 
 
 ## DPIA Register
 
-| ID    | Processing activity                                  | Services                                              | Risk level | Status        |
-| ----- | ---------------------------------------------------- | ----------------------------------------------------- | ---------- | ------------- |
-| DPIA-1 | Behavioral analytics and clickstream profiling       | `analytic-service`, API Gateway, `client` storefront  | High       | Implemented   |
-| DPIA-2 | Fraud and risk scoring with ML models                | `fraud-service`, `payment-service`, `order-service`   | High       | Implemented   |
-| DPIA-3 | Personalized recommendations                         | `recommendation-service`, `product-service`           | Medium     | Implemented   |
-| DPIA-4 | Seller/vendor KYB/KYC document verification          | `vendor-service`, `seller-service`, `media-service`   | High       | Implemented   |
-| DPIA-5 | Customer support tickets, chat, and AI triage        | `support-service`, `chat-service`                     | Medium     | Implemented   |
-| DPIA-6 | Payment processing and fraud/chargeback disputes     | `payment-service`, `order-service`, Stripe            | High       | Implemented   |
-| DPIA-7 | Security monitoring, logging, and audit trails       | `api-gateway`, all services, Loki, `audit.security.events` | Medium | Implemented |
+| ID     | Processing activity                              | Services                                                   | Risk level | Status      |
+| ------ | ------------------------------------------------ | ---------------------------------------------------------- | ---------- | ----------- |
+| DPIA-1 | Behavioral analytics and clickstream profiling   | `analytic-service`, API Gateway, `client` storefront       | High       | Implemented |
+| DPIA-2 | Fraud and risk scoring with ML models            | `fraud-service`, `payment-service`, `order-service`        | High       | Implemented |
+| DPIA-3 | Personalized recommendations                     | `recommendation-service`, `product-service`                | Medium     | Implemented |
+| DPIA-4 | Seller/vendor KYB/KYC document verification      | `vendor-service`, `seller-service`, `media-service`        | High       | Implemented |
+| DPIA-5 | Customer support tickets, chat, and AI triage    | `support-service`, `chat-service`                          | Medium     | Implemented |
+| DPIA-6 | Payment processing and fraud/chargeback disputes | `payment-service`, `order-service`, Stripe                 | High       | Implemented |
+| DPIA-7 | Security monitoring, logging, and audit trails   | `api-gateway`, all services, Loki, `audit.security.events` | Medium     | Implemented |
 
 ---
 

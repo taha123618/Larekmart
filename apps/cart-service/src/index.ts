@@ -251,7 +251,7 @@ export const startServer = async (): Promise<void> => {
         await disconnectKafka();
         try {
           await consumer.disconnect();
-        } catch {}
+        } catch { }
         logger.info("Cart service shutdown complete");
         process.exit(0);
       });

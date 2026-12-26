@@ -152,9 +152,16 @@ export function resolveEnabledRules(env = process.env) {
     return {
       ...rule,
       days: resolveRetentionDays(rule, env),
-      batchLimit: Number.parseInt(String(env.RETENTION_BATCH_LIMIT ?? rule.batchLimit), 10) > 0
-        ? Number.parseInt(String(env.RETENTION_BATCH_LIMIT ?? rule.batchLimit), 10)
-        : rule.batchLimit,
+      batchLimit:
+        Number.parseInt(
+          String(env.RETENTION_BATCH_LIMIT ?? rule.batchLimit),
+          10,
+        ) > 0
+          ? Number.parseInt(
+              String(env.RETENTION_BATCH_LIMIT ?? rule.batchLimit),
+              10,
+            )
+          : rule.batchLimit,
     };
   });
 }

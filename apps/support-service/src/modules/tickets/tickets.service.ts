@@ -47,7 +47,7 @@ export class TicketsService {
     private readonly categoriesService: CategoriesService,
     @Inject(KafkaService) private readonly kafkaService: KafkaService,
     @Inject(RealtimeService) private readonly realtimeService: RealtimeService,
-  ) {}
+  ) { }
 
   private generateTicketNumber(): string {
     const year = new Date().getFullYear();
@@ -439,7 +439,7 @@ export class TicketsService {
         data.resolvedAt = new Date();
         const durationMins = Math.round(
           (data.resolvedAt.getTime() - ticket.createdAt.getTime()) /
-            (60 * 1000),
+          (60 * 1000),
         );
         const slaBreached = ticket.resolutionDueAt
           ? data.resolvedAt > ticket.resolutionDueAt
@@ -690,13 +690,13 @@ export class TicketsService {
       }),
       typeof (this.prisma as any).$queryRaw === "function"
         ? this.prisma.$queryRaw<
-            Array<{
-              total_resolved: bigint | number;
-              breached_count: bigint | number;
-              avg_resolution_min: number | null;
-              avg_first_response_min: number | null;
-            }>
-          >`
+          Array<{
+            total_resolved: bigint | number;
+            breached_count: bigint | number;
+            avg_resolution_min: number | null;
+            avg_first_response_min: number | null;
+          }>
+        >`
             SELECT
               COUNT(*)::bigint AS total_resolved,
               COALESCE(SUM(CASE WHEN "resolutionDueAt" IS NOT NULL AND "resolvedAt" > "resolutionDueAt" THEN 1 ELSE 0 END), 0)::bigint AS breached_count,

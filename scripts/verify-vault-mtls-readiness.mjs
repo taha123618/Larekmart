@@ -16,13 +16,22 @@ console.log("=== Vault Dynamic Secrets & mTLS Readiness Verification ===\n");
 const policy = readRepo(
   "infrastructure/security/vault/vault-policies/larekmart-workload.hcl",
 );
-assert.match(policy, /path "secret\/data\/production\/larekmart\/cells\/\+\/database"/);
+assert.match(
+  policy,
+  /path "secret\/data\/production\/larekmart\/cells\/\+\/database"/,
+);
 assert.match(policy, /path "database\/creds\/larekmart-app-rw"/);
 assert.match(policy, /path "database\/creds\/larekmart-app-ro"/);
 assert.match(policy, /path "database\/creds\/larekmart-analytics-ro"/);
 assert.match(policy, /path "sys\/\*"[\s\S]*?capabilities = \["deny"\]/);
-assert.match(policy, /path "database\/config\/\*"[\s\S]*?capabilities = \["deny"\]/);
-assert.match(policy, /path "database\/roles\/\*"[\s\S]*?capabilities = \["deny"\]/);
+assert.match(
+  policy,
+  /path "database\/config\/\*"[\s\S]*?capabilities = \["deny"\]/,
+);
+assert.match(
+  policy,
+  /path "database\/roles\/\*"[\s\S]*?capabilities = \["deny"\]/,
+);
 assert.equal(
   /capabilities = \["(create|delete|sudo)"/i.test(policy),
   false,
@@ -37,14 +46,17 @@ assert.equal(
   false,
   "Workload policy may grant update only for sys/leases/renew",
 );
-console.log("✓ Vault workload policy grants scoped reads and denies admin paths");
+console.log(
+  "✓ Vault workload policy grants scoped reads and denies admin paths",
+);
 
 // 2. Bootstrap script has no embedded secrets and guards required env
 const script = readRepo("scripts/vault-configure-dynamic-db.sh");
 assert.match(script, /set -euo pipefail/);
 for (const requiredVar of ["VAULT_ADDR", "VAULT_TOKEN", "VAULT_DB_ADMIN_URL"]) {
   assert.ok(
-    script.includes(`${requiredVar}:?`) || script.includes(`\${${requiredVar}:?`),
+    script.includes(`${requiredVar}:?`) ||
+      script.includes(`\${${requiredVar}:?`),
     `Bootstrap script must fail closed when ${requiredVar} is missing`,
   );
 }
@@ -52,11 +64,15 @@ assert.match(script, /vault secrets enable/);
 assert.match(script, /plugin_name="postgresql-database-plugin"/);
 assert.match(script, /vault policy write larekmart-workload/);
 assert.equal(
-  /(postgres:\/\/|password\s*=\s*['"][^'"]+['"]|hvs\.|s\.[A-Za-z0-9]{20,})/.test(script),
+  /(postgres:\/\/|password\s*=\s*['"][^'"]+['"]|hvs\.|s\.[A-Za-z0-9]{20,})/.test(
+    script,
+  ),
   false,
   "Bootstrap script must not contain literal credentials or tokens",
 );
-console.log("✓ Vault bootstrap script is secret-free and fails closed on missing env");
+console.log(
+  "✓ Vault bootstrap script is secret-free and fails closed on missing env",
+);
 
 // 3. ESO dynamic credential template is opt-in and references leased paths
 const dynamicTemplate = readRepo(
@@ -67,7 +83,9 @@ assert.match(dynamicTemplate, /database\/creds\/larekmart-app-rw/);
 assert.match(dynamicTemplate, /kind: ExternalSecret/);
 assert.match(dynamicTemplate, /refreshInterval: "15m"/);
 assert.match(dynamicTemplate, /NOT applied by the base Kustomization/i);
-console.log("✓ Dynamic credential template is documented as opt-in and uses leased paths");
+console.log(
+  "✓ Dynamic credential template is documented as opt-in and uses leased paths",
+);
 
 // 4. mTLS pilot manifest is strict, scoped to cell-b, and opt-in
 const mtlsPilot = readRepo(
@@ -95,7 +113,9 @@ assert.equal(
 console.log("✓ Pilot artifacts remain outside the base Kustomization");
 
 // 6. Evaluation document and ADR are linked
-const evaluation = readRepo("docs/VAULT-DYNAMIC-SECRETS-AND-MTLS-EVALUATION.md");
+const evaluation = readRepo(
+  "docs/VAULT-DYNAMIC-SECRETS-AND-MTLS-EVALUATION.md",
+);
 assert.match(evaluation, /Phase 1/);
 assert.match(evaluation, /runtime-validation-required/);
 assert.match(evaluation, /Istio ambient/);

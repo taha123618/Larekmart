@@ -17,8 +17,7 @@ import { createVendorOutboxStore } from "./vendor-outbox.store.js";
  */
 @Injectable()
 export class VendorOutboxService
-  implements OnApplicationBootstrap, OnModuleDestroy
-{
+  implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(VendorOutboxService.name);
   private readonly relay: OutboxRelay;
 

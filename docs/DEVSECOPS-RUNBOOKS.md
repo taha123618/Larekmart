@@ -46,22 +46,22 @@ Vault KV paths follow the per-cell layout used by the ExternalSecrets
 `production/larekmart/cells/<cell>/<domain>`. ESO refreshes targets every `1h`
 (`refreshInterval: "1h"`).
 
-| Secret                                   | Vault path (`.../cells/<cell>/...`) | Consumer                                          | Rotation                                              |
-| ---------------------------------------- | ----------------------------------- | ------------------------------------------------- | ----------------------------------------------------- |
-| `INTERNAL_SERVICE_SECRET`                | `security`                          | API Gateway ↔ services (`x-internal-secret`)      | Quarterly, and immediately after any suspected leak   |
-| `POSTGRES_PASSWORD`                      | `database`                          | PostgreSQL workloads, services, PgBouncer         | Quarterly / incident                                  |
-| `POSTGRES_READ_REPLICA_PASSWORD`         | `database`                          | Read-replica connections                          | Quarterly / incident                                  |
-| `MYSQL_PASSWORD`                         | `database`                          | MySQL-backed services                             | Quarterly / incident                                  |
-| `MONGODB_URI`, `MONGODB_CART_URI`        | `database`                          | Order / cart MongoDB connections                  | Quarterly / incident (URI embeds credentials)         |
-| `REDIS_PASSWORD`                         | `cache`                             | Caches, rate limiting, sockets                    | Quarterly / incident                                  |
-| `OPENSEARCH_INITIAL_ADMIN_PASSWORD`      | `search`                            | Search cluster admin                              | Quarterly / incident                                  |
-| `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | `storage`                           | Object storage / media                            | Quarterly / incident                                  |
-| `CLICKHOUSE_PASSWORD`                    | `analytics`                         | Analytics warehouse                               | Quarterly / incident                                  |
-| `CLERK_SECRET_KEY`, `CLERK_PUBLISHABLE_KEY` | `auth`                           | Token verification (`CLERK_JWT_KEY` RS256)        | On incident; per Clerk dashboard guidance             |
-| `STRIPE_SECRET_KEY`                      | `payments`                          | payment-service                                   | On incident; per Stripe dashboard                     |
-| `STRIPE_WEBHOOK_SECRET`                  | `payments`                          | payment-service webhook signature verification    | 90 days / on incident (Stripe rolling secrets)        |
-| `SNYK_TOKEN` (GitHub Actions secret)     | n/a (repo secret)                   | `.github/workflows/security.yml` Snyk job         | Quarterly / incident                                  |
-| `SONAR_TOKEN`, `SONAR_HOST_URL` (GitHub Actions secrets) | n/a (repo secret)   | `.github/workflows/security.yml` SonarQube job    | Quarterly / incident (per SonarQube token policy)     |
+| Secret                                                   | Vault path (`.../cells/<cell>/...`) | Consumer                                       | Rotation                                            |
+| -------------------------------------------------------- | ----------------------------------- | ---------------------------------------------- | --------------------------------------------------- |
+| `INTERNAL_SERVICE_SECRET`                                | `security`                          | API Gateway ↔ services (`x-internal-secret`)  | Quarterly, and immediately after any suspected leak |
+| `POSTGRES_PASSWORD`                                      | `database`                          | PostgreSQL workloads, services, PgBouncer      | Quarterly / incident                                |
+| `POSTGRES_READ_REPLICA_PASSWORD`                         | `database`                          | Read-replica connections                       | Quarterly / incident                                |
+| `MYSQL_PASSWORD`                                         | `database`                          | MySQL-backed services                          | Quarterly / incident                                |
+| `MONGODB_URI`, `MONGODB_CART_URI`                        | `database`                          | Order / cart MongoDB connections               | Quarterly / incident (URI embeds credentials)       |
+| `REDIS_PASSWORD`                                         | `cache`                             | Caches, rate limiting, sockets                 | Quarterly / incident                                |
+| `OPENSEARCH_INITIAL_ADMIN_PASSWORD`                      | `search`                            | Search cluster admin                           | Quarterly / incident                                |
+| `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`                 | `storage`                           | Object storage / media                         | Quarterly / incident                                |
+| `CLICKHOUSE_PASSWORD`                                    | `analytics`                         | Analytics warehouse                            | Quarterly / incident                                |
+| `CLERK_SECRET_KEY`, `CLERK_PUBLISHABLE_KEY`              | `auth`                              | Token verification (`CLERK_JWT_KEY` RS256)     | On incident; per Clerk dashboard guidance           |
+| `STRIPE_SECRET_KEY`                                      | `payments`                          | payment-service                                | On incident; per Stripe dashboard                   |
+| `STRIPE_WEBHOOK_SECRET`                                  | `payments`                          | payment-service webhook signature verification | 90 days / on incident (Stripe rolling secrets)      |
+| `SNYK_TOKEN` (GitHub Actions secret)                     | n/a (repo secret)                   | `.github/workflows/security.yml` Snyk job      | Quarterly / incident                                |
+| `SONAR_TOKEN`, `SONAR_HOST_URL` (GitHub Actions secrets) | n/a (repo secret)                   | `.github/workflows/security.yml` SonarQube job | Quarterly / incident (per SonarQube token policy)   |
 
 GitHub Actions uses ephemeral `GITHUB_TOKEN`; Cosign signing is **keyless** (OIDC →
 Sigstore), so there is no long-lived signing key to rotate.
@@ -91,6 +91,7 @@ Alerts live in `infrastructure/observability/prometheus/rules/alerts.yml`
 (`security_threats` group). Grafana/Prometheus URLs in `docs/DEVSECOPS-ARCHITECTURE-AND-COMPLIANCE.md`.
 
 ### Auth Failure Runbook
+
 <a id="auth-failure-runbook" name="auth-failure-runbook"></a>
 
 Triggers: `BruteForceAuthenticationDetected` (>20 × `401`/s for 2m, critical),
@@ -108,17 +109,20 @@ Triggers: `BruteForceAuthenticationDetected` (>20 × `401`/s for 2m, critical),
 6. Post-incident: add a DAST regression case to `apps/api-gateway/tests/security/dast-runner.ts`.
 
 ### BruteForceAuthenticationDetected
+
 <a id="brute-force-authentication-detected" name="brute-force-authentication-detected"></a>
 
 See [Auth Failure Runbook](#auth-failure-runbook). Severity: critical. Containment target: 15 minutes.
 
 ### AuthorizationBypassSpike
+
 <a id="authorization-bypass-spike" name="authorization-bypass-spike"></a>
 
 See [Auth Failure Runbook](#auth-failure-runbook). Severity: warning. Escalate to SEV-1 if a
 route bypass is confirmed.
 
 ### RateLimitThresholdBreached
+
 <a id="rate-limit-threshold-breached" name="rate-limit-threshold-breached"></a>
 
 1. Check Redis rate-limit keys and `429` spike sources; confirm keys derive from verified
@@ -127,6 +131,7 @@ route bypass is confirmed.
 3. Block abusive sources at WAF; verify legitimate checkout traffic is not throttled.
 
 ### FalcoCriticalSecurityEvent
+
 <a id="falco-critical-security-event" name="falco-critical-security-event"></a>
 
 1. Open Falco alerts in Loki (`{app="falco"}`) — identify container, pod, node, syscall.
@@ -138,6 +143,7 @@ route bypass is confirmed.
 5. Follow §8 Incident Response (credential rotation, hotfix, verification, post-mortem).
 
 ### PaymentWebhookSignatureFailureSpike
+
 <a id="payment-webhook-signature-failure-spike" name="payment-webhook-signature-failure-spike"></a>
 
 1. Confirm `STRIPE_WEBHOOK_SECRET` in Vault/ExternalSecret matches the Stripe endpoint.
@@ -146,6 +152,7 @@ route bypass is confirmed.
    force ESO sync, roll `payment-service`, and verify signature checks use timing-safe comparison.
 
 ### SSRFMetadataAccessAttempt
+
 <a id="ssrf-metadata-access-attempt" name="ssrf-metadata-access-attempt"></a>
 
 1. Identify caller (pod, IP, route) from logs; check whether a user-controlled URL field
@@ -168,19 +175,19 @@ Workflows: `ci.yml` (quality gates), `devsecops-pipeline.yml` (security), `secur
 (Claude review / dependency audit / Snyk / SonarQube / Trivy / Docker Scout), `reusable-docker-build.yml` (build, scan, sign), `staging.yml`,
 `production.yml`. All action versions are pinned to full SHAs; all jobs have `timeout-minutes`.
 
-| Failing job                          | What failed                                              | Remediation                                                                                 |
-| ------------------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `secret-scanning`                    | Gitleaks or Trivy FS secret scan found a credential      | Revoke/rotate the key first, remove from code/history, add placeholder to `.env.example`   |
-| `sast-scanning`                      | Semgrep `--error` found a finding                        | Fix the code or record a reviewed, justified suppression; never blanket-disable rules      |
-| `sonarqube-scan` (optional, needs secrets) | SonarQube quality gate / scan failed              | Fix new code smells, bugs, or vulnerabilities in SonarQube; verify `SONAR_TOKEN`/`SONAR_HOST_URL` secrets if the job ran unexpectedly |
-| `dependency-audit`                   | `pnpm audit --audit-level=high` or Trivy FS vuln scan    | Upgrade/patch the dependency via lockfile change; no `--force` blanket ignores             |
-| `iac-security`                       | Trivy config found a K8s/Terraform misconfiguration      | Fix the manifest/module; re-run `trivy config` locally                                      |
-| `dast-security`                      | `pnpm test:dast` failed one of the 8 OWASP phases        | Fix the route/middleware regression and add/keep the DAST case                               |
-| `sbom-and-container-hardening`       | Syft SBOM, Trivy image scan, or `cosign sign-blob` failed | Inspect the log; for base-image CVEs rebuild on a patched tag; for signing verify OIDC perms (`id-token: write`, `permissions`) |
-| `license-compliance`                 | A dependency license is outside the allowlist            | Replace the dependency or get legal approval and update the allowlist in the workflow with review |
-| `docker-build` (reusable)            | Build, Trivy CRITICAL scan, Cosign sign/attest failed    | Fix the Dockerfile/scan finding; signing requires `id-token: write` and `packages: write`   |
-| `zap-baseline` (manual dispatch)     | `scripts/zap-scan.sh` returned exit 1 (FAIL alerts)      | Triage alerts in `security/zap-reports/zap-report.html`, fix or accept with justification   |
-| `verify-ci-governance.mjs`           | A governance invariant broke (required contexts, `continue-on-error`, docs tokens) | Restore the invariant; do not weaken the check                              |
+| Failing job                                | What failed                                                                        | Remediation                                                                                                                           |
+| ------------------------------------------ | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `secret-scanning`                          | Gitleaks or Trivy FS secret scan found a credential                                | Revoke/rotate the key first, remove from code/history, add placeholder to `.env.example`                                              |
+| `sast-scanning`                            | Semgrep `--error` found a finding                                                  | Fix the code or record a reviewed, justified suppression; never blanket-disable rules                                                 |
+| `sonarqube-scan` (optional, needs secrets) | SonarQube quality gate / scan failed                                               | Fix new code smells, bugs, or vulnerabilities in SonarQube; verify `SONAR_TOKEN`/`SONAR_HOST_URL` secrets if the job ran unexpectedly |
+| `dependency-audit`                         | `pnpm audit --audit-level=high` or Trivy FS vuln scan                              | Upgrade/patch the dependency via lockfile change; no `--force` blanket ignores                                                        |
+| `iac-security`                             | Trivy config found a K8s/Terraform misconfiguration                                | Fix the manifest/module; re-run `trivy config` locally                                                                                |
+| `dast-security`                            | `pnpm test:dast` failed one of the 8 OWASP phases                                  | Fix the route/middleware regression and add/keep the DAST case                                                                        |
+| `sbom-and-container-hardening`             | Syft SBOM, Trivy image scan, or `cosign sign-blob` failed                          | Inspect the log; for base-image CVEs rebuild on a patched tag; for signing verify OIDC perms (`id-token: write`, `permissions`)       |
+| `license-compliance`                       | A dependency license is outside the allowlist                                      | Replace the dependency or get legal approval and update the allowlist in the workflow with review                                     |
+| `docker-build` (reusable)                  | Build, Trivy CRITICAL scan, Cosign sign/attest failed                              | Fix the Dockerfile/scan finding; signing requires `id-token: write` and `packages: write`                                             |
+| `zap-baseline` (manual dispatch)           | `scripts/zap-scan.sh` returned exit 1 (FAIL alerts)                                | Triage alerts in `security/zap-reports/zap-report.html`, fix or accept with justification                                             |
+| `verify-ci-governance.mjs`                 | A governance invariant broke (required contexts, `continue-on-error`, docs tokens) | Restore the invariant; do not weaken the check                                                                                        |
 
 Deployment approvals: staging and production deployments run only after CI + security
 gates pass and are gated by protected environments / branch protection
@@ -221,6 +228,7 @@ the attested workflow subject list) require a security-reviewed PR.
 ---
 
 ## 6. CIS Kubernetes Benchmark Runbook
+
 <a id="cis-kubernetes-benchmark-runbook" name="cis-kubernetes-benchmark-runbook"></a>
 
 Run kube-bench after initial cluster provisioning, after every control-plane/node upgrade,
@@ -305,13 +313,13 @@ Operational checks (`runtime-validation-required` until applied to an AWS accoun
 
 ## 10. Runtime Validation Matrix
 
-| Control                                                         | Verified in-repo (static) | Runtime validation                                  |
-| --------------------------------------------------------------- | :-----------------------: | --------------------------------------------------- |
-| CI governance (`verify-ci-governance.mjs`), YAML parse          | ✔                         | —                                                   |
-| Kustomize base/overlays build, Helm lint, `terraform validate`  | ✔                         | —                                                   |
-| Kyverno policy syntax                                           | ✔ (YAML/apply-time)       | Cluster admission behavior (`runtime-validation-required`) |
-| Cosign signing/attestation, Trivy image scan                    | ✔ (workflow config)       | First CI run on `main`/`staging`                    |
-| ZAP baseline (`scripts/zap-scan.sh`)                            | ✔ (syntax + guards)       | Run against staging target                          |
-| kube-bench CIS (`scripts/kube-bench.sh`)                        | ✔ (syntax + guards)       | Run against cluster after provisioning/upgrade      |
-| Terraform cloud security baseline                               | ✔ (`terraform validate`)  | `terraform apply` in target account                 |
-| Falco, GuardDuty, Security Hub, Loki/Prometheus alerts          | config present            | Live alerts drill (`docs/HYPERSCALE-VALIDATION-EVIDENCE.md`) |
+| Control                                                        | Verified in-repo (static) | Runtime validation                                           |
+| -------------------------------------------------------------- | :-----------------------: | ------------------------------------------------------------ |
+| CI governance (`verify-ci-governance.mjs`), YAML parse         |            ✔             | —                                                            |
+| Kustomize base/overlays build, Helm lint, `terraform validate` |            ✔             | —                                                            |
+| Kyverno policy syntax                                          |   ✔ (YAML/apply-time)    | Cluster admission behavior (`runtime-validation-required`)   |
+| Cosign signing/attestation, Trivy image scan                   |   ✔ (workflow config)    | First CI run on `main`/`staging`                             |
+| ZAP baseline (`scripts/zap-scan.sh`)                           |   ✔ (syntax + guards)    | Run against staging target                                   |
+| kube-bench CIS (`scripts/kube-bench.sh`)                       |   ✔ (syntax + guards)    | Run against cluster after provisioning/upgrade               |
+| Terraform cloud security baseline                              | ✔ (`terraform validate`) | `terraform apply` in target account                          |
+| Falco, GuardDuty, Security Hub, Loki/Prometheus alerts         |      config present       | Live alerts drill (`docs/HYPERSCALE-VALIDATION-EVIDENCE.md`) |

@@ -42,15 +42,15 @@ type Config struct {
 	TwilioAuthToken   string
 	TwilioPhoneNumber string
 
-	PushProvider          string
-	PushAPIKey            string
-	FCMCredentialsJSON    string
-	FCMCredentialsBase64  string
-	APNSKeyPath           string
-	APNSKeyBase64         string
-	APNSKeyID             string
-	APNSTeamID            string
-	APNSBundleID          string
+	PushProvider         string
+	PushAPIKey           string
+	FCMCredentialsJSON   string
+	FCMCredentialsBase64 string
+	APNSKeyPath          string
+	APNSKeyBase64        string
+	APNSKeyID            string
+	APNSTeamID           string
+	APNSBundleID         string
 
 	// WebSockets & CORS
 	WebSocketAllowedOrigins []string
@@ -58,12 +58,12 @@ type Config struct {
 	WebSocketWriteWait      time.Duration
 
 	// Worker Pools
-	WorkerConcurrencyEmail   int
-	WorkerConcurrencySMS     int
-	WorkerConcurrencyPush    int
-	WorkerConcurrencyInApp   int
-	WorkerMaxRetries         int
-	WorkerInitialBackoffMS   int
+	WorkerConcurrencyEmail int
+	WorkerConcurrencySMS   int
+	WorkerConcurrencyPush  int
+	WorkerConcurrencyInApp int
+	WorkerMaxRetries       int
+	WorkerInitialBackoffMS int
 
 	// Observability
 	OTELServiceName          string
@@ -93,9 +93,9 @@ func LoadFromEnv() *Config {
 		RedisKeyPrefix: getEnv("REDIS_KEY_PREFIX", "notification:"),
 		IdempotencyTTL: getEnvDuration("IDEMPOTENCY_TTL", 24*time.Hour),
 
-		KafkaBrokers:        getEnvSlice("KAFKA_BROKERS", []string{"localhost:9094", "localhost:9095", "localhost:9096"}),
-		KafkaGroupID:        getEnv("KAFKA_GROUP_ID", "notification-service-group"),
-		KafkaTopicPrefix:    getEnv("KAFKA_TOPIC_PREFIX", ""),
+		KafkaBrokers:     getEnvSlice("KAFKA_BROKERS", []string{"localhost:9094", "localhost:9095", "localhost:9096"}),
+		KafkaGroupID:     getEnv("KAFKA_GROUP_ID", "notification-service-group"),
+		KafkaTopicPrefix: getEnv("KAFKA_TOPIC_PREFIX", ""),
 		KafkaConsumerTopics: getEnvSlice("KAFKA_CONSUMER_TOPICS", []string{
 			"user.created", "user.registered", "user.deleted", "user.deletion_requested", "order.created", "order.confirmed", "payment.successful", "notification.dispatch",
 			"inventory.low_stock", "review.reported", "review.approved",
@@ -118,15 +118,15 @@ func LoadFromEnv() *Config {
 		TwilioAuthToken:   getEnv("TWILIO_AUTH_TOKEN", ""),
 		TwilioPhoneNumber: getEnv("TWILIO_PHONE_NUMBER", ""),
 
-		PushProvider:          getEnv("PUSH_PROVIDER", "mock"),
-		PushAPIKey:            getEnv("PUSH_API_KEY", "mock-push-api-key"),
-		FCMCredentialsJSON:    getEnv("FCM_CREDENTIALS_JSON", ""),
-		FCMCredentialsBase64:  getEnv("FCM_CREDENTIALS_BASE64", ""),
-		APNSKeyPath:           getEnv("APNS_KEY_PATH", ""),
-		APNSKeyBase64:         getEnv("APNS_KEY_BASE64", ""),
-		APNSKeyID:             getEnv("APNS_KEY_ID", ""),
-		APNSTeamID:            getEnv("APNS_TEAM_ID", ""),
-		APNSBundleID:          getEnv("APNS_BUNDLE_ID", ""),
+		PushProvider:         getEnv("PUSH_PROVIDER", "mock"),
+		PushAPIKey:           getEnv("PUSH_API_KEY", "mock-push-api-key"),
+		FCMCredentialsJSON:   getEnv("FCM_CREDENTIALS_JSON", ""),
+		FCMCredentialsBase64: getEnv("FCM_CREDENTIALS_BASE64", ""),
+		APNSKeyPath:          getEnv("APNS_KEY_PATH", ""),
+		APNSKeyBase64:        getEnv("APNS_KEY_BASE64", ""),
+		APNSKeyID:            getEnv("APNS_KEY_ID", ""),
+		APNSTeamID:           getEnv("APNS_TEAM_ID", ""),
+		APNSBundleID:         getEnv("APNS_BUNDLE_ID", ""),
 
 		WebSocketAllowedOrigins: getEnvSlice("WEBSOCKET_ALLOWED_ORIGINS", []string{"http://localhost:3002", "http://localhost:3003"}),
 		WebSocketPingInterval:   getEnvDuration("WEBSOCKET_PING_INTERVAL", 30*time.Second),

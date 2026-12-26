@@ -308,7 +308,7 @@ async function runTests() {
     assert.equal(lineItemPriceCeiling.feeCalculated, 15.0);
     assert.equal(
       lineItemPriceCeiling.feeCalculated <=
-        lineItemPriceCeiling.commissionableAmount,
+      lineItemPriceCeiling.commissionableAmount,
       true,
     );
     console.log("  ✓ Fee capped at item price (cannot exceed item value)");

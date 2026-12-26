@@ -69,5 +69,5 @@ export async function startKafkaConsumers(): Promise<void> {
 }
 
 export async function stopKafkaConsumers(): Promise<void> {
-  await consumer.disconnect().catch(() => {});
+  await consumer.disconnect().catch(() => { });
 }

@@ -32,7 +32,7 @@ export class AdminVendorsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly outbox: VendorOutboxService,
-  ) {}
+  ) { }
 
   async listVendors(query: {
     status?: VendorStatus;

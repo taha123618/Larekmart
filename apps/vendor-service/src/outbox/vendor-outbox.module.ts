@@ -6,4 +6,4 @@ import { VendorOutboxService } from "./vendor-outbox.service.js";
   providers: [VendorOutboxService],
   exports: [VendorOutboxService],
 })
-export class VendorOutboxModule {}
+export class VendorOutboxModule { }

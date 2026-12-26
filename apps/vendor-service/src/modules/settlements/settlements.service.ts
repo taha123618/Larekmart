@@ -27,7 +27,7 @@ export class SettlementsService {
     private readonly prisma: PrismaService,
     @Inject(VendorOutboxService)
     private readonly outbox: VendorOutboxService,
-  ) {}
+  ) { }
 
   /**
    * Authoritative balance retrieval or initialization for a vendor.

@@ -28,7 +28,7 @@ export class VendorsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly outbox: VendorOutboxService,
-  ) {}
+  ) { }
 
   async createVendor(userId: string, rawInput: CreateVendorInput) {
     const input = CreateVendorSchema.parse(rawInput);
@@ -56,29 +56,29 @@ export class VendorsService {
           ownerUserId: userId,
           businessProfile: input.businessProfile
             ? {
-                create: {
-                  industryCategory: input.businessProfile.industryCategory,
-                  websiteUrl: input.businessProfile.websiteUrl,
-                  businessEmail: input.businessProfile.businessEmail,
-                  businessPhone: input.businessProfile.businessPhone,
-                  registeredAddressLine1:
-                    input.businessProfile.registeredAddressLine1,
-                  registeredAddressLine2:
-                    input.businessProfile.registeredAddressLine2,
-                  city: input.businessProfile.city,
-                  state: input.businessProfile.state,
-                  postalCode: input.businessProfile.postalCode,
-                  country: input.businessProfile.country,
-                  authorizedRepresentativeName:
-                    input.businessProfile.authorizedRepresentativeName,
-                  authorizedRepresentativeEmail:
-                    input.businessProfile.authorizedRepresentativeEmail,
-                  authorizedRepresentativePhone:
-                    input.businessProfile.authorizedRepresentativePhone,
-                  authorizedRepresentativeRole:
-                    input.businessProfile.authorizedRepresentativeRole,
-                },
-              }
+              create: {
+                industryCategory: input.businessProfile.industryCategory,
+                websiteUrl: input.businessProfile.websiteUrl,
+                businessEmail: input.businessProfile.businessEmail,
+                businessPhone: input.businessProfile.businessPhone,
+                registeredAddressLine1:
+                  input.businessProfile.registeredAddressLine1,
+                registeredAddressLine2:
+                  input.businessProfile.registeredAddressLine2,
+                city: input.businessProfile.city,
+                state: input.businessProfile.state,
+                postalCode: input.businessProfile.postalCode,
+                country: input.businessProfile.country,
+                authorizedRepresentativeName:
+                  input.businessProfile.authorizedRepresentativeName,
+                authorizedRepresentativeEmail:
+                  input.businessProfile.authorizedRepresentativeEmail,
+                authorizedRepresentativePhone:
+                  input.businessProfile.authorizedRepresentativePhone,
+                authorizedRepresentativeRole:
+                  input.businessProfile.authorizedRepresentativeRole,
+              },
+            }
             : undefined,
           members: {
             create: {
@@ -181,106 +181,106 @@ export class VendorsService {
         ...(input.country ? { country: input.country } : {}),
         ...(input.businessProfile
           ? {
-              businessProfile: {
-                upsert: {
-                  create: {
-                    industryCategory:
-                      input.businessProfile.industryCategory || "General",
-                    websiteUrl: input.businessProfile.websiteUrl,
-                    businessEmail:
-                      input.businessProfile.businessEmail || "info@example.com",
-                    businessPhone:
-                      input.businessProfile.businessPhone || "+1000000000",
-                    registeredAddressLine1:
-                      input.businessProfile.registeredAddressLine1 || "Address",
-                    registeredAddressLine2:
-                      input.businessProfile.registeredAddressLine2,
-                    city: input.businessProfile.city || "City",
-                    state: input.businessProfile.state || "State",
-                    postalCode: input.businessProfile.postalCode || "00000",
-                    country: input.businessProfile.country || vendor.country,
-                    authorizedRepresentativeName:
-                      input.businessProfile.authorizedRepresentativeName ||
-                      "Authorized Rep",
-                    authorizedRepresentativeEmail:
-                      input.businessProfile.authorizedRepresentativeEmail ||
-                      "rep@example.com",
-                    authorizedRepresentativePhone:
-                      input.businessProfile.authorizedRepresentativePhone ||
-                      "+1000000000",
-                    authorizedRepresentativeRole:
-                      input.businessProfile.authorizedRepresentativeRole ||
-                      "Representative",
-                  },
-                  update: {
-                    ...(input.businessProfile.industryCategory
-                      ? {
-                          industryCategory:
-                            input.businessProfile.industryCategory,
-                        }
-                      : {}),
-                    ...(input.businessProfile.websiteUrl !== undefined
-                      ? { websiteUrl: input.businessProfile.websiteUrl }
-                      : {}),
-                    ...(input.businessProfile.businessEmail
-                      ? { businessEmail: input.businessProfile.businessEmail }
-                      : {}),
-                    ...(input.businessProfile.businessPhone
-                      ? { businessPhone: input.businessProfile.businessPhone }
-                      : {}),
-                    ...(input.businessProfile.registeredAddressLine1
-                      ? {
-                          registeredAddressLine1:
-                            input.businessProfile.registeredAddressLine1,
-                        }
-                      : {}),
-                    ...(input.businessProfile.registeredAddressLine2 !==
+            businessProfile: {
+              upsert: {
+                create: {
+                  industryCategory:
+                    input.businessProfile.industryCategory || "General",
+                  websiteUrl: input.businessProfile.websiteUrl,
+                  businessEmail:
+                    input.businessProfile.businessEmail || "info@example.com",
+                  businessPhone:
+                    input.businessProfile.businessPhone || "+1000000000",
+                  registeredAddressLine1:
+                    input.businessProfile.registeredAddressLine1 || "Address",
+                  registeredAddressLine2:
+                    input.businessProfile.registeredAddressLine2,
+                  city: input.businessProfile.city || "City",
+                  state: input.businessProfile.state || "State",
+                  postalCode: input.businessProfile.postalCode || "00000",
+                  country: input.businessProfile.country || vendor.country,
+                  authorizedRepresentativeName:
+                    input.businessProfile.authorizedRepresentativeName ||
+                    "Authorized Rep",
+                  authorizedRepresentativeEmail:
+                    input.businessProfile.authorizedRepresentativeEmail ||
+                    "rep@example.com",
+                  authorizedRepresentativePhone:
+                    input.businessProfile.authorizedRepresentativePhone ||
+                    "+1000000000",
+                  authorizedRepresentativeRole:
+                    input.businessProfile.authorizedRepresentativeRole ||
+                    "Representative",
+                },
+                update: {
+                  ...(input.businessProfile.industryCategory
+                    ? {
+                      industryCategory:
+                        input.businessProfile.industryCategory,
+                    }
+                    : {}),
+                  ...(input.businessProfile.websiteUrl !== undefined
+                    ? { websiteUrl: input.businessProfile.websiteUrl }
+                    : {}),
+                  ...(input.businessProfile.businessEmail
+                    ? { businessEmail: input.businessProfile.businessEmail }
+                    : {}),
+                  ...(input.businessProfile.businessPhone
+                    ? { businessPhone: input.businessProfile.businessPhone }
+                    : {}),
+                  ...(input.businessProfile.registeredAddressLine1
+                    ? {
+                      registeredAddressLine1:
+                        input.businessProfile.registeredAddressLine1,
+                    }
+                    : {}),
+                  ...(input.businessProfile.registeredAddressLine2 !==
                     undefined
-                      ? {
-                          registeredAddressLine2:
-                            input.businessProfile.registeredAddressLine2,
-                        }
-                      : {}),
-                    ...(input.businessProfile.city
-                      ? { city: input.businessProfile.city }
-                      : {}),
-                    ...(input.businessProfile.state
-                      ? { state: input.businessProfile.state }
-                      : {}),
-                    ...(input.businessProfile.postalCode
-                      ? { postalCode: input.businessProfile.postalCode }
-                      : {}),
-                    ...(input.businessProfile.country
-                      ? { country: input.businessProfile.country }
-                      : {}),
-                    ...(input.businessProfile.authorizedRepresentativeName
-                      ? {
-                          authorizedRepresentativeName:
-                            input.businessProfile.authorizedRepresentativeName,
-                        }
-                      : {}),
-                    ...(input.businessProfile.authorizedRepresentativeEmail
-                      ? {
-                          authorizedRepresentativeEmail:
-                            input.businessProfile.authorizedRepresentativeEmail,
-                        }
-                      : {}),
-                    ...(input.businessProfile.authorizedRepresentativePhone
-                      ? {
-                          authorizedRepresentativePhone:
-                            input.businessProfile.authorizedRepresentativePhone,
-                        }
-                      : {}),
-                    ...(input.businessProfile.authorizedRepresentativeRole
-                      ? {
-                          authorizedRepresentativeRole:
-                            input.businessProfile.authorizedRepresentativeRole,
-                        }
-                      : {}),
-                  },
+                    ? {
+                      registeredAddressLine2:
+                        input.businessProfile.registeredAddressLine2,
+                    }
+                    : {}),
+                  ...(input.businessProfile.city
+                    ? { city: input.businessProfile.city }
+                    : {}),
+                  ...(input.businessProfile.state
+                    ? { state: input.businessProfile.state }
+                    : {}),
+                  ...(input.businessProfile.postalCode
+                    ? { postalCode: input.businessProfile.postalCode }
+                    : {}),
+                  ...(input.businessProfile.country
+                    ? { country: input.businessProfile.country }
+                    : {}),
+                  ...(input.businessProfile.authorizedRepresentativeName
+                    ? {
+                      authorizedRepresentativeName:
+                        input.businessProfile.authorizedRepresentativeName,
+                    }
+                    : {}),
+                  ...(input.businessProfile.authorizedRepresentativeEmail
+                    ? {
+                      authorizedRepresentativeEmail:
+                        input.businessProfile.authorizedRepresentativeEmail,
+                    }
+                    : {}),
+                  ...(input.businessProfile.authorizedRepresentativePhone
+                    ? {
+                      authorizedRepresentativePhone:
+                        input.businessProfile.authorizedRepresentativePhone,
+                    }
+                    : {}),
+                  ...(input.businessProfile.authorizedRepresentativeRole
+                    ? {
+                      authorizedRepresentativeRole:
+                        input.businessProfile.authorizedRepresentativeRole,
+                    }
+                    : {}),
                 },
               },
-            }
+            },
+          }
           : {}),
       },
       include: {

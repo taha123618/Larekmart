@@ -30,7 +30,7 @@ export class DisputesService {
     private readonly prisma: PrismaService,
     private readonly outbox: VendorOutboxService,
     private readonly settlements: SettlementsService,
-  ) {}
+  ) { }
 
   private generateDisputeNumber(): string {
     const year = new Date().getFullYear();
@@ -570,13 +570,13 @@ export class DisputesService {
       updatedAt: dispute.updatedAt.toISOString(),
       timeline: dispute.timeline
         ? dispute.timeline.map((t: any) => ({
-            id: t.id,
-            disputeId: t.disputeId,
-            action: t.action,
-            performedBy: t.performedBy,
-            notes: t.notes,
-            createdAt: t.createdAt.toISOString(),
-          }))
+          id: t.id,
+          disputeId: t.disputeId,
+          action: t.action,
+          performedBy: t.performedBy,
+          notes: t.notes,
+          createdAt: t.createdAt.toISOString(),
+        }))
         : [],
     };
   }
