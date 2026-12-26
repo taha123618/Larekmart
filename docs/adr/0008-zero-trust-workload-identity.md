@@ -2,6 +2,7 @@
 
 - **Status**: Proposed
 - **Date**: 2026-12-25
+- **Evaluation**: `docs/VAULT-DYNAMIC-SECRETS-AND-MTLS-EVALUATION.md` (option analysis, phased rollout, and readiness artifacts for workload identity and dynamic secrets)
 
 ## Context
 
@@ -58,6 +59,9 @@ cross-region traffic, rolled out incrementally:
   identity does not replace Clerk authentication.
 - This ADR is proposed and not yet implemented; current manifests continue to rely on
   NetworkPolicy and constant-time `x-internal-secret` checks until the rollout begins.
+  The phased evaluation and readiness artifacts live in
+  `docs/VAULT-DYNAMIC-SECRETS-AND-MTLS-EVALUATION.md`; the opt-in pilot manifests stay
+  outside the base Kustomization until rollout.
 
 ## Rollout
 

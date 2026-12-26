@@ -44,6 +44,7 @@ jobs:
   migrate-production:
     name: Production Database Migrations (Pre-Deploy Gate)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: quality-gates
     environment: main
     env:
@@ -159,6 +160,7 @@ jobs:
   deploy-production:
     name: Production Rolling Deployment & Health Verification
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: [build-and-tag-images, migrate-production]
     environment: main
     env:

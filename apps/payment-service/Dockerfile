@@ -43,4 +43,6 @@ COPY --from=installer --chown=honojs:nodejs /app/apps/payment-service ./apps/pay
 WORKDIR /app/apps/payment-service
 
 EXPOSE 8002
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8002/health || exit 1
 CMD ["node", "--import", "tsx", "src/index.ts"]

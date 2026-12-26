@@ -50,4 +50,6 @@ WORKDIR /app/apps/order-service
 EXPOSE 8001
 
 # Production optimization: Run pure compiled javascript with node
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8001/health || exit 1
 CMD ["node", "dist/index.js"]

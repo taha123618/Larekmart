@@ -10,6 +10,7 @@ import {
   UserDetailResponseSchema,
 } from "@repo/types";
 import { UserCacheKeys } from "../src/cache/user-cache.js";
+import { buildUserDataExport } from "../src/services/user-export.js";
 
 async function runTests() {
   console.log("=== Running User Service Tests ===");
@@ -45,6 +46,7 @@ async function runTests() {
     { method: "GET" as const, url: "/api/v1/users/me" },
     { method: "PATCH" as const, url: "/api/v1/users/me" },
     { method: "DELETE" as const, url: "/api/v1/users/me" },
+    { method: "GET" as const, url: "/api/v1/users/me/export" },
     { method: "GET" as const, url: "/api/v1/users/me/profile" },
     { method: "PATCH" as const, url: "/api/v1/users/me/profile" },
     { method: "GET" as const, url: "/api/v1/users/me/addresses" },
@@ -71,7 +73,7 @@ async function runTests() {
     );
   }
   console.log(
-    "✓ All 15 protected user & admin routes strictly reject unauthenticated requests with 401",
+    "✓ All 16 protected user & admin routes strictly reject unauthenticated requests with 401",
   );
 
   // 3. Address Schema Validation
@@ -304,6 +306,91 @@ async function runTests() {
   console.log(
     "  ✓ Pure machine-to-machine internal call authorized successfully",
   );
+
+  // Test: GDPR Art. 15/20 self-service data export shape
+  console.log("\n[Test] Self-Service Data Export (GDPR Art. 15/20)");
+  {
+    const source = {
+      id: "usr_export_1",
+      authUserId: "user_clerk_export_1",
+      email: "jane@example.com",
+      phone: "+15550001111",
+      status: "ACTIVE",
+      isSeller: false,
+      createdAt: new Date("2025-01-02T03:04:05.000Z"),
+      updatedAt: "2025-02-03T04:05:06.000Z",
+      profile: {
+        id: "prof_1",
+        firstName: "Jane",
+        lastName: "Doe",
+        displayName: "Jane D.",
+        dateOfBirth: new Date("1990-05-06T00:00:00.000Z"),
+        createdAt: new Date("2025-01-02T03:04:05.000Z"),
+        updatedAt: new Date("2025-01-02T03:04:05.000Z"),
+        internalOnly: "must-not-leak",
+      },
+      addresses: [
+        {
+          id: "addr_1",
+          type: "SHIPPING",
+          recipientName: "Jane Doe",
+          phone: "+15550001111",
+          addressLine1: "1 Main St",
+          city: "Austin",
+          state: "TX",
+          postalCode: "78701",
+          country: "US",
+          isDefault: true,
+          createdAt: "2025-01-05T00:00:00.000Z",
+          updatedAt: "2025-01-05T00:00:00.000Z",
+        },
+      ],
+      preferences: {
+        id: "pref_1",
+        preferredLanguage: "en",
+        currency: "USD",
+        timezone: "America/Chicago",
+        marketingEmail: true,
+      },
+      settings: null,
+      internalRiskScore: 99,
+    } as any;
+
+    const exportData = buildUserDataExport(source);
+    const serialized = JSON.stringify(exportData);
+
+    assert.equal(exportData.format, "json");
+    assert.ok(Number.isFinite(Date.parse(exportData.exportedAt)));
+    assert.equal(exportData.account.userId, "usr_export_1");
+    assert.equal(exportData.account.email, "jane@example.com");
+    assert.equal(exportData.account.createdAt, "2025-01-02T03:04:05.000Z");
+    assert.equal(exportData.account.updatedAt, "2025-02-03T04:05:06.000Z");
+    assert.equal(exportData.profile?.dateOfBirth, "1990-05-06T00:00:00.000Z");
+    assert.equal(exportData.addresses.length, 1);
+    assert.equal(exportData.addresses[0]?.postalCode, "78701");
+    assert.equal(exportData.preferences?.preferredLanguage, "en");
+    assert.equal(exportData.settings, null);
+    assert.equal(serialized.includes("internalRiskScore"), false);
+    assert.equal(serialized.includes("must-not-leak"), false);
+
+    const minimal = buildUserDataExport({
+      id: "usr_export_2",
+      authUserId: "user_clerk_export_2",
+      email: "min@example.com",
+      status: "DEACTIVATED",
+      createdAt: "2025-03-01T00:00:00.000Z",
+      updatedAt: "2025-03-01T00:00:00.000Z",
+    });
+    assert.deepEqual(minimal.addresses, []);
+    assert.equal(minimal.profile, null);
+    assert.equal(minimal.preferences, null);
+    assert.equal(minimal.settings, null);
+    assert.equal(minimal.account.phone, null);
+    assert.equal(minimal.account.isSeller, false);
+    console.log(
+      "✓ Self-service export includes user-service data with explicit field picking",
+    );
+  }
 
   await app.close();
   console.log("\n=== ALL USER SERVICE TESTS PASSED SUCCESSFULLY! ===\n");

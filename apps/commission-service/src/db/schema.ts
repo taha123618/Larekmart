@@ -214,3 +214,40 @@ export const commissionAdjustments = pgTable(
     index("commission_adjustments_return_id_idx").on(table.returnId),
   ],
 );
+
+// ==============================================================================
+// 7. Transactional Outbox Events (Polling Relay -> Kafka)
+// ==============================================================================
+export const outboxEvents = pgTable(
+  "outbox_events",
+  {
+    id: varchar("id", { length: 64 }).primaryKey(),
+    topic: varchar("topic", { length: 255 }).notNull(),
+    payload: jsonb("payload").notNull(),
+    headers: jsonb("headers"),
+    partitionKey: varchar("partition_key", { length: 255 }),
+    status: varchar("status", { length: 32 }).notNull().default("PENDING"),
+    attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(10),
+    lockedBy: varchar("locked_by", { length: 128 }),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    lastError: text("last_error"),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("outbox_events_status_created_at_idx").on(
+      table.status,
+      table.createdAt,
+    ),
+    index("outbox_events_status_locked_until_idx").on(
+      table.status,
+      table.lockedUntil,
+    ),
+  ],
+);

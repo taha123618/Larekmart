@@ -219,6 +219,12 @@ export const startServer = async (): Promise<void> => {
             if (msg.value) await handleUserDeleted(msg.value);
           },
         },
+        {
+          topicName: "user.deletion_requested",
+          topicHandler: async (msg) => {
+            if (msg.value) await handleUserDeleted(msg.value);
+          },
+        },
       ]);
     } catch (err) {
       logger.warn("Kafka consumer connection deferred / offline", {

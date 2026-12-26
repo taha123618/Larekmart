@@ -42,4 +42,6 @@ COPY --from=installer --chown=appuser:nodejs /app/apps/promotion-service ./apps/
 WORKDIR /app/apps/promotion-service
 
 EXPOSE 8016
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8016/health || exit 1
 CMD ["node", "--import", "tsx", "src/index.ts"]

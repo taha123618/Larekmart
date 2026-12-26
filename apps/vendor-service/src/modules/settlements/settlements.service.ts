@@ -6,7 +6,8 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../../database/prisma.service.js";
-import { KafkaService } from "../../kafka/kafka.service.js";
+import { VendorOutboxService } from "../../outbox/vendor-outbox.service.js";
+import { enqueueVendorOutboxEvent } from "../../outbox/vendor-outbox.enqueue.js";
 import {
   EscrowStatus,
   PayoutStatus,
@@ -24,8 +25,8 @@ export class SettlementsService {
   constructor(
     @Inject(PrismaService)
     private readonly prisma: PrismaService,
-    @Inject(KafkaService)
-    private readonly kafka: KafkaService,
+    @Inject(VendorOutboxService)
+    private readonly outbox: VendorOutboxService,
   ) {}
 
   /**
@@ -282,23 +283,27 @@ export class SettlementsService {
         },
       });
 
+      await enqueueVendorOutboxEvent(tx, {
+        topic: "vendor.escrow.credited",
+        eventId: `escrow_${ledger.id}`,
+        payload: {
+          eventId: `escrow_${ledger.id}`,
+          eventType: "vendor.escrow.credited",
+          vendorId,
+          orderId,
+          grossAmount: grossDec.toNumber(),
+          commissionRate: rateDec.toNumber(),
+          commissionAmount: commissionDec.toNumber(),
+          netAmount: netDec.toNumber(),
+          currency,
+          timestamp: new Date().toISOString(),
+        },
+      });
+
       return ledger;
     });
 
-    // 3. Emit Kafka event
-    await this.kafka.emitEvent("vendor.escrow.credited", {
-      eventId: `escrow_${result.id}`,
-      eventType: "vendor.escrow.credited",
-      vendorId,
-      orderId,
-      grossAmount: grossDec.toNumber(),
-      commissionRate: rateDec.toNumber(),
-      commissionAmount: commissionDec.toNumber(),
-      netAmount: netDec.toNumber(),
-      currency,
-      timestamp: new Date().toISOString(),
-    });
-
+    this.outbox.trigger();
     return result;
   }
 
@@ -394,21 +399,29 @@ export class SettlementsService {
             lifetimeEarnings: { increment: item.netAmount },
           },
         });
+
+        await enqueueVendorOutboxEvent(tx, {
+          topic: "vendor.escrow.released",
+          eventId: `rel_${item.id}`,
+          payload: {
+            eventId: `rel_${item.id}`,
+            eventType: "vendor.escrow.released",
+            vendorId: item.vendorId,
+            orderId: item.orderId,
+            releasedAmount: item.netAmount.toNumber(),
+            currency: item.currency,
+            releasedAt: now.toISOString(),
+          },
+        });
       });
 
       if (!claimed) continue;
       releasedCount++;
       releasedTotal += item.netAmount.toNumber();
+    }
 
-      await this.kafka.emitEvent("vendor.escrow.released", {
-        eventId: `rel_${item.id}`,
-        eventType: "vendor.escrow.released",
-        vendorId: item.vendorId,
-        orderId: item.orderId,
-        releasedAmount: item.netAmount.toNumber(),
-        currency: item.currency,
-        releasedAt: now.toISOString(),
-      });
+    if (releasedCount > 0) {
+      this.outbox.trigger();
     }
 
     this.logger.log(
@@ -504,19 +517,24 @@ export class SettlementsService {
         },
       });
 
+      await enqueueVendorOutboxEvent(tx, {
+        topic: "vendor.payout.requested",
+        eventId: `payout_req_${payoutReq.id}`,
+        payload: {
+          eventId: `payout_req_${payoutReq.id}`,
+          eventType: "vendor.payout.requested",
+          payoutRequestId: payoutReq.id,
+          vendorId,
+          amount: amountDec.toNumber(),
+          currency: payoutReq.currency,
+          requestedAt: payoutReq.requestedAt.toISOString(),
+        },
+      });
+
       return payoutReq;
     });
 
-    await this.kafka.emitEvent("vendor.payout.requested", {
-      eventId: `payout_req_${result.id}`,
-      eventType: "vendor.payout.requested",
-      payoutRequestId: result.id,
-      vendorId,
-      amount: amountDec.toNumber(),
-      currency: input.currency || "PKR",
-      requestedAt: result.requestedAt.toISOString(),
-    });
-
+    this.outbox.trigger();
     return result;
   }
 
@@ -665,22 +683,25 @@ export class SettlementsService {
             lastPayoutAt: now,
           },
         });
+
+        await enqueueVendorOutboxEvent(tx, {
+          topic: "vendor.payout.completed",
+          eventId: `payout_done_${req.id}`,
+          payload: {
+            eventId: `payout_done_${req.id}`,
+            eventType: "vendor.payout.completed",
+            payoutRequestId: req.id,
+            vendorId: req.vendorId,
+            amount: req.amount.toNumber(),
+            currency: req.currency,
+            referenceNumber: ref,
+            completedAt: now.toISOString(),
+          },
+        });
       }
     });
 
-    // 3. Emit Kafka completion events
-    for (const req of batch.payoutRequests) {
-      await this.kafka.emitEvent("vendor.payout.completed", {
-        eventId: `payout_done_${req.id}`,
-        eventType: "vendor.payout.completed",
-        payoutRequestId: req.id,
-        vendorId: req.vendorId,
-        amount: req.amount.toNumber(),
-        currency: req.currency,
-        referenceNumber: ref,
-        completedAt: now.toISOString(),
-      });
-    }
+    this.outbox.trigger();
 
     return {
       success: true,

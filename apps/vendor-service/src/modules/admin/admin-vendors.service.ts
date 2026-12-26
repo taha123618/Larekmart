@@ -5,7 +5,8 @@ import {
   Logger,
 } from "@nestjs/common";
 import { PrismaService } from "../../database/prisma.service.js";
-import { KafkaService } from "../../kafka/kafka.service.js";
+import { VendorOutboxService } from "../../outbox/vendor-outbox.service.js";
+import { enqueueVendorOutboxEvent } from "../../outbox/vendor-outbox.enqueue.js";
 import {
   type AdminApproveVendorInput,
   type AdminRejectVendorInput,
@@ -30,7 +31,7 @@ export class AdminVendorsService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly kafka: KafkaService,
+    private readonly outbox: VendorOutboxService,
   ) {}
 
   async listVendors(query: {
@@ -177,16 +178,21 @@ export class AdminVendorsService {
         },
       });
 
+      const verifiedAt = new Date();
+      await enqueueVendorOutboxEvent(tx, {
+        topic: VENDOR_TOPICS.VERIFIED,
+        payload: {
+          vendorId,
+          verifiedAt: verifiedAt.toISOString(),
+          reviewerAdminId: adminId,
+        },
+        partitionKey: vendorId,
+      });
+
       return v;
     });
 
-    // Publish vendor.verified event
-    await this.kafka.emitEvent(VENDOR_TOPICS.VERIFIED, {
-      vendorId,
-      verifiedAt: new Date().toISOString(),
-      reviewerAdminId: adminId,
-    });
-
+    this.outbox.trigger();
     return updated;
   }
 
@@ -234,17 +240,22 @@ export class AdminVendorsService {
         },
       });
 
+      const rejectedAt = new Date();
+      await enqueueVendorOutboxEvent(tx, {
+        topic: VENDOR_TOPICS.REJECTED,
+        payload: {
+          vendorId,
+          reason: input.reason,
+          rejectedAt: rejectedAt.toISOString(),
+          reviewerAdminId: adminId,
+        },
+        partitionKey: vendorId,
+      });
+
       return v;
     });
 
-    // Publish vendor.rejected event
-    await this.kafka.emitEvent(VENDOR_TOPICS.REJECTED, {
-      vendorId,
-      reason: input.reason,
-      rejectedAt: new Date().toISOString(),
-      reviewerAdminId: adminId,
-    });
-
+    this.outbox.trigger();
     return updated;
   }
 
@@ -279,17 +290,22 @@ export class AdminVendorsService {
         },
       });
 
+      const suspendedAt = new Date();
+      await enqueueVendorOutboxEvent(tx, {
+        topic: VENDOR_TOPICS.SUSPENDED,
+        payload: {
+          vendorId,
+          reason: input.reason,
+          suspendedAt: suspendedAt.toISOString(),
+          adminUserId: adminId,
+        },
+        partitionKey: vendorId,
+      });
+
       return v;
     });
 
-    // Publish vendor.suspended event
-    await this.kafka.emitEvent(VENDOR_TOPICS.SUSPENDED, {
-      vendorId,
-      reason: input.reason,
-      suspendedAt: new Date().toISOString(),
-      adminUserId: adminId,
-    });
-
+    this.outbox.trigger();
     return updated;
   }
 
@@ -330,16 +346,21 @@ export class AdminVendorsService {
         },
       });
 
+      const reactivatedAt = new Date();
+      await enqueueVendorOutboxEvent(tx, {
+        topic: VENDOR_TOPICS.REACTIVATED,
+        payload: {
+          vendorId,
+          reactivatedAt: reactivatedAt.toISOString(),
+          adminUserId: adminId,
+        },
+        partitionKey: vendorId,
+      });
+
       return v;
     });
 
-    // Publish vendor.reactivated event
-    await this.kafka.emitEvent(VENDOR_TOPICS.REACTIVATED, {
-      vendorId,
-      reactivatedAt: new Date().toISOString(),
-      adminUserId: adminId,
-    });
-
+    this.outbox.trigger();
     return updated;
   }
 

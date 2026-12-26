@@ -152,3 +152,29 @@ node scripts/verify-ci-governance.mjs
 - Unit suites cover gateway cell and region routing (`apps/api-gateway`), placement/allocation/reconciliation, and the inventory outbox migration.
 - `scripts/rollback-deployment.sh --dry-run`, `scripts/region-failover.sh promote|revert --dry-run`, and `scripts/backup-restore-drill.sh --dry-run` validate manifests and plans without touching a cluster.
 - Runtime benchmarks, failover timing, and restore drills require a live cluster (see `docs/BENCHMARK-HARNESS.md`, `docs/MULTI-REGION-DR.md`). Record real results under `infrastructure/evidence/`; mark unexecuted checks as `runtime-validation-required` per `docs/HYPERSCALE-VALIDATION-EVIDENCE.md`. Never fabricate measurements.
+
+## Privacy & security verification gates
+
+Static gates for the privacy and secret-management controls:
+
+```bash
+pnpm verify:privacy-retention
+pnpm verify:vault-mtls
+pnpm privacy:retention:plan
+```
+
+Targeted standalone suites (no database required):
+
+```bash
+pnpm --filter @repo/monitoring test
+pnpm --filter @repo/kafka test
+pnpm --filter @repo/types test
+pnpm --filter support-service exec tsx tests/unit/erasure-anonymization.unit.test.ts
+pnpm --filter commission-service exec tsx tests/commission-outbox.test.ts
+pnpm --filter vendor-service exec tsx tests/vendor-outbox.test.ts
+pnpm --filter media-service test
+```
+
+- `apps/user-service/tests/user-service.test.ts` requires a reachable PostgreSQL (`localhost:5432`); `apps/support-service` `test:unit` requires generated Prisma clients (`packages/support-db/generated`). Both fail without the local infra stack.
+- Go suites (`analytic-service`, `notification-service`) run with `go test ./...`. On hosts whose Go toolchain has mismatched vendored `golang.org/x/text` tables, pass `-overlay` mapping `unicode/norm/tables.go` (and `idna/tables.go` if needed) to locally generated tables.
+- Prisma-backed services must not have PII in logs; `packages/monitoring/tests/logger-redaction.test.ts` and `packages/kafka/tests/security-audit.test.ts` guard the redaction and audit contracts.

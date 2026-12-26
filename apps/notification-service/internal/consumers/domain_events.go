@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,6 +22,7 @@ type DomainEventHandler struct {
 	notificationSvc *services.NotificationService
 	templateSvc     *services.TemplateService
 	eventRepo       *repositories.EventRepository
+	erasureRepo     *repositories.ErasureRepository
 	wsHub           *websocket.Hub
 	logger          *observability.Logger
 	metrics         *observability.Metrics
@@ -45,6 +47,11 @@ func NewDomainEventHandler(
 // SetWebSocketHub assigns the live WebSocket hub for direct real-time broadcast.
 func (h *DomainEventHandler) SetWebSocketHub(hub *websocket.Hub) {
 	h.wsHub = hub
+}
+
+// SetErasureRepository assigns the GDPR erasure repository used for user deletion events.
+func (h *DomainEventHandler) SetErasureRepository(repo *repositories.ErasureRepository) {
+	h.erasureRepo = repo
 }
 
 // stripConfluentWireHeader strips the 5-byte Confluent/Karapace Schema Registry wire
@@ -197,6 +204,8 @@ func (h *DomainEventHandler) dispatchDomainNotification(ctx context.Context, top
 		return h.handleChatConversationCreated(ctx, payload)
 	case "notification.dispatch":
 		return h.handleDirectDispatch(ctx, payload)
+	case "user.deletion_requested", "user.deleted":
+		return h.handleUserDeletion(ctx, payload)
 	default:
 		h.logger.Debug(ctx, fmt.Sprintf("Ignoring unhandled topic '%s'", topic))
 		return nil
@@ -312,6 +321,68 @@ func (h *DomainEventHandler) handleInventoryLowStock(ctx context.Context, payloa
 		Priority: models.PriorityHigh,
 	})
 	return err
+}
+
+func (h *DomainEventHandler) handleUserDeletion(ctx context.Context, payload map[string]interface{}) error {
+	identifiers := extractDeletionUserIDs(payload)
+	if len(identifiers) == 0 {
+		h.logger.Warn(ctx, "User deletion event missing user identifiers", map[string]interface{}{})
+		return nil
+	}
+	if h.erasureRepo == nil {
+		h.logger.Warn(ctx, "Erasure repository not configured; skipping notification erasure", map[string]interface{}{
+			"identifier_count": len(identifiers),
+		})
+		return nil
+	}
+
+	result, err := h.erasureRepo.AnonymizeUserData(ctx, identifiers)
+	if err != nil {
+		return err
+	}
+
+	h.logger.Info(ctx, "Anonymized notification data for deleted user", map[string]interface{}{
+		"notifications_anonymized": result.NotificationsAnonymized,
+		"deliveries_anonymized":    result.DeliveriesAnonymized,
+		"devices_removed":          result.DevicesRemoved,
+		"preferences_removed":      result.PreferencesRemoved,
+		"events_redacted":          result.EventsRedacted,
+	})
+	return nil
+}
+
+// extractDeletionUserIDs collects unique identifiers from user.deletion_requested
+// (top-level authUserId/userId plus data.authUserId/data.userId/data.email) and
+// user.deleted (userId) payloads.
+func extractDeletionUserIDs(payload map[string]interface{}) []string {
+	seen := make(map[string]struct{})
+	var ids []string
+	add := func(v interface{}) {
+		s, ok := v.(string)
+		if !ok {
+			return
+		}
+		trimmed := strings.TrimSpace(s)
+		if trimmed == "" {
+			return
+		}
+		if _, exists := seen[trimmed]; exists {
+			return
+		}
+		seen[trimmed] = struct{}{}
+		ids = append(ids, trimmed)
+	}
+
+	add(payload["authUserId"])
+	add(payload["userId"])
+	add(payload["email"])
+	add(payload["id"])
+	if data, ok := payload["data"].(map[string]interface{}); ok {
+		add(data["authUserId"])
+		add(data["userId"])
+		add(data["email"])
+	}
+	return ids
 }
 
 func (h *DomainEventHandler) handleUserCreated(ctx context.Context, payload map[string]interface{}) error {
@@ -868,6 +939,10 @@ func extractSourceService(topic string) string {
 		return "auth-service"
 	case "user.registered", "user.profile_updated", "user.address_created":
 		return "user-service"
+	case "user.deletion_requested":
+		return "user-service"
+	case "user.deleted":
+		return "auth-service"
 	case "order.created":
 		return "order-service"
 	case "payment.successful":

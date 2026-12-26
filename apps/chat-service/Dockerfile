@@ -42,4 +42,6 @@ COPY --from=installer --chown=fastify:nodejs /app/apps/chat-service ./apps/chat-
 WORKDIR /app/apps/chat-service
 
 EXPOSE 8026
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8026/health || exit 1
 CMD ["node", "--import", "tsx", "src/index.ts"]

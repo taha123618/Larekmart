@@ -237,6 +237,9 @@ export const ALL_LAREKMART_TOPICS = [
   "marketplace.settings.updated",
   "admin.delegation.granted",
   "admin.delegation.revoked",
+
+  // Security Audit (append-only, long retention)
+  "audit.security.events",
 ] as const;
 
 /**
@@ -364,6 +367,10 @@ export function getTopicRetentionMs(topic: string): number {
       Number(process.env.KAFKA_DLQ_RETENTION_MS) || 14 * DAY_MS
     );
   }
+  // Security audit records are append-only compliance evidence: keep 1 year.
+  if (topic === "audit.security.events") {
+    return Number(process.env.KAFKA_AUDIT_RETENTION_MS) || 365 * DAY_MS;
+  }
   if (TIER_1_TOPICS.has(topic)) {
     return Number(process.env.KAFKA_TIER1_RETENTION_MS) || 7 * DAY_MS;
   }
@@ -408,7 +415,11 @@ export function getTopicConfigEntries(
     entries.push({ name: "cleanup.policy", value: "delete" });
     // 256MB segments bound per-segment index memory and speed up retention
     // deletion for high-velocity tiers; smaller tiers keep broker defaults.
-    if (TIER_1_TOPICS.has(topic) || TIER_2_TOPICS.has(topic)) {
+    if (
+      TIER_1_TOPICS.has(topic) ||
+      TIER_2_TOPICS.has(topic) ||
+      topic === "audit.security.events"
+    ) {
       entries.push({ name: "segment.bytes", value: "268435456" });
     }
   }

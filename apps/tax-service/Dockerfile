@@ -42,4 +42,6 @@ COPY --from=installer --chown=fastifyjs:nodejs /app/apps/tax-service ./apps/tax-
 WORKDIR /app/apps/tax-service
 
 EXPOSE 8017
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8017/health || exit 1
 CMD ["node", "--import", "tsx", "src/index.ts"]

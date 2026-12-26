@@ -79,3 +79,8 @@ mlruns/
 
 # Safety hook runtime log
 hooks/denied.log
+
+# DevSecOps generated scan artifacts (never commit)
+security/zap-reports/
+security/kube-bench/
+security/sbom/

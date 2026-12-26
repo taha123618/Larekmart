@@ -1,4 +1,4 @@
-# AGENTS.md — apps/commission-service
+dfc# AGENTS.md — apps/commission-service
 
 Scope: `apps/commission-service` only. Root rules still apply — start there.
 
@@ -26,12 +26,13 @@ It provides marketplace commission rates, tier rules, versioning, line-item fee 
 - `src/app.ts` — Fastify application factory with CORS, defensive HTTP headers, and error handling.
 - `src/config/env.ts` — Zod validated configuration (`PORT=8022`, `DATABASE_URL`, `REDIS_URL`, `KAFKA_BROKERS`, `INTERNAL_SERVICE_SECRET`).
 - `src/db/` —
-  - `schema.ts`: Drizzle schema defining `commission_plans`, `commission_rules`, `commission_rule_versions`, `commission_calculations`, `commission_line_items`, and `commission_adjustments`.
+  - `schema.ts`: Drizzle schema defining `commission_plans`, `commission_rules`, `commission_rule_versions`, `commission_calculations`, `commission_line_items`, `commission_adjustments`, and `outbox_events`.
   - `connection.ts`: PostgreSQL connection pool with PgBouncer statement cache suppression (`statement_cache_size=0`).
   - `migrate.ts`: Idempotent database migration script.
 - `src/engine/commission-calculator.ts` — Core Decimal.js rule resolution and min/max clamp calculator.
 - `src/services/commission.service.ts` — Business logic for quotes, accruals, adjustments, and reports.
-- `src/kafka/` — `producer.ts` and `consumer.ts` implementing Kafka envelope conventions `{ value: payload }`.
+- `src/kafka/` — `producer.ts` (fail-loud, lazy connect) and `consumer.ts` implementing Kafka envelope conventions `{ value: payload }`.
+- `src/outbox/` — Transactional outbox: `enqueueCommissionOutboxEvent` writes `outbox_events` inside the same Drizzle transaction as commission writes; `commissionOutboxRelay` (`@repo/kafka` `createOutboxRelay`) drains with `FOR UPDATE SKIP LOCKED` leases. All domain events must go through the outbox.
 - `src/routes/` — `internal.routes.ts`, `admin.routes.ts`, `health.routes.ts`.
 - `tests/` — Automated test suite with `tsx`.
 

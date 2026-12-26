@@ -8,15 +8,49 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/taha123618/Larekmart/apps/analytic-service/internal/models"
 	"github.com/taha123618/Larekmart/apps/analytic-service/internal/observability"
+	"github.com/taha123618/Larekmart/apps/analytic-service/internal/privacy"
 )
 
 var chLog = observability.NewLogger("analytic-service:clickhouse")
+
+// AnonymizedUserID replaces direct identifiers on erased analytics rows.
+const AnonymizedUserID = "deleted-user"
+
+// identifierPattern allowlists tokens safe to echo inside a ClickHouse
+// mutation IN-list (pseudonyms, UUIDs, Clerk IDs, emails, Auth0 subjects).
+var identifierPattern = regexp.MustCompile(`^[A-Za-z0-9._:@+\-|]{1,255}$`)
+
+// sanitizeIdentifiers filters out empty or unsafe identifiers before they are
+// interpolated into a ClickHouse ALTER TABLE mutation.
+func sanitizeIdentifiers(identifiers []string) []string {
+	out := make([]string, 0, len(identifiers))
+	seen := make(map[string]struct{}, len(identifiers))
+	for _, id := range identifiers {
+		trimmed := strings.TrimSpace(id)
+		if trimmed == "" || len(trimmed) > 255 {
+			continue
+		}
+		if !identifierPattern.MatchString(trimmed) {
+			chLog.Warn("Skipping unsafe identifier during analytics anonymization", map[string]interface{}{
+				"length": len(trimmed),
+			})
+			continue
+		}
+		if _, dup := seen[trimmed]; dup {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		out = append(out, trimmed)
+	}
+	return out
+}
 
 // ClickHouseClient provides a high-performance HTTP client for ClickHouse columnar queries.
 type ClickHouseClient struct {
@@ -272,16 +306,20 @@ func (ch *ClickHouseClient) InsertEventsBatch(ctx context.Context, events []mode
 		return 0, nil
 	}
 
+	// Defense in depth: pseudonymize identifiers and strip PII again at the
+	// persistence boundary so no caller can write raw personal data.
+	pseudo := privacy.DefaultPseudonymizer()
+
 	var buf bytes.Buffer
 	for _, e := range events {
-		metaBytes, err := json.Marshal(e.Metadata)
+		metaBytes, err := json.Marshal(pseudo.SanitizePayload(e.Metadata))
 		if err != nil {
 			metaBytes = []byte("{}")
 		}
 
 		uid := ""
 		if e.UserID != nil {
-			uid = *e.UserID
+			uid = pseudo.Pseudonymize(*e.UserID)
 		}
 
 		amt := 0.0
@@ -340,4 +378,40 @@ func (ch *ClickHouseClient) InsertEventsBatch(ctx context.Context, events []mode
 	}
 
 	return int64(len(events)), nil
+}
+
+// AnonymizeUserEvents scrubs stored events for the supplied identifiers using a
+// ClickHouse ALTER TABLE mutation. Identifiers are allowlist-validated and
+// escaped before interpolation because ClickHouse mutations cannot be bound.
+func (ch *ClickHouseClient) AnonymizeUserEvents(ctx context.Context, identifiers []string) error {
+	if ch == nil {
+		return nil
+	}
+	sanitized := sanitizeIdentifiers(identifiers)
+	if len(sanitized) == 0 {
+		return nil
+	}
+
+	quoted := make([]string, len(sanitized))
+	for i, id := range sanitized {
+		escaped := strings.ReplaceAll(id, `\`, `\\`)
+		escaped = strings.ReplaceAll(escaped, `'`, `\'`)
+		quoted[i] = "'" + escaped + "'"
+	}
+
+	query := fmt.Sprintf(
+		"ALTER TABLE %s.analytics_events UPDATE user_id = '%s', metadata = '{}' WHERE user_id IN (%s) SETTINGS mutations_sync = 1",
+		ch.database,
+		AnonymizedUserID,
+		strings.Join(quoted, ", "),
+	)
+
+	if _, err := ch.executeQuery(ctx, query); err != nil {
+		return fmt.Errorf("clickhouse anonymization failed: %w", err)
+	}
+
+	chLog.Info("Anonymized ClickHouse analytics rows for erased user", map[string]interface{}{
+		"identifierCount": len(sanitized),
+	})
+	return nil
 }

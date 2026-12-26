@@ -28,6 +28,10 @@ permissions:
   contents: read
   security-events: write
 
+concurrency:
+  group: mlops-ct-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   ml-lint-and-test:
     name: ML Code Quality, Unit & Integration Tests

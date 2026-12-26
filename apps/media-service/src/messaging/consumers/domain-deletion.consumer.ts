@@ -95,6 +95,18 @@ function extractOwnerId(
     return String(payload.categoryId);
   if ("brandId" in payload && payload.brandId !== undefined)
     return String(payload.brandId);
+  // User-owned media is keyed by the Clerk authUserId (x-user-id), which
+  // deletion events carry alongside the internal user id.
+  if ("authUserId" in payload && typeof payload.authUserId === "string")
+    return payload.authUserId;
+  if (
+    "data" in payload &&
+    payload.data &&
+    typeof payload.data === "object" &&
+    "authUserId" in payload.data &&
+    typeof payload.data.authUserId === "string"
+  )
+    return payload.data.authUserId;
   if ("userId" in payload && payload.userId !== undefined)
     return payload.userId;
   return null;
@@ -130,6 +142,7 @@ export function getDomainDeletionTopicHandlers(database: MediaDb) {
     "seller.deleted",
     "review.deleted",
     "user.deleted",
+    "user.deletion_requested",
     "category.deleted",
     "brand.deleted",
   ];

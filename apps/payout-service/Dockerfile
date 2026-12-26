@@ -42,4 +42,6 @@ COPY --from=installer --chown=appuser:nodejs /app/apps/payout-service ./apps/pay
 WORKDIR /app/apps/payout-service
 
 EXPOSE 8023
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8023/health || exit 1
 CMD ["node", "--import", "tsx", "src/main.ts"]

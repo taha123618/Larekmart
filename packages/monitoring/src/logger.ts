@@ -36,34 +36,74 @@ const LEVEL_COLORS: Record<LogLevel, string> = {
   fatal: ANSI_COLORS.magenta,
 };
 
-function safeSerialize(obj: unknown, seen = new WeakSet()): unknown {
+const REDACTED_VALUE = "[REDACTED]";
+
+// Key deny-list for log metadata and error extras. Matching is case-insensitive
+// substring based so camelCase, snake_case, and header-style keys
+// (`Authorization`, `x-internal-secret`, `access_token`, `clientSecret`, ...) are covered.
+const SENSITIVE_KEY_PATTERN =
+  /(password|passwd|pwd|secret|token|authorization|cookie|api[-_]?key|private[-_]?key|credential|credit[-_]?card|card[-_]?(?:number|num|holder)|cvv|cvc|ssn|signature)/i;
+
+// Key deny-list for personal data (GDPR Art. 5/32): logs must never carry raw PII.
+// Bare `name` is intentionally excluded because Error objects use `name` (e.g. "TypeError"),
+// which must remain visible for diagnostics; person-name keys are matched explicitly instead.
+const PII_KEY_PATTERN =
+  /(e[-_]?mail|phone|mobile|msisdn|address|postal[-_]?code|zip[-_]?code|first[-_]?name|last[-_]?name|full[-_]?name|middle[-_]?name|given[-_]?name|family[-_]?name|surname|date[-_]?of[-_]?birth|\bdob\b|passport|national[-_]?id|ip[-_]?address)/i;
+
+export function isPiiLogKey(key: string): boolean {
+  return PII_KEY_PATTERN.test(key);
+}
+
+export function isSensitiveLogKey(key: string): boolean {
+  return SENSITIVE_KEY_PATTERN.test(key) || PII_KEY_PATTERN.test(key);
+}
+
+/**
+ * Recursively copies a value into a log-safe structure: serializes BigInt/functions,
+ * breaks circular references, and replaces values stored under sensitive keys with
+ * "[REDACTED]" so credentials never reach stdout/stderr or the log pipeline.
+ */
+function sanitizeForLog(obj: unknown, seen = new WeakSet<object>()): unknown {
   if (obj === null || obj === undefined) return obj;
   if (typeof obj === "bigint") return obj.toString();
   if (typeof obj === "function")
     return `[Function: ${obj.name || "anonymous"}]`;
+  if (typeof obj !== "object") return obj;
+
+  if (seen.has(obj)) return "[Circular]";
+  seen.add(obj);
+
   if (obj instanceof Error) {
-    return {
-      name: obj.name,
-      message: obj.message,
-      stack: obj.stack,
-      ...(obj as unknown as Record<string, unknown>),
-    };
+    return sanitizeForLog(
+      {
+        name: obj.name,
+        message: obj.message,
+        stack: obj.stack,
+        ...(obj as unknown as Record<string, unknown>),
+      },
+      seen,
+    );
   }
-  if (typeof obj === "object") {
-    if (seen.has(obj)) return "[Circular]";
-    seen.add(obj);
 
-    if (Array.isArray(obj)) {
-      return obj.map((item) => safeSerialize(item, seen));
-    }
-
-    const output: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(obj)) {
-      output[key] = safeSerialize(value, seen);
-    }
-    return output;
+  if (Array.isArray(obj)) {
+    return obj.map((item) => sanitizeForLog(item, seen));
   }
-  return obj;
+
+  const output: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(obj)) {
+    output[key] = isSensitiveLogKey(key)
+      ? REDACTED_VALUE
+      : sanitizeForLog(value, seen);
+  }
+  return output;
+}
+
+/**
+ * Applies the Logger redaction rules to an arbitrary value (useful for tests and
+ * ad-hoc serialization that must match what Logger emits).
+ */
+export function redactSensitiveData<T>(value: T): T {
+  return sanitizeForLog(value) as T;
 }
 
 export class Logger {
@@ -238,15 +278,15 @@ export class Logger {
       ...(requestId && { requestId }),
       ...(userId && { userId }),
       ...(Object.keys(mergedMetadata).length > 0 && {
-        metadata: safeSerialize(mergedMetadata) as LogMetadata,
+        metadata: sanitizeForLog(mergedMetadata) as LogMetadata,
       }),
       ...(error && {
-        error: {
+        error: sanitizeForLog({
           name: error.name,
           message: error.message,
           stack: error.stack,
           ...(error as unknown as Record<string, unknown>),
-        },
+        }) as NonNullable<LogEntry["error"]>,
       }),
     };
 

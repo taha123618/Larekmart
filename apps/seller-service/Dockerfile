@@ -42,4 +42,6 @@ COPY --from=installer --chown=appuser:nodejs /app/apps/seller-service ./apps/sel
 WORKDIR /app/apps/seller-service
 
 EXPOSE 8021
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8021/health || exit 1
 CMD ["node", "--import", "tsx", "src/index.ts"]

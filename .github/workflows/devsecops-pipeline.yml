@@ -8,6 +8,12 @@ on:
   schedule:
     - cron: "0 2 * * 1" # Weekly Monday 02:00 UTC
   workflow_dispatch:
+    inputs:
+      zap_target_url:
+        description: "Target URL for OWASP ZAP baseline scan (optional, runtime validation)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -15,10 +21,15 @@ permissions:
   id-token: write # Required for Cosign keyless signing
   actions: read
 
+concurrency:
+  group: devsecops-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   secret-scanning:
     name: Secret & Credential Leak Detection
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout Code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -30,9 +41,28 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Trivy Secret Scan (filesystem)
+        uses: aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a19a5fe2 # v0.28.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          scanners: "secret"
+          severity: "HIGH,CRITICAL"
+          ignore-unfixed: true
+          format: "sarif"
+          output: "trivy-secrets.sarif"
+          exit-code: "1"
+
+      - name: Upload Trivy Secret SARIF
+        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
+        if: always()
+        with:
+          sarif_file: "trivy-secrets.sarif"
+
   sast-scanning:
     name: SAST Code Analysis (Semgrep)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout Code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -49,6 +79,7 @@ jobs:
             --config p/javascript \
             --config p/golang \
             --config p/python \
+            --error \
             --sarif \
             --output /src/semgrep.sarif
 
@@ -58,9 +89,42 @@ jobs:
         with:
           sarif_file: semgrep.sarif
 
+  dependency-audit:
+    name: SCA Dependency Vulnerability Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+      - name: pnpm Audit (High/Critical Gate)
+        run: pnpm audit --audit-level=high
+      - name: Trivy Filesystem Vulnerability Scan
+        uses: aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a19a5fe2 # v0.28.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          scanners: "vuln"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          format: "sarif"
+          output: "trivy-fs-results.sarif"
+          exit-code: "1"
+      - name: Upload Trivy FS SARIF
+        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
+        if: always()
+        with:
+          sarif_file: "trivy-fs-results.sarif"
+
   iac-security:
     name: Infrastructure as Code (IaC) Security Scan
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout Code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -117,6 +181,7 @@ jobs:
   sbom-and-container-hardening:
     name: SBOM Generation & Container Hardening
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout Code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -129,6 +194,9 @@ jobs:
           mkdir -p security/sbom
           syft dir:. -o cyclonedx-json=security/sbom/monorepo-sbom.cyclonedx.json
 
+      - name: Sign Monorepo SBOM (keyless OIDC)
+        run: cosign sign-blob --yes --bundle security/sbom/monorepo-sbom.sigstore.json security/sbom/monorepo-sbom.cyclonedx.json
+
       - name: Upload SBOM Artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -138,6 +206,7 @@ jobs:
   license-compliance:
     name: License Compliance & Dependency Governance
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout Code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -148,5 +217,25 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Audit Monorepo Licenses
-        run: npx license-checker --summary --production --onlyAllow "MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC;Unlicense;CC0-1.0;0BSD"
+        run: pnpm dlx license-checker@25.0.1 --summary --production --onlyAllow "MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC;Unlicense;CC0-1.0;0BSD"
+
+  zap-baseline:
+    name: OWASP ZAP Baseline Scan (Manual Runtime Validation)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.event_name == 'workflow_dispatch' && inputs.zap_target_url != ''
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Run OWASP ZAP Baseline Scan
+        run: bash scripts/zap-scan.sh "${{ inputs.zap_target_url }}"
+      - name: Upload ZAP Reports
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: zap-baseline-reports
+          path: security/zap-reports/

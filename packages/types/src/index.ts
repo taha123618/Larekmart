@@ -30,3 +30,4 @@ export * from "./fraud";
 export * from "./support";
 export * from "./chat";
 export * from "./payment";
+export * from "./audit";

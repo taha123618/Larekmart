@@ -44,4 +44,6 @@ COPY --from=installer --chown=expressjs:nodejs /app/apps/product-service ./apps/
 WORKDIR /app/apps/product-service
 
 EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8000/health || exit 1
 CMD ["node", "--import", "tsx", "src/index.ts"]

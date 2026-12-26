@@ -74,22 +74,36 @@ export const handleOrderCreated = async (
 };
 
 /**
- * When a user is deleted, purge their active and saved carts and invalidate cache
+ * When a user is deleted, purge their active and saved carts and invalidate cache.
+ * Identity headers resolve to the Clerk `authUserId`, so deletion events are
+ * matched against both `authUserId` and `userId` (internal id) when present.
  */
 export const handleUserDeleted = async (payload: {
   userId?: string;
+  authUserId?: string;
+  data?: { userId?: string; authUserId?: string };
   [key: string]: unknown;
 }): Promise<void> => {
-  const { userId } = payload;
-  if (!userId || typeof userId !== "string" || userId.trim() === "") return;
+  const candidates = [
+    payload.authUserId,
+    payload.data?.authUserId,
+    payload.userId,
+    payload.data?.userId,
+  ].filter(
+    (id): id is string => typeof id === "string" && id.trim() !== "",
+  );
+  const userIds = [...new Set(candidates.map((id) => id.trim()))];
+  if (userIds.length === 0) return;
 
   try {
-    await Cart.deleteMany({ userId });
-    await invalidateCartCache({ userId });
-    logger.info("Purged user carts after user.deleted event", { userId });
+    for (const userId of userIds) {
+      await Cart.deleteMany({ userId });
+      await invalidateCartCache({ userId });
+      logger.info("Purged user carts after user deletion event", { userId });
+    }
   } catch (err) {
     logger.error("Error purging carts for deleted user", err as Error, {
-      userId,
+      userIds,
     });
     throw err;
   }

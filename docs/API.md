@@ -13,6 +13,7 @@ Comprehensive catalog of all HTTP endpoints exposed by Larekmart backend service
 | `analytic-service`       | `8004` | Go 1.27 / Chi          | `shouldBeAdmin` / Internal Secret  | Analytics & KPI Aggregations                                              |
 | `notification-service`   | `8005` | Go / Chi               | User token / public probes         | Notifications, WebSockets & delivery                                      |
 | `search-service`         | `8006` | Fastify 5              | Public search / `shouldBeAdmin`    | Product search, indexing & autocomplete                                   |
+| `user-service`           | `8012` | Fastify 5              | `shouldBeUser` / `shouldBeAdmin`   | Customer accounts, profiles, addresses, preferences, settings & export    |
 | `inventory-service`      | `8007` | Hono 4                 | `shouldBeUser` / `shouldBeAdmin`   | Stock, reservations & warehouse inventory                                 |
 | `recommendation-service` | `8008` | Python 3.12+ / FastAPI | Public / User telemetry            | AI recommendations, embeddings & interactions                             |
 | `media-service`          | `8013` | Hono 4                 | `shouldBeUser` / `shouldBeAdmin`   | Media uploads, storage, variants & lifecycle                              |
@@ -1574,6 +1575,28 @@ All requests route through `api-gateway` on port `8080`.
   - `typing:indicator` (`{ conversationId, userId, isTyping }`)
   - `message:read` (`SocketMessageReadPayload`)
   - `presence:updated` (`SocketPresencePayload`)
+
+---
+
+## 20. User Service (`:8012`)
+
+Gateway prefix: `/api/v1/users` (all `/me` routes require a verified Clerk user token; `/admin/*` requires admin).
+
+### `GET /api/v1/users/me/export`
+
+- **Auth**: User (`shouldBeUser`)
+- **Response**: `200 OK` JSON attachment (`Content-Disposition: attachment; filename="larekmart-data-export-<authUserId>.json"`, `Cache-Control: no-store`) containing `exportedAt`, `regulation`, `format`, `scope` (`included` / `excluded` / `note`), `account`, `profile`, `addresses`, `preferences`, and `settings`. `404` when the account does not exist.
+- **Description**: GDPR Art. 15 (access) / Art. 20 (portability) self-service export of user-service-owned data. Fields are picked explicitly so internal-only columns never leak. Data owned by other services (orders, payments, cart, wishlist, reviews, support, chat, returns, analytics) is available via those services' authenticated APIs.
+
+### Account, Profile & Preferences
+
+- `GET | PATCH | DELETE /api/v1/users/me` — read/update account or request deletion (`DEACTIVATED` + `user.deletion_requested`).
+- `GET | PATCH /api/v1/users/me/profile` — customer profile.
+- `GET | POST /api/v1/users/me/addresses`, `GET | PATCH | DELETE /api/v1/users/me/addresses/:addressId` — saved addresses.
+- `GET | PATCH /api/v1/users/me/preferences` — locale, currency, marketing and notification preferences.
+- `GET | PATCH /api/v1/users/me/settings` — privacy and notification settings.
+- `GET /api/v1/users/admin/users`, `GET /api/v1/users/admin/users/:id`, `PATCH /api/v1/users/admin/users/:id/status` — admin user management.
+- `GET /health`, `GET /ready`, `GET /metrics` — probes and Prometheus metrics.
 
 ---
 

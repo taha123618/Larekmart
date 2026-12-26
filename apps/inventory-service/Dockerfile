@@ -44,4 +44,6 @@ COPY --from=installer --chown=honojs:nodejs /app/apps/inventory-service ./apps/i
 WORKDIR /app/apps/inventory-service
 
 EXPOSE 8007
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8007/health || exit 1
 CMD ["node", "--import", "tsx", "src/index.ts"]

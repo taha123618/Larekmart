@@ -418,6 +418,7 @@ groups:
           tier: security
         annotations:
           summary: "CRITICAL: Potential Brute-Force or Credential Stuffing Attack"
+          runbook: docs/DEVSECOPS-RUNBOOKS.md#auth-failure-runbook
           description: |
             More than 20 authentication failures (401 Unauthorized) per second detected over 2 minutes.
             Remediation: Inspect API Gateway access logs for source IP distribution, trigger Cloudflare/WAF IP block, and inspect Redis rate limit triggers.
@@ -430,6 +431,7 @@ groups:
           tier: security
         annotations:
           summary: "WARNING: Abnormal Volume of Authorization Rejections (403)"
+          runbook: docs/DEVSECOPS-RUNBOOKS.md#auth-failure-runbook
           description: |
             More than 15 forbidden requests (403 Forbidden) per second detected. Possible IDOR probing or token expiration storm.
             Remediation: Review Clerk JWT token validation logs and inspect target API paths.
@@ -442,6 +444,7 @@ groups:
           tier: security
         annotations:
           summary: "WARNING: High Rate-Limit Violation Spike (429)"
+          runbook: docs/DEVSECOPS-RUNBOOKS.md#rate-limit-threshold-breached
           description: |
             More than 50 rate limit rejects per second across perimeter routes.
             Remediation: Inspect rate limiter keys in Redis and verify if malicious crawler or bot traffic is active.
@@ -454,6 +457,7 @@ groups:
           tier: security
         annotations:
           summary: "CRITICAL: Falco Runtime Intrusion Detection Event"
+          runbook: docs/DEVSECOPS-RUNBOOKS.md#falco-critical-security-event
           description: |
             Falco eBPF runtime sensor detected a critical security event in container workloads (e.g. interactive shell spawn or metadata probe).
             Remediation: Check Falco alerts in Loki (`{app="falco"}`) immediately and isolate affected pod.
@@ -466,6 +470,7 @@ groups:
           tier: security
         annotations:
           summary: "CRITICAL: Payment Webhook Signature Tampering Detected"
+          runbook: docs/DEVSECOPS-RUNBOOKS.md#payment-webhook-signature-failure-spike
           description: |
             More than 5 invalid Stripe webhook signatures per minute detected on payment-service.
             Possible replay attack or tampered webhook payload in transit.
@@ -479,6 +484,7 @@ groups:
           tier: security
         annotations:
           summary: "CRITICAL: SSRF Attempt to Cloud Metadata Service Detected"
+          runbook: docs/DEVSECOPS-RUNBOOKS.md#ssrf-metadata-access-attempt
           description: |
             Inbound or outbound attempt to reach AWS/GCP instance metadata IP (169.254.169.254) detected.
             Remediation: Inspect application caller IP, review NetworkPolicy egress blocks, and quarantine the requesting client.

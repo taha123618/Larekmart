@@ -6,7 +6,8 @@ import {
   ForbiddenException,
 } from "@nestjs/common";
 import { PrismaService } from "../../database/prisma.service.js";
-import { KafkaService } from "../../kafka/kafka.service.js";
+import { VendorOutboxService } from "../../outbox/vendor-outbox.service.js";
+import { enqueueVendorOutboxEvent } from "../../outbox/vendor-outbox.enqueue.js";
 import { SettlementsService } from "../settlements/settlements.service.js";
 import {
   DisputeStatus,
@@ -27,7 +28,7 @@ export class DisputesService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly kafka: KafkaService,
+    private readonly outbox: VendorOutboxService,
     private readonly settlements: SettlementsService,
   ) {}
 
@@ -83,51 +84,59 @@ export class DisputesService {
 
     const amountDec = new Prisma.Decimal(disputedAmount);
 
-    const dispute = await this.prisma.vendorDispute.create({
-      data: {
-        disputeNumber,
-        orderId,
-        orderItemId: orderItemId || null,
-        vendorId,
-        buyerId,
-        buyerEmail: buyerEmail || null,
-        escrowLedgerId: linkedEscrowId,
-        stripeDisputeId: input.stripeDisputeId || null,
-        type: type as any,
-        status: "OPENED",
-        disputedAmount: amountDec,
-        currency,
-        buyerClaim,
-        buyerEvidenceUrls: input.buyerEvidenceUrls || [],
-        sellerEvidenceUrls: [],
-        rebuttalDeadline: deadline,
-        timeline: {
-          create: {
-            action: "DISPUTE_OPENED",
-            performedBy: buyerId,
-            notes: `Dispute filed: ${type}. Rebuttal deadline set to ${deadline.toISOString()}`,
+    const dispute = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.vendorDispute.create({
+        data: {
+          disputeNumber,
+          orderId,
+          orderItemId: orderItemId || null,
+          vendorId,
+          buyerId,
+          buyerEmail: buyerEmail || null,
+          escrowLedgerId: linkedEscrowId,
+          stripeDisputeId: input.stripeDisputeId || null,
+          type: type as any,
+          status: "OPENED",
+          disputedAmount: amountDec,
+          currency,
+          buyerClaim,
+          buyerEvidenceUrls: input.buyerEvidenceUrls || [],
+          sellerEvidenceUrls: [],
+          rebuttalDeadline: deadline,
+          timeline: {
+            create: {
+              action: "DISPUTE_OPENED",
+              performedBy: buyerId,
+              notes: `Dispute filed: ${type}. Rebuttal deadline set to ${deadline.toISOString()}`,
+            },
           },
         },
-      },
-      include: {
-        timeline: {
-          orderBy: { createdAt: "asc" },
+        include: {
+          timeline: {
+            orderBy: { createdAt: "asc" },
+          },
         },
-      },
+      });
+
+      await enqueueVendorOutboxEvent(tx, {
+        topic: "dispute.created",
+        payload: {
+          disputeId: created.id,
+          disputeNumber: created.disputeNumber,
+          orderId: created.orderId,
+          vendorId: created.vendorId,
+          buyerId: created.buyerId,
+          disputedAmount: amountDec.toNumber(),
+          currency,
+          type: created.type,
+          timestamp: new Date().toISOString(),
+        },
+      });
+
+      return created;
     });
 
-    // 3. Emit Kafka event
-    await this.kafka.emitEvent("dispute.created", {
-      disputeId: dispute.id,
-      disputeNumber: dispute.disputeNumber,
-      orderId: dispute.orderId,
-      vendorId: dispute.vendorId,
-      buyerId: dispute.buyerId,
-      disputedAmount: amountDec.toNumber(),
-      currency,
-      type: dispute.type,
-      timestamp: new Date().toISOString(),
-    });
+    this.outbox.trigger();
 
     return this.mapToResponse(dispute);
   }
@@ -170,34 +179,43 @@ export class DisputesService {
       );
     }
 
-    const updated = await this.prisma.vendorDispute.update({
-      where: { id: disputeId },
-      data: {
-        sellerRebuttal: input.sellerRebuttal,
-        sellerEvidenceUrls: input.sellerEvidenceUrls,
-        status: "EVIDENCE_SUBMITTED",
-        timeline: {
-          create: {
-            action: "SELLER_REBUTTAL_SUBMITTED",
-            performedBy: vendorId,
-            notes: "Seller submitted counter-evidence and rebuttal defense.",
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.vendorDispute.update({
+        where: { id: disputeId },
+        data: {
+          sellerRebuttal: input.sellerRebuttal,
+          sellerEvidenceUrls: input.sellerEvidenceUrls,
+          status: "EVIDENCE_SUBMITTED",
+          timeline: {
+            create: {
+              action: "SELLER_REBUTTAL_SUBMITTED",
+              performedBy: vendorId,
+              notes: "Seller submitted counter-evidence and rebuttal defense.",
+            },
           },
         },
-      },
-      include: {
-        timeline: {
-          orderBy: { createdAt: "asc" },
+        include: {
+          timeline: {
+            orderBy: { createdAt: "asc" },
+          },
         },
-      },
+      });
+
+      await enqueueVendorOutboxEvent(tx, {
+        topic: "dispute.rebuttal_submitted",
+        payload: {
+          disputeId: result.id,
+          disputeNumber: result.disputeNumber,
+          vendorId: result.vendorId,
+          status: result.status,
+          timestamp: new Date().toISOString(),
+        },
+      });
+
+      return result;
     });
 
-    await this.kafka.emitEvent("dispute.rebuttal_submitted", {
-      disputeId: updated.id,
-      disputeNumber: updated.disputeNumber,
-      vendorId: updated.vendorId,
-      status: updated.status,
-      timestamp: new Date().toISOString(),
-    });
+    this.outbox.trigger();
 
     return this.mapToResponse(updated);
   }
@@ -240,38 +258,47 @@ export class DisputesService {
         );
       }
 
-      const updated = await this.prisma.vendorDispute.update({
-        where: { id: disputeId },
-        data: {
-          status: "RESOLVED_BUYER_FAVOR",
-          resolution: "BUYER_FAVOR",
-          resolutionReason: input.resolutionReason,
-          resolvedByAdminId: adminId,
-          resolvedAt: now,
-          timeline: {
-            create: {
-              action: "RESOLVED_BUYER_FAVOR",
-              performedBy: adminId,
-              notes: `Resolved in buyer's favor: ${input.resolutionReason}`,
+      const updated = await this.prisma.$transaction(async (tx) => {
+        const result = await tx.vendorDispute.update({
+          where: { id: disputeId },
+          data: {
+            status: "RESOLVED_BUYER_FAVOR",
+            resolution: "BUYER_FAVOR",
+            resolutionReason: input.resolutionReason,
+            resolvedByAdminId: adminId,
+            resolvedAt: now,
+            timeline: {
+              create: {
+                action: "RESOLVED_BUYER_FAVOR",
+                performedBy: adminId,
+                notes: `Resolved in buyer's favor: ${input.resolutionReason}`,
+              },
             },
           },
-        },
-        include: {
-          timeline: {
-            orderBy: { createdAt: "asc" },
+          include: {
+            timeline: {
+              orderBy: { createdAt: "asc" },
+            },
           },
-        },
+        });
+
+        await enqueueVendorOutboxEvent(tx, {
+          topic: "dispute.resolved",
+          payload: {
+            disputeId: result.id,
+            disputeNumber: result.disputeNumber,
+            orderId: result.orderId,
+            vendorId: result.vendorId,
+            resolution: "BUYER_FAVOR",
+            resolutionReason: input.resolutionReason,
+            resolvedAt: now.toISOString(),
+          },
+        });
+
+        return result;
       });
 
-      await this.kafka.emitEvent("dispute.resolved", {
-        disputeId: updated.id,
-        disputeNumber: updated.disputeNumber,
-        orderId: updated.orderId,
-        vendorId: updated.vendorId,
-        resolution: "BUYER_FAVOR",
-        resolutionReason: input.resolutionReason,
-        resolvedAt: now.toISOString(),
-      });
+      this.outbox.trigger();
 
       return this.mapToResponse(updated);
     } else {
@@ -280,38 +307,47 @@ export class DisputesService {
         await this.settlements.unfreezeEscrow(dispute.escrowLedgerId);
       }
 
-      const updated = await this.prisma.vendorDispute.update({
-        where: { id: disputeId },
-        data: {
-          status: "RESOLVED_SELLER_FAVOR",
-          resolution: "SELLER_FAVOR",
-          resolutionReason: input.resolutionReason,
-          resolvedByAdminId: adminId,
-          resolvedAt: now,
-          timeline: {
-            create: {
-              action: "RESOLVED_SELLER_FAVOR",
-              performedBy: adminId,
-              notes: `Resolved in seller's favor: ${input.resolutionReason}`,
+      const updated = await this.prisma.$transaction(async (tx) => {
+        const result = await tx.vendorDispute.update({
+          where: { id: disputeId },
+          data: {
+            status: "RESOLVED_SELLER_FAVOR",
+            resolution: "SELLER_FAVOR",
+            resolutionReason: input.resolutionReason,
+            resolvedByAdminId: adminId,
+            resolvedAt: now,
+            timeline: {
+              create: {
+                action: "RESOLVED_SELLER_FAVOR",
+                performedBy: adminId,
+                notes: `Resolved in seller's favor: ${input.resolutionReason}`,
+              },
             },
           },
-        },
-        include: {
-          timeline: {
-            orderBy: { createdAt: "asc" },
+          include: {
+            timeline: {
+              orderBy: { createdAt: "asc" },
+            },
           },
-        },
+        });
+
+        await enqueueVendorOutboxEvent(tx, {
+          topic: "dispute.resolved",
+          payload: {
+            disputeId: result.id,
+            disputeNumber: result.disputeNumber,
+            orderId: result.orderId,
+            vendorId: result.vendorId,
+            resolution: "SELLER_FAVOR",
+            resolutionReason: input.resolutionReason,
+            resolvedAt: now.toISOString(),
+          },
+        });
+
+        return result;
       });
 
-      await this.kafka.emitEvent("dispute.resolved", {
-        disputeId: updated.id,
-        disputeNumber: updated.disputeNumber,
-        orderId: updated.orderId,
-        vendorId: updated.vendorId,
-        resolution: "SELLER_FAVOR",
-        resolutionReason: input.resolutionReason,
-        resolvedAt: now.toISOString(),
-      });
+      this.outbox.trigger();
 
       return this.mapToResponse(updated);
     }

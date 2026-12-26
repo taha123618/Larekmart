@@ -20,10 +20,18 @@ on:
           - deploy
           - status
 
+permissions:
+  contents: read
+
+concurrency:
+  group: db-migrations-${{ github.event.inputs.environment }}
+  cancel-in-progress: false
+
 jobs:
   migrate:
     name: Run Database Migrations (${{ github.event.inputs.environment }} - ${{ github.event.inputs.action }})
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     environment:
       name: ${{ github.event.inputs.environment }}
     env:

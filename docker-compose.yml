@@ -765,6 +765,7 @@ services:
       - "CLIENT_URL=${CLIENT_URL:-http://localhost:3002}"
       - "ADMIN_URL=${ADMIN_URL:-http://localhost:3003}"
       - "INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-dev-shared-internal-secret-larekmart}"
+      - "ANALYTICS_PSEUDONYM_SECRET=${ANALYTICS_PSEUDONYM_SECRET:-}"
       - "CLICKHOUSE_URL=http://${CLICKHOUSE_USER:-default}:${CLICKHOUSE_PASSWORD:-clickhouse123}@clickhouse:8123/analytics_db"
       - "CLICKHOUSE_ENABLED=true"
     env_file:

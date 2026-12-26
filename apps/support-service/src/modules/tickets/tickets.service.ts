@@ -12,6 +12,10 @@ import { CategoriesService } from "../categories/categories.service.js";
 import { KafkaService } from "../../kafka/kafka.service.js";
 import { RealtimeService } from "../../realtime/realtime.service.js";
 import {
+  anonymizeCustomerTickets,
+  type CustomerErasurePrisma,
+} from "./customer-erasure.util.js";
+import {
   SUPPORT_TOPICS,
   type CreateTicketInput,
   type UpdateTicketInput,
@@ -645,6 +649,21 @@ export class TicketsService {
     this.realtimeService.notifyTicketUpdated(updated);
 
     return updated;
+  }
+
+  /**
+   * GDPR Art. 17 / 5(1)(e) cascade anonymization for a deleted user.
+   * Clears contact PII from tickets and redacts customer-authored messages
+   * while keeping the ticket shell, agent replies, and internal notes for audit.
+   */
+  async anonymizeCustomerData(identifiers: string[]): Promise<{
+    ticketsAnonymized: number;
+    messagesAnonymized: number;
+  }> {
+    return anonymizeCustomerTickets(
+      this.prisma as unknown as CustomerErasurePrisma,
+      identifiers,
+    );
   }
 
   async getResolutionAnalytics() {

@@ -97,7 +97,7 @@ func LoadFromEnv() *Config {
 		KafkaGroupID:        getEnv("KAFKA_GROUP_ID", "notification-service-group"),
 		KafkaTopicPrefix:    getEnv("KAFKA_TOPIC_PREFIX", ""),
 		KafkaConsumerTopics: getEnvSlice("KAFKA_CONSUMER_TOPICS", []string{
-			"user.created", "user.registered", "order.created", "order.confirmed", "payment.successful", "notification.dispatch",
+			"user.created", "user.registered", "user.deleted", "user.deletion_requested", "order.created", "order.confirmed", "payment.successful", "notification.dispatch",
 			"inventory.low_stock", "review.reported", "review.approved",
 			"vendor.registered", "vendor.verified", "vendor.rejected",
 			"seller.created", "seller.activated",

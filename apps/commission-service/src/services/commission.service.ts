@@ -1,4 +1,5 @@
 import { eq, and, sql, desc } from "drizzle-orm";
+import { createLogger } from "@repo/monitoring";
 import { db } from "../db/connection.js";
 import {
   commissionPlans,
@@ -12,14 +13,20 @@ import {
   CommissionCalculator,
   type ResolvableCommissionRule,
 } from "../engine/commission-calculator.js";
-import { commissionEventProducer } from "../kafka/producer.js";
-import type {
-  CommissionQuoteRequest,
-  CommissionQuoteResponse,
-  CommissionCalculationType,
+import {
+  commissionOutboxRelay,
+  enqueueCommissionOutboxEvent,
+} from "../outbox/commission-outbox.js";
+import {
+  COMMISSION_TOPICS,
+  type CommissionQuoteRequest,
+  type CommissionQuoteResponse,
+  type CommissionCalculationType,
 } from "@repo/types";
 import { v4 as uuidv4 } from "uuid";
 import Decimal from "decimal.js";
+
+const logger = createLogger("commission-service");
 
 export class CommissionService {
   /**
@@ -115,19 +122,42 @@ export class CommissionService {
       totalSubtotal = totalSubtotal.plus(calc.subtotal);
       totalCommission = totalCommission.plus(calc.totalCommission);
       totalNetPayout = totalNetPayout.plus(calc.netSellerPayout);
+    }
 
-      // Emit ephemeral calculated event
-      await commissionEventProducer.publishCommissionCalculated({
-        calculationId: calc.id,
-        orderId,
-        sellerId: calc.sellerId,
-        currency: calc.currency,
-        subtotal: calc.subtotal,
-        totalCommission: calc.totalCommission,
-        netSellerPayout: calc.netSellerPayout,
-        lineItems: calc.lineItems,
-        timestamp: new Date().toISOString(),
-      });
+    // Durable calculated notifications go through the transactional outbox.
+    // Quotes are ephemeral responses, so in non-production environments without
+    // a reachable database the quote still succeeds — but the failure is logged
+    // loudly instead of silently dropping the event.
+    try {
+      for (const calc of calculations) {
+        await enqueueCommissionOutboxEvent(db, {
+          topic: COMMISSION_TOPICS.CALCULATED,
+          payload: {
+            calculationId: calc.id,
+            orderId,
+            sellerId: calc.sellerId,
+            currency: calc.currency,
+            subtotal: calc.subtotal,
+            totalCommission: calc.totalCommission,
+            netSellerPayout: calc.netSellerPayout,
+            lineItems: calc.lineItems,
+            timestamp: new Date().toISOString(),
+          },
+          partitionKey: orderId,
+        });
+      }
+      commissionOutboxRelay.trigger();
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") {
+        throw err;
+      }
+      logger.error(
+        "Failed to enqueue commission.calculated outbox events; quote returned without notification",
+        {
+          orderId,
+          error: err instanceof Error ? err.message : String(err),
+        },
+      );
     }
 
     return {
@@ -218,6 +248,22 @@ export class CommissionService {
             })
             .onConflictDoNothing();
         }
+
+        // Atomic outbox enqueue: event commits only if the accrual commits.
+        await enqueueCommissionOutboxEvent(tx, {
+          topic: COMMISSION_TOPICS.ACCRUED,
+          payload: {
+            calculationId,
+            orderId: calc.orderId,
+            sellerId: calc.sellerId,
+            currency: calc.currency,
+            subtotal: calc.subtotal,
+            totalCommission: calc.totalCommission,
+            netSellerPayout: calc.netSellerPayout,
+            timestamp: new Date().toISOString(),
+          },
+          partitionKey: calc.orderId,
+        });
       });
 
       if (alreadyAccrued) {
@@ -227,17 +273,8 @@ export class CommissionService {
       calc.id = calculationId;
       calc.status = "ACCRUED";
 
-      // Publish authoritative commission accrued event
-      await commissionEventProducer.publishCommissionAccrued({
-        calculationId,
-        orderId: calc.orderId,
-        sellerId: calc.sellerId,
-        currency: calc.currency,
-        subtotal: calc.subtotal,
-        totalCommission: calc.totalCommission,
-        netSellerPayout: calc.netSellerPayout,
-        timestamp: new Date().toISOString(),
-      });
+      // Flush the outbox promptly for low end-to-end event latency.
+      commissionOutboxRelay.trigger();
     }
 
     return calculations;
@@ -302,20 +339,26 @@ export class CommissionService {
         })
         .where(eq(commissionCalculations.id, calc.id));
 
+      await enqueueCommissionOutboxEvent(tx, {
+        topic: COMMISSION_TOPICS.ADJUSTED,
+        payload: {
+          adjustmentId,
+          calculationId: calc.id,
+          orderId: params.orderId,
+          sellerId: params.sellerId,
+          adjustmentType: "RETURN_REFUND",
+          amountAdjusted: adjustDecimal.toNumber(),
+          remainingCommission: nextRemaining.toNumber(),
+          reason: params.reason,
+          timestamp: new Date().toISOString(),
+        },
+        partitionKey: params.orderId,
+      });
+
       return { calcId: calc.id, finalRemaining: nextRemaining };
     });
 
-    await commissionEventProducer.publishCommissionAdjusted({
-      adjustmentId,
-      calculationId: calcId,
-      orderId: params.orderId,
-      sellerId: params.sellerId,
-      adjustmentType: "RETURN_REFUND",
-      amountAdjusted: adjustDecimal.toNumber(),
-      remainingCommission: finalRemaining.toNumber(),
-      reason: params.reason,
-      timestamp: new Date().toISOString(),
-    });
+    commissionOutboxRelay.trigger();
 
     return {
       adjustmentId,
@@ -331,27 +374,53 @@ export class CommissionService {
     reason: string,
   ): Promise<void> {
     const existing = await db
-      .select()
+      .select({ id: commissionCalculations.id })
       .from(commissionCalculations)
       .where(eq(commissionCalculations.orderId, orderId));
 
-    for (const calc of existing) {
-      await db
-        .update(commissionCalculations)
-        .set({
-          status: "REVERSED",
-          updatedAt: new Date(),
-        })
-        .where(eq(commissionCalculations.id, calc.id));
+    let enqueued = 0;
 
-      await commissionEventProducer.publishCommissionReversed({
-        calculationId: calc.id,
-        orderId,
-        sellerId: calc.sellerId,
-        totalReversedAmount: Number(calc.totalCommission),
-        reason,
-        timestamp: new Date().toISOString(),
+    for (const calculation of existing) {
+      const reversed = await db.transaction(async (tx) => {
+        const rows = await tx
+          .select()
+          .from(commissionCalculations)
+          .where(eq(commissionCalculations.id, calculation.id))
+          .for("update")
+          .limit(1);
+
+        const calc = rows[0];
+        if (!calc || calc.status === "REVERSED") return false;
+
+        await tx
+          .update(commissionCalculations)
+          .set({
+            status: "REVERSED",
+            updatedAt: new Date(),
+          })
+          .where(eq(commissionCalculations.id, calc.id));
+
+        await enqueueCommissionOutboxEvent(tx, {
+          topic: COMMISSION_TOPICS.REVERSED,
+          payload: {
+            calculationId: calc.id,
+            orderId,
+            sellerId: calc.sellerId,
+            totalReversedAmount: Number(calc.totalCommission),
+            reason,
+            timestamp: new Date().toISOString(),
+          },
+          partitionKey: orderId,
+        });
+
+        return true;
       });
+
+      if (reversed) enqueued++;
+    }
+
+    if (enqueued > 0) {
+      commissionOutboxRelay.trigger();
     }
   }
 

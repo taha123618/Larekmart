@@ -6,7 +6,8 @@ import {
   Logger,
 } from "@nestjs/common";
 import { PrismaService } from "../../database/prisma.service.js";
-import { KafkaService } from "../../kafka/kafka.service.js";
+import { VendorOutboxService } from "../../outbox/vendor-outbox.service.js";
+import { enqueueVendorOutboxEvent } from "../../outbox/vendor-outbox.enqueue.js";
 import {
   type CreateVendorInput,
   type UpdateVendorInput,
@@ -26,7 +27,7 @@ export class VendorsService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly kafka: KafkaService,
+    private readonly outbox: VendorOutboxService,
   ) {}
 
   async createVendor(userId: string, rawInput: CreateVendorInput) {
@@ -103,21 +104,25 @@ export class VendorsService {
         },
       });
 
+      await enqueueVendorOutboxEvent(tx, {
+        topic: VENDOR_TOPICS.REGISTERED,
+        payload: {
+          vendorId: vendor.id,
+          ownerUserId: vendor.ownerUserId,
+          legalName: vendor.legalName,
+          tradeName: vendor.tradeName,
+          organizationType: vendor.organizationType,
+          country: vendor.country,
+          status: vendor.status,
+          registeredAt: vendor.createdAt.toISOString(),
+        },
+        partitionKey: vendor.id,
+      });
+
       return vendor;
     });
 
-    // Publish vendor.registered event
-    await this.kafka.emitEvent(VENDOR_TOPICS.REGISTERED, {
-      vendorId: created.id,
-      ownerUserId: created.ownerUserId,
-      legalName: created.legalName,
-      tradeName: created.tradeName,
-      organizationType: created.organizationType,
-      country: created.country,
-      status: created.status,
-      registeredAt: created.createdAt.toISOString(),
-    });
-
+    this.outbox.trigger();
     return created;
   }
 
@@ -311,6 +316,8 @@ export class VendorsService {
       );
     }
 
+    const requestedAt = new Date();
+
     const updated = await this.prisma.$transaction(async (tx) => {
       const v = await tx.vendor.update({
         where: { id: vendorId },
@@ -339,16 +346,20 @@ export class VendorsService {
         },
       });
 
+      await enqueueVendorOutboxEvent(tx, {
+        topic: VENDOR_TOPICS.VERIFICATION_REQUESTED,
+        payload: {
+          vendorId,
+          workflowType: input.workflowType,
+          requestedAt: requestedAt.toISOString(),
+        },
+        partitionKey: vendorId,
+      });
+
       return { vendor: v, verification };
     });
 
-    // Publish vendor.verification.requested event
-    await this.kafka.emitEvent(VENDOR_TOPICS.VERIFICATION_REQUESTED, {
-      vendorId,
-      workflowType: input.workflowType,
-      requestedAt: new Date().toISOString(),
-    });
-
+    this.outbox.trigger();
     return updated;
   }
 

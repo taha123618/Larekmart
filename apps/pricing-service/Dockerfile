@@ -43,4 +43,6 @@ COPY --from=installer --chown=appuser:nodejs /app/apps/pricing-service ./apps/pr
 WORKDIR /app/apps/pricing-service
 
 EXPOSE 8019
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8019/health || exit 1
 CMD ["node", "--import", "tsx", "src/index.ts"]

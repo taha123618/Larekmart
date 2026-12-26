@@ -29,6 +29,60 @@ export interface AdminDelegationPayload {
   action?: "GRANTED" | "REVOKED";
 }
 
+export interface UserDeletionRequestedPayload {
+  // Internal user UUID is accepted in the event shape but never forwarded to Clerk.
+  userId?: string;
+  authUserId?: string;
+  data?: { authUserId?: string; userId?: string };
+}
+
+/**
+ * Deletes the Clerk identity when user-service emits user.deletion_requested.
+ * Only the Clerk `authUserId` is accepted — the internal user UUID is never
+ * forwarded to Clerk. A 404 from Clerk is treated as idempotent success.
+ */
+export async function handleUserDeletionRequestedEvent(
+  payload: UserDeletionRequestedPayload,
+  client = clerkClient,
+): Promise<boolean> {
+  const candidate = payload?.authUserId || payload?.data?.authUserId;
+  if (typeof candidate !== "string" || candidate.trim() === "") {
+    logger.warn(
+      "[Kafka:user.deletion_requested] Missing authUserId in payload",
+    );
+    return false;
+  }
+  const targetUserId = candidate.trim();
+
+  try {
+    logger.info(
+      `[Kafka:user.deletion_requested] Deleting Clerk identity for userId=${targetUserId}`,
+    );
+    await client.users.deleteUser(targetUserId);
+    return true;
+  } catch (error) {
+    const status = (error as { status?: number; statusCode?: number } | null)
+      ?.status ??
+      (error as { statusCode?: number } | null)?.statusCode;
+    if (status === 404) {
+      logger.info(
+        `[Kafka:user.deletion_requested] Clerk user ${targetUserId} already deleted; skipping`,
+      );
+      return true;
+    }
+    logger.error(
+      `[Kafka:user.deletion_requested] Failed to delete Clerk user ${targetUserId}:`,
+      error,
+    );
+    captureError(error, {
+      serviceName: "auth-service",
+      logger,
+      context: "handleUserDeletionRequestedEvent",
+    });
+    throw error;
+  }
+}
+
 /**
  * Updates Clerk user publicMetadata to reflect verified seller status (isSeller: true).
  */
@@ -242,6 +296,16 @@ export async function startAuthConsumer(): Promise<void> {
               ? message.value
               : message;
           await handleDelegationRevokedEvent(payload);
+        },
+      },
+      {
+        topicName: "user.deletion_requested",
+        topicHandler: async (message) => {
+          const payload =
+            message && typeof message === "object" && "value" in message
+              ? message.value
+              : message;
+          await handleUserDeletionRequestedEvent(payload);
         },
       },
     ]);

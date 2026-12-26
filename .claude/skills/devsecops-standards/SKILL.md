@@ -494,6 +494,9 @@ Every new service **MUST** propagate `traceparent` and `tracestate` headers:
 - PII fields in databases must be in encrypted columns or separate tables.
 - Implement right-to-erasure endpoints for user data.
 - Document all PII data flows in `docs/DATA-PRIVACY.md`.
+- Reuse the implemented privacy controls instead of reinventing them: `@repo/monitoring` Logger PII/credential redaction, keyed HMAC pseudonymization and PII stripping in `analytic-service`, `GET /api/v1/users/me/export`, cascade `user.deletion_requested` consumers, append-only `audit.security.events` topic (`packages/kafka/src/audit.ts`), and the retention CronJob (`infrastructure/kubernetes/base/data/privacy-retention-cronjob.yaml`; preview with `pnpm privacy:retention:plan`, verify with `pnpm verify:privacy-retention`).
+- DPIAs and sub-processor DPAs are tracked in `docs/DPIA.md` and `docs/SUBPROCESSOR-DPA-REGISTRY.md` — update them when adding high-risk processing or a new sub-processor.
+- Vault dynamic database credentials and workload-identity mTLS are evaluated as opt-in rollouts (`docs/VAULT-DYNAMIC-SECRETS-AND-MTLS-EVALUATION.md`; verify with `pnpm verify:vault-mtls`). Do not wire pilot manifests into the base Kustomization until their rollout prerequisites are met.
 
 ### 10.2 SOC 2 (Type II)
 
@@ -554,6 +557,7 @@ Before any feature, service, or infra change is considered complete:
 - [ ] DAST test cases added for new routes/features.
 - [ ] `pnpm audit --audit-level=high` passes (0 high/critical npm vulnerabilities).
 - [ ] Hyperscale evidence is honest: unexecuted runtime checks are marked `runtime-validation-required`; static gates (`scripts/verify-*.mjs`, `verify-karpenter.sh`, `verify-ci-governance.mjs`) pass.
+- [ ] Privacy/secret readiness gates pass: `pnpm verify:privacy-retention`, `pnpm verify:vault-mtls`, and `packages/monitoring/tests/logger-redaction.test.ts`.
 
 **Documentation:**
 

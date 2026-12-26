@@ -8,6 +8,10 @@ import { initSocketIO, closeSocketIO } from "./websocket/chat.gateway.js";
 import { closeDatabase } from "./db/connection.js";
 import { closeRedisClient } from "./middleware/idempotency.middleware.js";
 import { connectKafkaProducer, closeKafkaProducer } from "./kafka/producer.js";
+import {
+  startUserErasureConsumer,
+  stopUserErasureConsumer,
+} from "./kafka/erasure.consumer.js";
 
 export async function buildApp() {
   const app = Fastify({
@@ -45,6 +49,7 @@ export async function startServer() {
     await app.ready();
     initSocketIO(app.server);
     await connectKafkaProducer();
+    await startUserErasureConsumer();
 
     await app.listen({
       port: env.PORT,
@@ -66,6 +71,7 @@ export async function startServer() {
     await app.close();
     await closeDatabase();
     await closeRedisClient();
+    await stopUserErasureConsumer();
     await closeKafkaProducer();
     process.exit(0);
   };

@@ -43,4 +43,6 @@ COPY --from=installer --chown=appuser:nodejs /app/apps/vendor-service ./apps/ven
 WORKDIR /app/apps/vendor-service
 
 EXPOSE 8020
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8020/health || exit 1
 CMD ["node", "--import", "tsx", "src/main.ts"]

@@ -42,4 +42,8 @@ COPY --from=installer --chown=nodejsuser:nodejs /app/apps/email-service ./apps/e
 
 WORKDIR /app/apps/email-service
 
+EXPOSE 8030
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8030/health/live || exit 1
 CMD ["node", "--import", "tsx", "src/index.ts"]

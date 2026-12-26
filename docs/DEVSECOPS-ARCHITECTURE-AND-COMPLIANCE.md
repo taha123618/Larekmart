@@ -56,23 +56,28 @@ Larekmart operates under a strict **Zero-Trust Security Architecture** ("never t
 The automated GitHub Actions DevSecOps workflow (`.github/workflows/devsecops-pipeline.yml`) enforces multi-layered shift-left security checks on every pull request and commit:
 
 ```
-┌─────────────────────────────────────────────────────────────────────────────────────────────────┐
-│                           Automated Enterprise DevSecOps Pipeline                               │
-├──────────────┬──────────────┬──────────────┬──────────────┬──────────────┬──────────────────────┤
-│ 1. Secret    │ 2. SAST Code │ 3. SCA Deps  │ 4. IaC Scan  │ 5. DAST Run  │ 6. Container & SBOM  │
-│    Detection │    Analysis  │    & Audit   │    & Config  │    Perimeter │    & Cosign Signing  │
-├──────────────┼──────────────┼──────────────┼──────────────┼──────────────┼──────────────────────┤
-│ Gitleaks &   │ Semgrep OSS  │ Snyk Code &  │ Trivy Config │ API Gateway  │ Syft CycloneDX SBOM  │
-│ Trivy Secret │ Ruleset      │ pnpm audit   │ (K8s/Terra)  │ OWASP Top 10 │ Trivy Image + Cosign │
-└──────────────┴──────────────┴──────────────┴──────────────┴──────────────┴──────────────────────┘
+┌──────────────┬──────────────┬──────────────┬──────────────┬──────────────┬──────────────────────────────────┐
+│                               Automated Enterprise DevSecOps Pipeline                                        │
+├──────────────┼──────────────┼──────────────┼──────────────┼──────────────┼──────────────────────────────────┤
+│ 1. Secret    │ 2. SAST Code │ 3. SCA Deps  │ 4. IaC Scan  │ 5. DAST Run  │ 6. SBOM, Image Scan & Cosign     │
+│    Detection │    Analysis  │    & Audit   │    & Config  │    Perimeter │    Signing (keyless OIDC)        │
+├──────────────┼──────────────┼──────────────┼──────────────┼──────────────┼────────────────────────────────══┤
+│ Gitleaks &   │ Semgrep      │ pnpm audit   │ Trivy Config │ API Gateway  │ Syft CycloneDX SBOM +            │
+│ Trivy Secret │ (--error)    │ --audit-     │ (K8s/Terra)  │ OWASP Top 10 │ cosign sign-blob; per-image      │
+│ Scan (SARIF) │ Ruleset      │ level=high + │              │ (pnpm test:  │ Trivy scan + cosign sign/attest  │
+│              │              │ Trivy FS     │              │ dast)        │ in reusable-docker-build.yml     │
+└──────────────┴──────────────┴──────────────┴──────────────┴──────────────┴────────────────────────────────══┘
 ```
 
-1. **Secret Scanning**: Scans entire git history with Gitleaks and Trivy to prevent API keys, tokens, or private certificates from entering git.
-2. **Static Application Security Testing (SAST)**: Runs Semgrep rulesets targeting OWASP Top 10 vulnerabilities across TypeScript, JavaScript, Go, and Python.
-3. **Software Composition Analysis (SCA)**: Validates third-party packages against CVE databases using `pnpm audit` and Snyk.
-4. **Infrastructure as Code (IaC) Scanning**: Inspects Terraform modules, Helm charts, and Kubernetes manifests for security misconfigurations using Trivy config scanners.
-5. **Dynamic Application Security Testing (DAST)**: Executes `pnpm test:dast` against the API Gateway perimeter to verify resistance against BOLA, mass assignment, injection, SSRF, and rate limiting bypasses.
-6. **SBOM Generation & Cosign Signing**: Generates CycloneDX software bills of materials via Syft and signs container images with keyless OIDC Cosign attestations.
+1. **Secret Scanning**: Scans entire git history with Gitleaks and runs a Trivy filesystem secret scan (SARIF uploaded to code scanning) to prevent API keys, tokens, or private certificates from entering git.
+2. **Static Application Security Testing (SAST)**: Runs Semgrep with `--error` (findings fail the gate) targeting OWASP Top 10 vulnerabilities across TypeScript, JavaScript, Go, and Python. `.github/workflows/security.yml` additionally runs Snyk Code/Dependency scan when `SNYK_TOKEN` is configured, SonarQube static analysis (`sonarqube-scan`, `sonar-project.properties`) when `SONAR_TOKEN` and `SONAR_HOST_URL` are configured, Docker Scout image audit, Claude Code security review, and dependency/Trivy filesystem scans.
+3. **Software Composition Analysis (SCA)**: Dedicated `dependency-audit` job runs `pnpm audit --audit-level=high` and a Trivy filesystem vulnerability scan with SARIF upload.
+4. **Infrastructure as Code (IaC) Scanning**: Inspects Terraform modules, Helm charts, and Kubernetes manifests for security misconfigurations using Trivy config scanning.
+5. **Dynamic Application Security Testing (DAST)**: Executes `pnpm test:dast` against the API Gateway perimeter to verify resistance against BOLA, mass assignment, injection, SSRF, and rate limiting bypasses. External OWASP ZAP baseline scanning is available on demand via `scripts/zap-scan.sh` or the manual `zap-baseline` job when the `zap_target_url` input is supplied (see `docs/DEVSECOPS-RUNBOOKS.md § 7`).
+6. **SBOM Generation, Scanning & Cosign Signing**: Generates a CycloneDX monorepo SBOM via Syft and signs it keyless (`cosign sign-blob`). Each service image is built multi-arch (`linux/amd64,linux/arm64`) with `provenance: mode=max`, scanned with Trivy, signed keyless and given a CycloneDX SBOM attestation (`reusable-docker-build.yml`).
+7. **License Compliance**: Pinned `license-checker@25.0.1` allowlist gate over production dependencies.
+
+Every workflow job declares least-privilege `permissions`, `timeout-minutes`, and `concurrency` groups; third-party Actions are pinned to full commit SHAs; `node scripts/verify-ci-governance.mjs` enforces governance invariants in CI.
 
 ---
 
@@ -96,12 +101,25 @@ The `larekmart` namespace strictly enforces the Kubernetes `restricted` PSS prof
 
 ### Kyverno Admission Controller Enforcement
 
-Automated admission policies (`infrastructure/kubernetes/base/security/kyverno-policies.yaml`) block non-compliant workloads:
+Automated admission policies (`infrastructure/kubernetes/base/security/kyverno-policies.yaml`) block non-compliant workloads in the `larekmart` namespace (Enforce mode):
 
 - Disallows privileged containers.
 - Rejects unpinned `:latest` container tags in production.
 - Mandates CPU and memory resource requests and limits.
 - Blocks host namespace sharing (`hostPID`, `hostIPC`, `hostNetwork`).
+- Requires `allowPrivilegeEscalation: false` and `seccompProfile.type: RuntimeDefault`.
+- Requires `readOnlyRootFilesystem: true` (documented StatefulSet exemptions: `clickhouse-*`, `opensearch-*`, `postgres-cluster-*`, `postgres-read-replica-*`).
+- Blocks `hostPath` volumes and `hostPort` usage.
+- Requires `automountServiceAccountToken: false` on pod specs (documented exemption: `prometheus-adapter-*`).
+- `ClusterPolicy larekmart-image-signing` verifies keyless Cosign signatures and CycloneDX SBOM attestations (GitHub OIDC issuer; signing workflow subjects for `main` and `staging`) for `ghcr.io/taha123618/larekmart/*` images.
+
+In addition, `infrastructure/kubernetes/base/kustomization.yaml` applies Kustomize JSON6902 patches setting `automountServiceAccountToken: false` on every Deployment, StatefulSet, Job, and CronJob, with a single documented override (`true`) for `prometheus-adapter` (it needs the mounted token to query the API server).
+
+### Container Image Hardening Hygiene
+
+- All 32 application `Dockerfile`s define a `HEALTHCHECK` aligned with the service's Kubernetes liveness path (`/health`, `/health/live`, or the storefront/admin root path).
+- Runtime base images are pinned (`node:20-alpine`, `node:22-alpine`, `alpine:3.20`, `ghcr.io/astral-sh/uv:python3.12-bookworm-slim`, `edoburu/pgbouncer:v1.23.1-p2` for the custom PgBouncer image); the local `larekmart-base-node:latest` default in build ARGs is overridden by CI with the SHA-tagged shared base image.
+- Image scans, SBOMs, signatures and attestations are produced by CI (`reusable-docker-build.yml`); verification steps are in `docs/DEVSECOPS-RUNBOOKS.md § 5`.
 
 ### Zero-Trust Network Policies
 
@@ -119,9 +137,10 @@ Default-deny network policies (`infrastructure/kubernetes/base/network-policies/
 ### HashiCorp Vault & External Secrets Operator
 
 - **Zero Plaintext Secrets**: Secrets are never committed to version control. `secret-templates.yaml` contains placeholder references only.
-- **External Secrets Operator (ESO)**: Connects to HashiCorp Vault (`ClusterSecretStore`) or AWS Secrets Manager (`SecretStore`) via Kubernetes Workload Identity / IRSA.
-- **Dynamic Secret Rotation**: Database credentials and Stripe keys are synced dynamically into ephemeral Kubernetes Secrets with automatic TTL rotation.
-- **Least-Privilege Workload Identity**: Pods mount service accounts with `automountServiceAccountToken: false` to eliminate token leakage and unauthorized Kubernetes API access.
+- **External Secrets Operator (ESO)**: Connects to HashiCorp Vault (`ClusterSecretStore` defined in `infrastructure/kubernetes/base/secrets/secret-store.yaml`) or AWS Secrets Manager via Kubernetes Workload Identity / IRSA. Per-cell Vault paths follow `production/larekmart/cells/<cell>/{database,auth,payments,cache,search,storage,analytics,security}` so each cell reads only its own credentials.
+- **Secret Refresh & Rotation**: ESO refreshes synced Kubernetes Secrets hourly (`refreshInterval: 1h`); rotation is operator-driven per the schedule and procedure in `docs/DEVSECOPS-RUNBOOKS.md § 2` (inventory, rotation cadence, force-sync and rollout steps). Database credential TTL/dynamic-secret rotation is evaluated and ready as an opt-in rollout — see `docs/VAULT-DYNAMIC-SECRETS-AND-MTLS-EVALUATION.md` (Vault `database` secrets engine policy, bootstrap script `scripts/vault-configure-dynamic-db.sh`, and `VaultDynamicSecret` template not wired into base Kustomize). It is not enabled by default.
+- **Least-Privilege Workload Identity**: `automountServiceAccountToken: false` is enforced cluster-wide by the Kustomize patch (documented `prometheus-adapter` exception) on top of the minimal RBAC ServiceAccounts in `infrastructure/kubernetes/base/rbac/service-accounts.yaml`.
+- **Local development only**: `docker-compose.security.yml` offers an opt-in Vault dev server (`--profile vault`) for local testing — never deployed to staging or production.
 
 ---
 
@@ -139,8 +158,18 @@ Falco runs as a DaemonSet (`infrastructure/observability/falco/falco-daemonset.y
 ### Centralized Logging & Audit Trails
 
 - **Loki & Promtail**: Centralized log streaming with 31-day retention and chunk compression.
-- **Zero Credential Leakage**: HTTP interceptors automatically redact `Authorization`, `Cookie`, `x-internal-secret`, and customer payment card details from logs.
-- **Audit Trails**: Critical security events (login failures, admin privilege delegations, payout approvals, KYB document uploads) are published to immutable append-only Kafka audit topics (`audit.security.events`).
+- **Sensitive Data Handling**: Structured logging standards prohibit passwords, tokens, `Authorization`, `Cookie`, `x-internal-secret`, API keys, and card data (`docs/DATA-PRIVACY.md § 4`); DAST phase 8 verifies error responses leak no credentials or paths. `@repo/monitoring` `Logger` enforces a key-based deny-list redactor (`redactSensitiveData`, `isSensitiveLogKey`) that replaces matching metadata and error-extra values with `[REDACTED]` before stdout/stderr output (`packages/monitoring/tests/logger-redaction.test.ts`).
+- **Audit Trails**: Security-relevant events (authentication failures, rate-limit triggers, authorization rejections, admin actions) are logged at `WARN`/`ERROR` with structured fields (`userId`, `requestId`, `traceId`) and shipped to Loki. In addition, `@repo/kafka` publishes validated, PII-free security audit records to the append-only `audit.security.events` topic (365-day default retention via `KAFKA_AUDIT_RETENTION_MS`, `cleanup.policy=delete`, `min.insync.replicas=2`). The canonical Zod contract lives in `packages/types/src/audit.ts` and the producer helper (`buildSecurityAuditEvent`, `publishSecurityAuditEvent`) in `packages/kafka/src/audit.ts`; metadata is flattened to bounded primitives, credential/PII keys are dropped by the shared `@repo/monitoring` deny-list, and source IPs are stored only as SHA-256 `ipHash` digests. First wired producer: `user-service` admin status updates (`admin.user.status_updated`).
+
+### Cloud Audit & Threat Detection (Terraform)
+
+- **CloudTrail**: Multi-region trail with log-file validation and global service events delivered to a dedicated S3 bucket (versioned, SSE, public access blocked, TLS-only bucket policy).
+- **AWS Config**: Configuration recorder and delivery channel continuously recording resource compliance into a dedicated, hardened S3 bucket.
+- **GuardDuty, Security Hub, IAM Access Analyzer**: Managed threat detection (15-minute findings), aggregated compliance standards, and external-access findings.
+- **EBS default encryption**: Account/region-level EBS volume encryption enforced by default.
+- **VPC Flow Logs**: `ALL` traffic (60-second aggregation) delivered to CloudWatch Logs `/aws/vpc/larekmart-<env>-flow-logs`.
+
+Implemented in `infrastructure/terraform/modules/security/cloud-security-baseline.tf` and `infrastructure/terraform/modules/vpc/flow-logs.tf`; operational checks in `docs/DEVSECOPS-RUNBOOKS.md § 9`.
 
 ---
 
@@ -156,10 +185,13 @@ Larekmart's DevSecOps controls map directly to major industry compliance framewo
 | **SOC 2 Type II**    | CC7.2 - Intrusion Monitoring          | Falco eBPF runtime sensor, Prometheus security threat alerts, Grafana SIEM dashboards.                                  |
 | **ISO/IEC 27001**    | A.8.24 - Cryptography                 | RS256 JWT validation, SHA-256 HMAC quote tokens, timing-safe comparisons (`crypto.timingSafeEqual`).                    |
 | **ISO/IEC 27001**    | A.8.28 - Secure Coding                | Automated SAST (Semgrep), DAST (`pnpm test:dast`), 100% parameterized SQL queries, zero raw string interpolations.      |
-| **GDPR**             | Article 32 - Security of Processing   | Anonymized user telemetry, PII redaction in logs, cryptographic pseudonymization of analytics events.                   |
-| **GDPR**             | Article 17 - Right to Erasure         | User deletion saga in `user-service` cascade-anonymizes personal profiles while maintaining financial audit invariants. |
-| **CIS Kubernetes**   | 5.2.1 - Minimize Privileged Pods      | Pod Security Standards `restricted` enforced, Kyverno admission blocking root containers.                               |
-| **CIS Kubernetes**   | 5.1.3 - Service Account Token Leakage | `automountServiceAccountToken: false` set on all workload service accounts.                                             |
+| **GDPR**             | Article 32 - Security of Processing   | PII inventory and minimization rules (`docs/DATA-PRIVACY.md`), TLS + EBS default encryption, structured-logging prohibited-field rules enforced by the `@repo/monitoring` Logger key-based redactor (`[REDACTED]` for credential, card, and PII keys), and keyed HMAC pseudonymization plus PII-key stripping for `analytic-service` ClickHouse/PostgreSQL analytics events (`apps/analytic-service/internal/privacy/pseudonymizer.go`, secret `ANALYTICS_PSEUDONYM_SECRET`). |
+| **GDPR**             | Article 17 - Right to Erasure         | `DELETE /users/me` in `user-service` deactivates the account and emits `user.deletion_requested`; auth-service deletes the Clerk identity and cart, wishlist, review, media, support, chat, notification, and analytic consumers anonymize/erase in place (financial retention preserved). See `docs/DATA-PRIVACY.md § 6`. |
+| **GDPR**             | Article 15/20 - Access & Portability  | `GET /api/v1/users/me/export` in `user-service` returns account, profile, addresses, preferences, and settings as a JSON attachment with explicit field picking and `no-store` caching (`docs/DATA-PRIVACY.md § 6`). |
+| **CIS Kubernetes**   | 5.2.1 - Minimize Privileged Pods      | Pod Security Standards `restricted` enforced, Kyverno admission blocking privileged/root containers.                               |
+| **CIS Kubernetes**   | 5.1.3 - Service Account Token Leakage | `automountServiceAccountToken: false` on all workload pods via Kustomize patch and ServiceAccount manifests (documented `prometheus-adapter` exception). |
+| **CIS Kubernetes**   | Benchmark validation                  | kube-bench (`scripts/kube-bench.sh`, pinned `aquasec/kube-bench:v0.8.0`) after provisioning, on upgrades, and quarterly; Critical findings remediated within 7 days, others within 30 days (`docs/DEVSECOPS-RUNBOOKS.md § 6`). |
+| **SOC 2 Type II**    | CC7.3 - Security Event Evaluation     | CloudTrail, AWS Config, GuardDuty, Security Hub, IAM Access Analyzer, and VPC Flow Logs (`modules/security/cloud-security-baseline.tf`, `modules/vpc/flow-logs.tf`); alert runbooks in `docs/DEVSECOPS-RUNBOOKS.md § 3`. |
 
 ---
 
@@ -185,6 +217,8 @@ Larekmart's DevSecOps controls map directly to major industry compliance framewo
 3. **Forensic Analysis**: Export Falco eBPF syscall logs and Loki audit traces preserving timestamps and IP provenance.
 4. **Hotfix & DAST Verification**: Apply security patch, run `pnpm test:dast`, and deploy via automated GitHub Actions pipeline.
 5. **Post-Mortem**: Document root cause, timeline, affected records, and implement automated regression tests.
+
+Detailed operational runbooks (alert triage, secret rotation, CI gate remediation, image verification, kube-bench, ZAP, incident steps, GDPR breach timing) are in `docs/DEVSECOPS-RUNBOOKS.md`.
 
 ---
 

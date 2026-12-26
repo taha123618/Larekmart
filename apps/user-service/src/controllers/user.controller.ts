@@ -1,6 +1,9 @@
 import { z } from "zod";
 import type { FastifyReply, FastifyRequest } from "fastify";
+import { publishSecurityAuditEvent } from "@repo/kafka";
 import { userService } from "../services/user.service.js";
+import { producer } from "../utils/kafka.js";
+import { logger } from "../observability/metrics.js";
 import {
   UpdateUserAccountSchema,
   AdminUpdateUserStatusSchema,
@@ -49,6 +52,24 @@ export class UserController {
     const authUserId = request.authUserId!;
     const result = await userService.requestAccountDeletion(authUserId);
     return reply.status(200).send(result);
+  }
+
+  async exportMyData(request: FastifyRequest, reply: FastifyReply) {
+    const authUserId = request.authUserId!;
+    const data = await userService.exportUserData(authUserId);
+    if (!data) {
+      return reply.status(404).send({ message: "User account not found" });
+    }
+
+    const safeFileId = authUserId.replace(/[^a-zA-Z0-9_-]/g, "_");
+    return reply
+      .header(
+        "Content-Disposition",
+        `attachment; filename="larekmart-data-export-${safeFileId}.json"`,
+      )
+      .header("Cache-Control", "no-store")
+      .status(200)
+      .send(data);
   }
 
   async adminListUsers(request: FastifyRequest, reply: FastifyReply) {
@@ -105,6 +126,37 @@ export class UserController {
       status: body.status,
       isSeller: body.isSeller,
     });
+
+    // Append-only security audit record for privileged account mutations (SOC 2).
+    // Audit emission is best-effort and must never fail the admin operation.
+    const requestId =
+      typeof request.headers["x-request-id"] === "string"
+        ? request.headers["x-request-id"]
+        : request.id;
+    void publishSecurityAuditEvent(producer, {
+      eventType: "admin.user.status_updated",
+      category: "ADMIN_ACTION",
+      severity: "WARNING",
+      outcome: "SUCCESS",
+      service: "user-service",
+      actorType: "ADMIN",
+      actorId: request.authUserId,
+      targetType: "user",
+      targetId: updated.id,
+      requestId,
+      ipAddress: request.ip,
+      metadata: {
+        status: body.status,
+        isSeller: body.isSeller ?? null,
+      },
+    }).catch((err: unknown) => {
+      logger.error(
+        `Failed to publish security audit event for admin user update: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    });
+
     return reply.status(200).send(updated);
   }
 }

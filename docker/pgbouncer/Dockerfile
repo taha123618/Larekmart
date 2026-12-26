@@ -3,7 +3,7 @@
 # Production-ready PostgreSQL connection pooler for Daraz-scale concurrency
 # ==============================================================================
 
-FROM edoburu/pgbouncer:latest
+FROM edoburu/pgbouncer:v1.23.1-p2
 
 USER root
 COPY pgbouncer.ini /etc/pgbouncer/pgbouncer.ini

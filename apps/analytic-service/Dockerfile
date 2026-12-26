@@ -48,4 +48,6 @@ EXPOSE 8004
 ENV APP_ENV=production \
     PORT=8004
 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8004/health/live || exit 1
 ENTRYPOINT ["/app/analytics"]

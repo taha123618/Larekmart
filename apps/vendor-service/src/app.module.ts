@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 import { DatabaseModule } from "./database/database.module.js";
 import { KafkaModule } from "./kafka/kafka.module.js";
+import { VendorOutboxModule } from "./outbox/vendor-outbox.module.js";
 import { RedisModule } from "./redis/redis.module.js";
 import { HealthModule } from "./health/health.module.js";
 import { VendorsModule } from "./modules/vendors/vendors.module.js";
@@ -15,6 +16,7 @@ import { HttpExceptionFilter } from "./common/filters/http-exception.filter.js";
   imports: [
     DatabaseModule,
     KafkaModule,
+    VendorOutboxModule,
     RedisModule,
     HealthModule,
     VendorsModule,

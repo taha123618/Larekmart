@@ -244,6 +244,13 @@ export const DomainDeletedPayloadSchema = z.union([
     categoryId: z.union([z.number(), z.string()]).optional(),
     brandId: z.union([z.number(), z.string()]).optional(),
     userId: z.string().optional(),
+    authUserId: z.string().optional(),
+    data: z
+      .object({
+        userId: z.string().optional(),
+        authUserId: z.string().optional(),
+      })
+      .optional(),
     eventId: z.string().optional(),
     eventType: z.string().optional(),
   }),

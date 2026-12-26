@@ -221,6 +221,7 @@ If an issue is detected after pipeline completion:
 - **CI Hardening & Supply-Chain Controls**:
   - Every `uses:` reference across `.github/workflows/*.yml` is pinned to a full 40-character commit SHA with a trailing version comment.
   - Security gates are blocking: Semgrep runs a tag+digest-pinned image (`semgrep/semgrep:1.190.0@sha256:…`), the Trivy filesystem scan fails on `CRITICAL,HIGH` (`exit-code: 1`, `ignore-unfixed: true`), `license-checker` fails on violations, Snyk and the SBOM upload steps no longer set `continue-on-error`, and CycloneDX SBOM generation is required to succeed.
+  - SonarQube static analysis (`.github/workflows/security.yml` → `sonarqube-scan`) runs on non-PR events when `SONAR_TOKEN` and `SONAR_HOST_URL` repository secrets are configured; scanner scope is defined in `sonar-project.properties`.
   - Automated rollback (`deploy-staging` / `deploy-production` failure step) rolls back the full deployment list — including `api-gateway` and the feature services — and fails the job with `::error::` annotations if any `kubectl rollout undo` fails instead of swallowing errors with `|| true`.
   - The kubeconfig secret is exposed as a job-level `KUBECONFIG_DATA` environment variable so the `if: env.KUBECONFIG_DATA != ''` step conditions evaluate correctly.
 - **Local Verification Gates**: Run `pnpm audit:devsecops` and `pnpm audit:mlops` prior to opening pull requests.

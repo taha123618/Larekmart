@@ -24,4 +24,6 @@ COPY --from=builder --chown=node:node /app/apps/commission-service/node_modules 
 USER node
 
 EXPOSE 8022
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8022/health || exit 1
 CMD ["node", "apps/commission-service/dist/index.js"]

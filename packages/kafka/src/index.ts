@@ -42,6 +42,20 @@ export {
   type VerifyAttestationInput,
 } from "./attestation";
 export {
+  OUTBOX_STATUSES,
+  buildOutboxEvent,
+  createOutboxRelay,
+  derivePartitionKey,
+  type OutboxStatus,
+  type OutboxEventRecord,
+  type OutboxStore,
+  type ClaimOutboxBatchParams,
+  type OutboxEventInput,
+  type OutboxEventEnvelope,
+  type OutboxRelayOptions,
+  type OutboxRelay,
+} from "./outbox";
+export {
   discoverDlqTopics,
   getDlqTopicSummaries,
   fetchDlqRecords,
@@ -69,3 +83,21 @@ export {
   type SchemaRegistrationInput,
   type DecodedMessage,
 } from "./schema-registry/index";
+export {
+  SECURITY_AUDIT_TOPIC,
+  SECURITY_AUDIT_SEVERITIES,
+  SECURITY_AUDIT_CATEGORIES,
+  SECURITY_AUDIT_OUTCOMES,
+  SECURITY_AUDIT_ACTOR_TYPES,
+  hashIpAddress,
+  sanitizeAuditMetadata,
+  buildSecurityAuditEvent,
+  publishSecurityAuditEvent,
+  type SecurityAuditSeverity,
+  type SecurityAuditCategory,
+  type SecurityAuditOutcome,
+  type SecurityAuditActorType,
+  type SecurityAuditMetadata,
+  type SecurityAuditEvent,
+  type SecurityAuditEventInput,
+} from "./audit";

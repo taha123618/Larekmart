@@ -43,4 +43,6 @@ COPY --from=installer --chown=fastifyjs:nodejs /app/apps/search-service ./apps/s
 WORKDIR /app/apps/search-service
 
 EXPOSE 8006
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8006/health || exit 1
 CMD ["node", "--import", "tsx", "src/server.ts"]

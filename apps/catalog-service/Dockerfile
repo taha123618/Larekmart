@@ -48,4 +48,6 @@ COPY --from=installer --chown=fastifyjs:nodejs /app/apps/catalog-service ./apps/
 WORKDIR /app/apps/catalog-service
 
 EXPOSE 8010
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8010/health || exit 1
 CMD ["node", "--import", "tsx", "src/index.ts"]

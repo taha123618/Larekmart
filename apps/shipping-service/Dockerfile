@@ -44,4 +44,6 @@ COPY --from=installer --chown=koajs:nodejs /app/apps/shipping-service ./apps/shi
 WORKDIR /app/apps/shipping-service
 
 EXPOSE 8011
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8011/health || exit 1
 CMD ["node", "--import", "tsx", "src/index.ts"]

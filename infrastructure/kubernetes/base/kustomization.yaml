@@ -73,6 +73,7 @@ resources:
   - data/pgbouncer-read.yaml
   - data/postgres-read-replica.yaml
   - data/partition-maintenance-cronjob.yaml
+  - data/privacy-retention-cronjob.yaml
   - data/mongodb-sharded.yaml
   - data/mongodb-sharding-init.yaml
   - data/metrics-exporters.yaml
@@ -81,3 +82,38 @@ labels:
   - pairs:
       app.kubernetes.io/part-of: larekmart
       app.kubernetes.io/managed-by: kustomize
+
+patches:
+  # Zero-trust least privilege: disable Kubernetes API token automounting on all workloads by default
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: add
+        path: /spec/template/spec/automountServiceAccountToken
+        value: false
+  - target:
+      kind: StatefulSet
+    patch: |-
+      - op: add
+        path: /spec/template/spec/automountServiceAccountToken
+        value: false
+  - target:
+      kind: Job
+    patch: |-
+      - op: add
+        path: /spec/template/spec/automountServiceAccountToken
+        value: false
+  - target:
+      kind: CronJob
+    patch: |-
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/automountServiceAccountToken
+        value: false
+  # Documented exception: prometheus-adapter requires the mounted SA token to query the API server
+  - target:
+      kind: Deployment
+      name: prometheus-adapter
+    patch: |-
+      - op: add
+        path: /spec/template/spec/automountServiceAccountToken
+        value: true

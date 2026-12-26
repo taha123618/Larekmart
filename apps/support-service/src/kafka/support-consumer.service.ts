@@ -81,6 +81,20 @@ export class SupportConsumerService implements OnModuleInit, OnModuleDestroy {
             await this.handleChatMessageReported(payload);
           },
         },
+        {
+          topicName: "user.deleted",
+          topicHandler: async (message) => {
+            const payload = unwrapPayload(message);
+            await this.handleUserDeletion(payload);
+          },
+        },
+        {
+          topicName: "user.deletion_requested",
+          topicHandler: async (message) => {
+            const payload = unwrapPayload(message);
+            await this.handleUserDeletion(payload);
+          },
+        },
       ]);
 
       this.logger.log(
@@ -205,6 +219,41 @@ export class SupportConsumerService implements OnModuleInit, OnModuleDestroy {
     } catch (err) {
       this.logger.error(
         `Failed to auto-create ticket for fraud.case.escalated ${caseId}`,
+        err,
+      );
+      throw err;
+    }
+  }
+
+  private async handleUserDeletion(
+    payload: Record<string, unknown>,
+  ): Promise<void> {
+    const data =
+      payload.data && typeof payload.data === "object"
+        ? (payload.data as Record<string, unknown>)
+        : {};
+    const identifiers = [
+      payload.authUserId,
+      data.authUserId,
+      payload.userId,
+      data.userId,
+      payload.id,
+    ].filter(
+      (id): id is string => typeof id === "string" && id.trim() !== "",
+    );
+
+    if (identifiers.length === 0) return;
+
+    this.logger.log("Processing user deletion event for support data");
+    try {
+      const result =
+        await this.ticketsService.anonymizeCustomerData(identifiers);
+      this.logger.log(
+        `Anonymized ${result.ticketsAnonymized} support tickets and ${result.messagesAnonymized} messages for deleted user`,
+      );
+    } catch (err) {
+      this.logger.error(
+        "Failed to anonymize support data for deleted user",
         err,
       );
       throw err;

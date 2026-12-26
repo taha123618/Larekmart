@@ -114,6 +114,7 @@ func main() {
 	templateRepo := repositories.NewTemplateRepository(dbPool)
 	deviceRepo := repositories.NewDeviceRepository(dbPool)
 	eventRepo := repositories.NewEventRepository(dbPool, redisClient, cfg.RedisKeyPrefix, cfg.IdempotencyTTL)
+	erasureRepo := repositories.NewErasureRepository(dbPool)
 
 	// 8. Template Engine
 	templateEngine := templates.NewEngine()
@@ -203,6 +204,7 @@ func main() {
 	// 13. Kafka Consumers & Domain Events
 	domainEventHandler := consumers.NewDomainEventHandler(notificationSvc, templateSvc, eventRepo, logger, metrics)
 	domainEventHandler.SetWebSocketHub(wsHub)
+	domainEventHandler.SetErasureRepository(erasureRepo)
 	consumerManager := consumers.NewConsumerManager(cfg.KafkaBrokers, cfg.KafkaGroupID, cfg.KafkaConsumerTopics, domainEventHandler, logger)
 	consumerManager.Start(ctx)
 	defer func() { _ = consumerManager.Close() }()

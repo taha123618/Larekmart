@@ -116,3 +116,133 @@ spec:
           spec:
             containers:
               - image: "!*:latest"
+
+    - name: require-allow-privilege-escalation-false
+      match:
+        any:
+          - resources:
+              namespaces:
+                - larekmart
+              kinds:
+                - Pod
+      validate:
+        message: "Containers must set allowPrivilegeEscalation: false."
+        pattern:
+          spec:
+            containers:
+              - securityContext:
+                  allowPrivilegeEscalation: false
+
+    - name: require-seccomp-runtime-default
+      match:
+        any:
+          - resources:
+              namespaces:
+                - larekmart
+              kinds:
+                - Pod
+      validate:
+        message: "Pods must set seccompProfile.type: RuntimeDefault."
+        pattern:
+          spec:
+            securityContext:
+              seccompProfile:
+                type: RuntimeDefault
+
+    - name: require-read-only-root-filesystem
+      match:
+        any:
+          - resources:
+              namespaces:
+                - larekmart
+              kinds:
+                - Pod
+      exclude:
+        any:
+          # Stateful storage engines requiring writable data directories (documented exceptions)
+          - resources:
+              names:
+                - "clickhouse-*"
+                - "opensearch-*"
+                - "postgres-cluster-*"
+                - "postgres-read-replica-*"
+      validate:
+        message: "Containers must run with readOnlyRootFilesystem: true."
+        pattern:
+          spec:
+            containers:
+              - securityContext:
+                  readOnlyRootFilesystem: true
+
+    - name: disallow-host-path-and-host-port
+      match:
+        any:
+          - resources:
+              namespaces:
+                - larekmart
+              kinds:
+                - Pod
+      validate:
+        message: "HostPath volumes and hostPort mappings are prohibited."
+        pattern:
+          spec:
+            =(volumes):
+              - X(hostPath): "null"
+            containers:
+              - =(ports):
+                  - X(hostPort): "null"
+
+    - name: require-automount-service-account-token-false
+      match:
+        any:
+          - resources:
+              namespaces:
+                - larekmart
+              kinds:
+                - Pod
+      exclude:
+        any:
+          # prometheus-adapter requires the mounted SA token to query the Kubernetes API server
+          - resources:
+              names:
+                - "prometheus-adapter-*"
+      validate:
+        message: "Pods must disable service account token automounting (automountServiceAccountToken: false)."
+        pattern:
+          spec:
+            automountServiceAccountToken: false
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: larekmart-image-signing
+  annotations:
+    policies.kyverno.io/title: Larekmart Container Image Signature Verification
+    policies.kyverno.io/category: Supply Chain Security
+    policies.kyverno.io/severity: critical
+    policies.kyverno.io/description: >
+      Verifies keyless Sigstore Cosign signatures on Larekmart images pushed to GHCR.
+      Images must be signed by the GitHub Actions reusable build workflow via OIDC.
+spec:
+  validationFailureAction: Enforce
+  background: false
+  rules:
+    - name: verify-signed-larekmart-images
+      match:
+        any:
+          - resources:
+              namespaces:
+                - larekmart
+              kinds:
+                - Pod
+      verifyImages:
+        - imageReferences:
+            - "ghcr.io/taha123618/larekmart/*"
+          attestors:
+            - entries:
+                - keyless:
+                    subject: "https://github.com/taha123618/Larekmart/.github/workflows/reusable-docker-build.yml@refs/heads/main"
+                    issuer: "https://token.actions.githubusercontent.com"
+                - keyless:
+                    subject: "https://github.com/taha123618/Larekmart/.github/workflows/reusable-docker-build.yml@refs/heads/staging"
+                    issuer: "https://token.actions.githubusercontent.com"

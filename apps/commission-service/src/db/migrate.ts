@@ -118,6 +118,26 @@ export async function runMigrations(): Promise<void> {
       CREATE INDEX IF NOT EXISTS commission_adjustments_order_id_idx ON commission_adjustments (order_id);
       CREATE INDEX IF NOT EXISTS commission_adjustments_return_id_idx ON commission_adjustments (return_id);
 
+      CREATE TABLE IF NOT EXISTS outbox_events (
+        id VARCHAR(64) PRIMARY KEY,
+        topic VARCHAR(255) NOT NULL,
+        payload JSONB NOT NULL,
+        headers JSONB,
+        partition_key VARCHAR(255),
+        status VARCHAR(32) NOT NULL DEFAULT 'PENDING',
+        attempts INT NOT NULL DEFAULT 0,
+        max_attempts INT NOT NULL DEFAULT 10,
+        locked_by VARCHAR(128),
+        locked_until TIMESTAMP WITH TIME ZONE,
+        last_error TEXT,
+        published_at TIMESTAMP WITH TIME ZONE,
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE INDEX IF NOT EXISTS outbox_events_status_created_at_idx ON outbox_events (status, created_at);
+      CREATE INDEX IF NOT EXISTS outbox_events_status_locked_until_idx ON outbox_events (status, locked_until);
+
       -- Default Standard Marketplace Commission Plan
       INSERT INTO commission_plans (id, name, description, is_default, status)
       VALUES ('plan_default_marketplace', 'Standard Marketplace Commission Plan', 'Default platform commission rules across categories', TRUE, 'ACTIVE')

@@ -3,10 +3,12 @@ name: larekmart-security
 # ============================================================================
 # Larekmart Security & Vulnerability Scanning Stack — Docker Compose
 # Provides: Trivy Server (Server/Client Scanning, SBOM, Secret & CVE Detection)
+#           Vault dev server (local-development only, opt-in profile)
 #
 # Usage:
 #   docker compose -f docker-compose.security.yml up -d
 #   pnpm trivy:up
+#   docker compose -f docker-compose.security.yml --profile vault up -d
 #   when you have alredy compose.yml : docker run --rm -v $(pwd):/apps aquasec/trivy fs /apps
 # ============================================================================
 
@@ -14,6 +16,10 @@ services:
   trivy:
     image: aquasec/trivy:0.53.0
     container_name: larekmart-trivy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     deploy:
       resources:
         limits:
@@ -27,7 +33,7 @@ services:
       - --listen
       - 0.0.0.0:4954
       - --token
-      - "${TRIVY_TOKEN:-MySecureToken123}"
+      - "${TRIVY_TOKEN:-YOUR_TRIVY_TOKEN}"
     environment:
       - TRIVY_CACHE_DIR=/root/.cache/trivy
       - TRIVY_DEBUG=${TRIVY_DEBUG:-false}
@@ -44,6 +50,34 @@ services:
       timeout: 10s
       retries: 3
       start_period: 15s
+    networks:
+      - larekmart-network
+
+  # Local-development Vault ONLY. Dev mode keeps all state in memory and uses a
+  # fixed dev root token — never deploy this service to staging or production.
+  # Staging/production use the managed Vault referenced by the External Secrets
+  # Operator ClusterSecretStore (infrastructure/kubernetes/base/secrets/secret-store.yaml).
+  vault-dev:
+    image: hashicorp/vault:1.17.6
+    container_name: larekmart-vault-dev
+    profiles: ["vault"]
+    command: server -dev -dev-listen-address=0.0.0.0:8200
+    cap_add:
+      - IPC_LOCK
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      - VAULT_DEV_ROOT_TOKEN_ID=${VAULT_DEV_ROOT_TOKEN_ID:-YOUR_VAULT_DEV_ROOT_TOKEN}
+      - VAULT_ADDR=http://127.0.0.1:8200
+    ports:
+      - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:${VAULT_PORT:-8200}:8200"
+    restart: "no"
+    healthcheck:
+      test: ["CMD", "vault", "status"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     networks:
       - larekmart-network
 

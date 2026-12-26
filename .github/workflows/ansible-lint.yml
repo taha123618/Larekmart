@@ -12,6 +12,13 @@ on:
     paths:
       - "infrastructure/ansible/**"
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ansible-lint-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   ansible-lint:
     name: "Ansible Syntax Verification"

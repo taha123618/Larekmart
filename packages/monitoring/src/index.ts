@@ -2,7 +2,13 @@
 export { getMonitoringConfig } from "./config.js";
 
 // Logger
-export { Logger, createLogger } from "./logger.js";
+export {
+  Logger,
+  createLogger,
+  redactSensitiveData,
+  isSensitiveLogKey,
+  isPiiLogKey,
+} from "./logger.js";
 
 // Health Checks
 export {

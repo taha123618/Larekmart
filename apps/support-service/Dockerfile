@@ -43,5 +43,7 @@ COPY --from=installer --chown=appuser:nodejs /app/apps/support-service ./apps/su
 WORKDIR /app/apps/support-service
 
 EXPOSE 8025
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8025/health || exit 1
 CMD ["node", "--import", "tsx", "src/main.ts"]
 

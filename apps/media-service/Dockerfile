@@ -46,4 +46,6 @@ WORKDIR /app/apps/media-service
 EXPOSE 8013
 
 # Migrations run via `node dist/db/migrate.js` before start in deployments.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8013/health || exit 1
 CMD ["node", "dist/server.js"]

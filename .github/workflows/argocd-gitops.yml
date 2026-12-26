@@ -14,6 +14,13 @@ on:
       - "infrastructure/kubernetes/**"
       - "infrastructure/argocd/**"
 
+permissions:
+  contents: read
+
+concurrency:
+  group: argocd-gitops-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate-manifests:
     name: "Validate Kubernetes & Argo CD Manifests"

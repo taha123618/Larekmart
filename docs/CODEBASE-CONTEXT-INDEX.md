@@ -1,7 +1,7 @@
 # LarekMart — Unified Codebase Context Index
 
 > **Purpose**: Authoritative, zero-rescan architectural index for AI coding agents and engineers. Load this file (alongside `docs/ARCHITECTURE-FINDINGS-REPORT.md` and `docs/ARCHITECTURE-AUDIT-LEDGER.md`) instead of scanning all 32 apps, 17 packages, and infrastructure directories from scratch.
-> **Last Audited**: 2026-12-16 (Full incremental audit across all 28 backend services, `api-gateway`, 3 frontends, 17 packages, Terraform, Ansible, Helm, K8s, Observability, Dockerfiles, and 13 GitHub Actions workflows).
+> **Last Audited**: 2026-12-26 (Transactional Outbox wave: shared `@repo/kafka` outbox relay + atomic outbox publishing hardened in `commission-service` and `vendor-service`; remaining fire-and-forget publishers listed as backlog in `docs/ARCHITECTURE-AUDIT-LEDGER.md` §4).
 
 ---
 
@@ -45,9 +45,9 @@
 
 | Service                  | Runtime / DB                                                       | Key Patterns                                                                                | Known Hotspots (Wave-2 Backlog)                                                                                                                  |
 | :----------------------- | :----------------------------------------------------------------- | :------------------------------------------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vendor-service`         | `:8020` NestJS/Fastify / Postgres (`@repo/vendor-db`)              | Vendor KYB, escrow ledger, settlements, disputes                                            | Atomic conditional escrow/payout updates & single canonical trigger fixed (`W2-08`); remaining P1/P2: dual `PrismaClient` pools (`W2-28`)        |
-| `seller-service`         | `:8021` Fastify / Postgres (`seller_db`)                           | Storefronts, staff RBAC, system settings                                                    | Dev login disabled in prod + fail-closed HS256 signing key (`W2-06`); remaining P1/P2: non-tx onboarding, unhydrated `BoundedStateMap` (`W2-23`) |
-| `commission-service`     | `:8022` Fastify / Postgres (`commission_db`)                       | Order commission rules & accrual, prod fail-closed rules, non-root `USER node` Dockerfile   | Verified hardened (`W2-09`, `W2-20`, `W2-28`)                                                                                                    |
+| `vendor-service`         | `:8020` NestJS/Fastify / Postgres (`@repo/vendor-db`)              | Vendor KYB, escrow ledger, settlements, disputes, transactional outbox relay                                             | Atomic conditional escrow/payout updates & single canonical trigger fixed (`W2-08`); Prisma transactional outbox (`outbox_events`, 15 enqueue sites, fail-loud `KafkaService.send`) hardened (`P0-OUT-3`); observability metrics backlog |
+| `seller-service`         | `:8021` Fastify / Postgres (`seller_db`)                           | Storefronts, staff RBAC, system settings                                                    | Dev login disabled in prod + fail-closed HS256 signing key (`W2-06`), transactional onboarding (`W2-28`); outbox backlog: `kafka/producer.ts` swallows publish errors and drops when disconnected |
+| `commission-service`     | `:8022` Fastify / Postgres (`commission_db`)                       | Order commission rules & accrual, transactional outbox relay, prod fail-closed rules, non-root `USER node` Dockerfile   | Verified hardened (`W2-09`, `W2-20`, `W2-28`); Drizzle transactional outbox + fail-loud producer (`P0-OUT-2`); observability metrics backlog |
 | `payout-service`         | `:8023` NestJS/Fastify / Postgres (`payout_db`)                    | Double-entry ledger + Debezium CDC `outbox_events`                                          | Verified hardened (`W2-10`)                                                                                                                      |
 | `fraud-service`          | `:8024` Python FastAPI / Postgres + MLflow + Redis                 | IsolationForest + rules engine + State Redis replay + `asyncio.to_thread` retrain           | Verified hardened (`W2-12`, `W2-22`)                                                                                                             |
 | `recommendation-service` | `:8008` Python FastAPI / Postgres pgvector + Celery + MLflow       | Hybrid recommenders, PgBouncer `statement_cache_size=0`, Redis 3s timeouts, `seek()`        | Verified hardened (`W2-12`, `W2-22`)                                                                                                             |
@@ -82,6 +82,7 @@ Run `pnpm --filter @repo/kafka test` (and `pnpm test` / `go test -race ./...` / 
 3. `outbox-cdc-consistency.test.ts` — Debezium RF=3 offsets, `acks=all`, idempotence, 10s WAL heartbeat, `filtered` pub, `x-event-id` header, K8s `larekmart-secrets` + probes, polling header parity, and symmetrical Alertmanager rules.
 4. `architecture-governance.test.ts` — 36/36 K8s Deployments have resources/probes/non-root `securityContext`, API Gateway HA/probes, PgBouncer-to-Postgres connection budget math (`244 <= 250 <= 300 - 40`), zero direct service-to-service HTTP calls, and workspace ownership manifests.
 5. `packages/monitoring/tests/metrics-cardinality.test.ts` — `normalizeMetricRoute()` prevents Prometheus TSDB cardinality explosion across all backend services.
+6. `packages/kafka/tests/outbox.test.ts` + `apps/commission-service/tests/commission-outbox.test.ts` + `apps/vendor-service/tests/vendor-outbox.test.ts` — shared outbox envelope/partition-key/lease/relay contracts (`P0-OUT-1`–`P0-OUT-3`).
 
 ## 4. Hyperscale (M1–M6) Surfaces
 

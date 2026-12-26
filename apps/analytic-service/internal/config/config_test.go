@@ -55,3 +55,43 @@ func TestConfigCustomEnv(t *testing.T) {
 		t.Errorf("expected batch size 2500, got %d", cfg.BatchSize)
 	}
 }
+
+func TestConfigDerivesPseudonymSecretFromInternalSecret(t *testing.T) {
+	t.Setenv("APP_ENV", "development")
+	t.Setenv("ANALYTICS_PSEUDONYM_SECRET", "")
+	t.Setenv("INTERNAL_SERVICE_SECRET", "unit-test-internal-secret")
+
+	cfg := Load()
+	if len(cfg.AnalyticsPseudonymSecret) != 64 {
+		t.Fatalf("expected derived 64-char sha256 hex pseudonym secret, got %q", cfg.AnalyticsPseudonymSecret)
+	}
+
+	t.Setenv("INTERNAL_SERVICE_SECRET", "another-internal-secret")
+	other := Load()
+	if other.AnalyticsPseudonymSecret == cfg.AnalyticsPseudonymSecret {
+		t.Fatalf("expected derived pseudonym secret to depend on internal secret")
+	}
+}
+
+func TestConfigExplicitPseudonymSecret(t *testing.T) {
+	t.Setenv("APP_ENV", "development")
+	t.Setenv("ANALYTICS_PSEUDONYM_SECRET", "explicit-dev-pseudonym-secret")
+
+	if got := Load().AnalyticsPseudonymSecret; got != "explicit-dev-pseudonym-secret" {
+		t.Fatalf("expected explicit pseudonym secret, got %q", got)
+	}
+}
+
+func TestValidateAnalyticsPseudonymSecret(t *testing.T) {
+	// Non-production and strong production secrets must be accepted.
+	ValidateAnalyticsPseudonymSecret("short", "development", "analytic-service")
+	ValidateAnalyticsPseudonymSecret("s3cure-high-entropy-pseudonym-key-1234", "production", "analytic-service")
+
+	// Weak/placeholder values in production must fail closed.
+	defer func() {
+		if recover() == nil {
+			t.Fatalf("expected production validation to panic on placeholder secret")
+		}
+	}()
+	ValidateAnalyticsPseudonymSecret("placeholder-secret-value", "production", "analytic-service")
+}
