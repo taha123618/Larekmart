@@ -45,8 +45,9 @@ figure is a design target; see `infrastructure/load-tests/README.md`.
   per-deployment env override, because switching every cache user at once would
   break any multi-key call whose keys lack a shared hash tag (see 1.5).
   Accepted stock shard settings (`REDIS_STOCK_SHARD_URLS`,
-  `REDIS_STOCK_SHARD_WEIGHTS`, `INVENTORY_QUOTA_CLAIM_TTL_SECONDS`) are visible
-  in the cell config and stay empty on purpose.
+  `REDIS_STOCK_SHARD_WEIGHTS`, `INVENTORY_QUOTA_CLAIM_TTL_SECONDS`) stay empty
+  in the **base** configmap (services outside cells keep the single-node path);
+  the cell overlays now set the shard URLs and weights — see §1.7.
 
 ### 1.5 Redis Cluster client support — fixed
 
@@ -70,6 +71,22 @@ figure is a design target; see `infrastructure/load-tests/README.md`.
 - **Now**: `cell-database.yaml` has PDBs for `cell-mongodb` (3 pods,
   `minAvailable: 2`) and `cell-pgbouncer` (2 pods, `minAvailable: 1`);
   `cell-cache.yaml` has one for `cell-redis-cache` (`minAvailable: 1`).
+
+### 1.7 Sharded stock gatekeeper enabled in cell overlays — static config
+
+- **Was**: `REDIS_STOCK_SHARD_URLS` was empty in both cell configmaps, so the
+  single-counter path ran everywhere.
+- **Now**: `infrastructure/kubernetes/cells/base/cell-cache.yaml` adds a second
+  independent primary `cell-redis-stock-shard-1` (StatefulSet + headless
+  Service, AOF everysec, `noeviction`, 10Gi PVC), and both cell overlays set
+  `REDIS_STOCK_SHARD_URLS` to `cell-redis-state-0` + `cell-redis-stock-shard-1-0`
+  with `REDIS_STOCK_SHARD_WEIGHTS: "1,1"`. The base configmap keeps the keys
+  empty so non-cell deployments retain the single-node path.
+- **Runtime validation**: `kubectl kustomize --load-restrictor LoadRestrictionsNone`
+  renders both overlays, but actual sharding behaviour (claim routing across
+  both primaries, shard failover) is `runtime-validation-required` until the
+  cells are deployed. The base-cell state Redis (`cell-redis-state`) is still
+  a single pod; in-cell HA for state Redis is covered by §2.1.
 
 ## 2. Open
 
@@ -113,15 +130,7 @@ figure is a design target; see `infrastructure/load-tests/README.md`.
   credentials in both deployments. A wrong value stops the pod from starting,
   and this change cannot be tested without a cluster (runtime-validation-required).
 
-### 2.3 Sharded gatekeeper is off in every environment
-
-- `REDIS_STOCK_SHARD_URLS` is empty in `.env.example`, the service
-  `.env.example`, and both cell configmaps, so the single-counter path runs.
-- **To enable**: run a second independent Redis primary per cell, set
-  `REDIS_STOCK_SHARD_URLS` to both URLs and matching `REDIS_STOCK_SHARD_WEIGHTS`.
-  Contacts are checked by `apps/inventory-service/tests/quota-claim-expiry.test.ts`.
-
-### 2.4 No live throughput or failover evidence
+### 2.3 No live throughput or failover evidence
 
 - `staged-benchmark.sh` stages are smoke 0.05, baseline 0.25, target 1.0,
   sustained 1.0; the default k6 run uses `SCALE_FACTOR=0.1` (~280 iteration

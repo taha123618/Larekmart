@@ -355,6 +355,309 @@ check(
   },
 );
 
+// 4c. SIEM telemetry closeout: in-cluster Loki, LogQL rules, WAF exporter, findings routing
+check(
+  "in-cluster Loki workload, ruler config and rule ConfigMap are wired",
+  () => {
+    const loki = readRepo(
+      "infrastructure/kubernetes/observability/logging/loki.yaml",
+    );
+    for (const token of [
+      "kind: ConfigMap",
+      "name: loki-config",
+      "kind: StatefulSet",
+      "grafana/loki:3.1.0",
+      "ruler:",
+      "alertmanager_url:",
+      "ruler_storage:",
+      "kind: NetworkPolicy",
+    ]) {
+      assert.ok(loki.includes(token), `logging/loki.yaml missing ${token}`);
+    }
+    const kustomization = readRepo(
+      "infrastructure/kubernetes/observability/logging/kustomization.yaml",
+    );
+    for (const token of ["loki.yaml", "loki-rules.yaml"]) {
+      assert.ok(
+        kustomization.includes(token),
+        `logging kustomization missing ${token}`,
+      );
+    }
+    const composeLoki = readRepo("infrastructure/observability/loki/loki.yml");
+    for (const token of ["ruler:", "ruler_storage:", "/etc/loki/rules"]) {
+      assert.ok(composeLoki.includes(token), `loki.yml missing ${token}`);
+    }
+    const compose = readRepo("docker-compose.observability.yml");
+    assert.ok(
+      compose.includes(
+        "./infrastructure/observability/loki/rules:/etc/loki/rules:ro",
+      ),
+      "observability compose missing Loki rules volume mount",
+    );
+  },
+);
+
+check(
+  "Loki security correlation rules stay in parity with the K8s ConfigMap",
+  () => {
+    const canonicalPath =
+      "infrastructure/observability/loki/rules/fake/security-correlation.yaml";
+    const canonical = readRepo(canonicalPath);
+    const alertNames = [...canonical.matchAll(/^\s*- alert:\s*(\S+)/gm)].map(
+      (m) => m[1],
+    );
+    assert.equal(alertNames.length, 7, "expected seven LogQL rules");
+    assert.ok(
+      canonical.includes("tier: security"),
+      "LogQL rules must carry tier: security",
+    );
+    const cm = readRepo(
+      "infrastructure/kubernetes/observability/logging/loki-rules.yaml",
+    );
+    const dataStart = cm.indexOf("security-correlation.yaml: |");
+    assert.ok(dataStart !== -1, "loki-rules ConfigMap missing rule data key");
+    const cmBody = cm
+      .slice(dataStart)
+      .split("\n")
+      .slice(1)
+      .map((line) => (line.startsWith("    ") ? line.slice(4) : line))
+      .filter((line) => line.trim() !== "" && !line.trim().startsWith("#"))
+      .join("\n")
+      .trim();
+    const canonicalBody = canonical
+      .split("\n")
+      .filter((line) => line.trim() !== "" && !line.trim().startsWith("#"))
+      .join("\n")
+      .trim();
+    assert.equal(
+      cmBody,
+      canonicalBody,
+      "loki-rules ConfigMap drifted from canonical security-correlation.yaml",
+    );
+    const siem = readRepo("docs/SECURITY-OPERATIONS-SIEM.md");
+    for (const name of alertNames) {
+      assert.ok(siem.includes(name), `SIEM doc missing LogQL rule ${name}`);
+    }
+  },
+);
+
+check(
+  "CloudWatch exporter for WAF metrics is wired across Compose, Prometheus, K8s, dashboards and IRSA",
+  () => {
+    const cfg = readRepo(
+      "infrastructure/observability/cloudwatch-exporter/config.yml",
+    );
+    for (const token of [
+      "aws_namespace: AWS/WAFV2",
+      "aws_metric_name: BlockedRequests",
+      "aws_metric_name: AllowedRequests",
+      "aws_dimensions: [WebACL, Rule, Region]",
+    ]) {
+      assert.ok(
+        cfg.includes(token),
+        `cloudwatch-exporter config missing ${token}`,
+      );
+    }
+    const compose = readRepo("docker-compose.observability.yml");
+    for (const token of [
+      "cloudwatch-exporter:",
+      "prom/cloudwatch-exporter:v0.18.0",
+      "infrastructure/observability/cloudwatch-exporter/config.yml",
+    ]) {
+      assert.ok(compose.includes(token), `compose missing ${token}`);
+    }
+    const prom = readRepo(
+      "infrastructure/observability/prometheus/prometheus.yml",
+    );
+    for (const token of [
+      "job_name: cloudwatch-exporter",
+      "cloudwatch-exporter:9106",
+    ]) {
+      assert.ok(prom.includes(token), `prometheus.yml missing ${token}`);
+    }
+    const k8s = readRepo(
+      "infrastructure/kubernetes/observability/monitoring/cloudwatch-exporter.yaml",
+    );
+    for (const token of [
+      "kind: ServiceAccount",
+      "eks.amazonaws.com/role-arn",
+      "larekmart-cloudwatch-exporter",
+      "kind: ServiceMonitor",
+      "release: kube-prometheus-stack",
+      "AWS_REGION",
+      "kind: NetworkPolicy",
+    ]) {
+      assert.ok(
+        k8s.includes(token),
+        `cloudwatch-exporter.yaml missing ${token}`,
+      );
+    }
+    assert.ok(
+      readRepo(
+        "infrastructure/kubernetes/observability/monitoring/kustomization.yaml",
+      ).includes("cloudwatch-exporter.yaml"),
+      "monitoring kustomization missing cloudwatch-exporter.yaml",
+    );
+    const dashboardJson = readRepo(
+      "infrastructure/observability/grafana/dashboards/security-posture.json",
+    );
+    const dashboardsYaml = readRepo(
+      "infrastructure/kubernetes/observability/monitoring/dashboards.yaml",
+    );
+    for (const [label, content] of [
+      ["security-posture.json", dashboardJson],
+      ["monitoring/dashboards.yaml", dashboardsYaml],
+    ]) {
+      assert.ok(
+        content.includes("sum(aws_wafv2_blocked_requests_sum) by (rule)"),
+        `${label} WAF panel not aligned to aws_wafv2_blocked_requests_sum`,
+      );
+    }
+    const irsa = readRepo(
+      "infrastructure/terraform/modules/security/cloudwatch-exporter-irsa.tf",
+    );
+    for (const token of [
+      "aws_iam_role",
+      "AssumeRoleWithWebIdentity",
+      "system:serviceaccount:observability:cloudwatch-exporter",
+      "cloudwatch:ListMetrics",
+      "larekmart-cloudwatch-exporter",
+      "cloudwatch_exporter_role_arn",
+    ]) {
+      assert.ok(
+        irsa.includes(token),
+        `cloudwatch-exporter-irsa.tf missing ${token}`,
+      );
+    }
+    assert.ok(
+      readRepo("infrastructure/terraform/main.tf").includes(
+        "enable_cloudwatch_exporter_irsa",
+      ),
+      "root main.tf not wiring enable_cloudwatch_exporter_irsa",
+    );
+    assert.ok(
+      readRepo("infrastructure/terraform/outputs.tf").includes(
+        "cloudwatch_exporter_role_arn",
+      ),
+      "root outputs missing cloudwatch_exporter_role_arn",
+    );
+  },
+);
+
+check(
+  "GuardDuty and Security Hub findings route via EventBridge to SNS with optional PagerDuty/Slack",
+  () => {
+    const tf = readRepo(
+      "infrastructure/terraform/modules/security/eventbridge-security-findings.tf",
+    );
+    for (const token of [
+      "aws_cloudwatch_event_rule",
+      '"aws.guardduty"',
+      "GuardDuty Finding",
+      '"aws.securityhub"',
+      "Security Hub Findings - Imported",
+      "Normalized",
+      "aws_sns_topic",
+      "aws_sns_topic_policy",
+      "aws:SourceAccount",
+      "aws:SourceArn",
+      "aws_sns_topic_subscription",
+      "aws_cloudwatch_event_connection",
+      "aws_cloudwatch_event_api_destination",
+      "https://events.pagerduty.com/v2/enqueue",
+      "events:InvokeApiDestination",
+      "input_transformer",
+      "security_findings_pagerduty_routing_key",
+      "security_findings_slack_webhook_url",
+    ]) {
+      assert.ok(
+        tf.includes(token),
+        `eventbridge-security-findings.tf missing ${token}`,
+      );
+    }
+    const secVars = readRepo(
+      "infrastructure/terraform/modules/security/variables.tf",
+    );
+    for (const token of [
+      'variable "enable_security_findings_routing"',
+      'variable "security_findings_min_severity"',
+      'variable "security_findings_pagerduty_routing_key"',
+      'variable "security_findings_slack_webhook_url"',
+    ]) {
+      assert.ok(secVars.includes(token), `security variables missing ${token}`);
+    }
+    const secOutputs = readRepo(
+      "infrastructure/terraform/modules/security/outputs.tf",
+    );
+    for (const token of [
+      "security_findings_topic_arn",
+      "security_findings_guardduty_rule_arn",
+      "security_findings_securityhub_rule_arn",
+    ]) {
+      assert.ok(
+        secOutputs.includes(token),
+        `security outputs missing ${token}`,
+      );
+    }
+    const rootMain = readRepo("infrastructure/terraform/main.tf");
+    assert.ok(
+      rootMain.includes("enable_security_findings_routing"),
+      "root main.tf not wiring findings routing",
+    );
+    const rootVars = readRepo("infrastructure/terraform/variables.tf");
+    assert.ok(
+      rootVars.includes('variable "security_findings_pagerduty_routing_key"'),
+      "root variables missing security_findings_pagerduty_routing_key",
+    );
+    assert.ok(
+      rootVars.includes('variable "security_findings_slack_webhook_url"'),
+      "root variables missing security_findings_slack_webhook_url",
+    );
+    assert.ok(
+      readRepo("infrastructure/terraform/outputs.tf").includes(
+        "security_findings_topic_arn",
+      ),
+      "root outputs missing security_findings_topic_arn",
+    );
+  },
+);
+
+check(
+  "cell overlays enable the sharded stock gatekeeper with a dedicated second shard",
+  () => {
+    const cache = readRepo(
+      "infrastructure/kubernetes/cells/base/cell-cache.yaml",
+    );
+    assert.ok(
+      cache.includes("name: cell-redis-stock-shard-1"),
+      "cell-cache.yaml missing cell-redis-stock-shard-1 StatefulSet/Service",
+    );
+    for (const cell of ["cell-a", "cell-b"]) {
+      const patch = readRepo(
+        `infrastructure/kubernetes/cells/overlays/${cell}/common-config-patch.yaml`,
+      );
+      assert.ok(
+        patch.includes("REDIS_STOCK_SHARD_URLS:"),
+        `${cell} common-config-patch missing REDIS_STOCK_SHARD_URLS`,
+      );
+      assert.ok(
+        patch.includes("cell-redis-stock-shard-1") &&
+          patch.includes(`larekmart-${cell}`),
+        `${cell} shard URL not scoped to ${cell}`,
+      );
+      assert.ok(
+        patch.includes("REDIS_STOCK_SHARD_WEIGHTS:"),
+        `${cell} common-config-patch missing REDIS_STOCK_SHARD_WEIGHTS`,
+      );
+    }
+    const gaps = readRepo("docs/HYPERSCALE-READINESS-GAPS.md");
+    assert.ok(
+      gaps.includes("Sharded stock gatekeeper enabled in cell overlays"),
+      "HYPERSCALE-READINESS-GAPS.md missing closed 1.7 entry",
+    );
+  },
+);
+
 // 5. Compliance framework matrix coverage
 check("compliance matrix covers PCI DSS v4.0, HIPAA, and NIST CSF 2.0", () => {
   const compliance = readRepo("docs/DEVSECOPS-ARCHITECTURE-AND-COMPLIANCE.md");

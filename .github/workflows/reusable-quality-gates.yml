@@ -285,3 +285,4 @@ jobs:
           node scripts/verify-hyperscale-evidence.mjs
           node scripts/verify-ci-governance.mjs
           node scripts/verify-enterprise-security.mjs
+          node scripts/verify-agent-standards.mjs

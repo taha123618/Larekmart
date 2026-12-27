@@ -377,9 +377,13 @@ Operational checks:
    `fields @timestamp, action, terminatingRuleId, httpRequest.uri, httpRequest.clientIp | filter action = "BLOCK" | sort @timestamp desc | limit 50`.
 3. Confirm `authorization` and `cookie` headers are redacted in stored events.
 4. Adjust `waf_log_retention_days` per compliance requirements and re-apply.
-5. Note: `aws_wafv2_blocked_requests_total` in the security dashboard has no
-   Prometheus exporter in this repository; use CloudWatch Logs Insights or add an
-   exporter before relying on that panel.
+5. WAF v2 metrics are exported to Prometheus by `cloudwatch-exporter`
+   (`infrastructure/observability/cloudwatch-exporter/config.yml`, Compose service,
+   K8s Deployment + ServiceMonitor + IRSA role `larekmart-cloudwatch-exporter`) as
+   `aws_wafv2_blocked_requests_sum` / `aws_wafv2_allowed_requests_sum`. Confirm the
+   scrape target is `UP` and dashboard panel "WAF Blocked Malicious Requests (by Rule)"
+   shows `rule` series; CloudWatch data lags up to ~10 minutes, so use range queries
+   (`runtime-validation-required` until the IRSA annotation carries the real account ID).
 
 See also: [THREAT-MODEL.md](./THREAT-MODEL.md) (TM-01, TM-02),
 [SECURITY-OPERATIONS-SIEM.md](./SECURITY-OPERATIONS-SIEM.md) § 2,

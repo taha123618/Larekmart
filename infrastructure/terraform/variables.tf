@@ -242,3 +242,41 @@ variable "backup_object_lock_retention_days" {
   type        = number
   default     = 30
 }
+
+variable "enable_cloudwatch_exporter_irsa" {
+  description = "Create the IRSA role assumed by the observability cloudwatch-exporter ServiceAccount for AWS WAF metric export"
+  type        = bool
+  default     = true
+}
+
+variable "enable_security_findings_routing" {
+  description = "Create EventBridge rules and SNS topic that route GuardDuty and Security Hub findings to incident responders"
+  type        = bool
+  default     = true
+}
+
+variable "security_findings_min_severity" {
+  description = "Minimum GuardDuty severity (0.1-10) and Security Hub normalized severity (0-100) routed by EventBridge"
+  type        = number
+  default     = 4
+}
+
+variable "security_findings_alert_email" {
+  description = "Optional email address subscribed to the security findings SNS topic"
+  type        = string
+  default     = ""
+}
+
+variable "security_findings_pagerduty_routing_key" {
+  description = "Optional PagerDuty Events API v2 routing key for direct GuardDuty/Security Hub dispatch"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "security_findings_slack_webhook_url" {
+  description = "Optional Slack incoming webhook URL for direct GuardDuty/Security Hub posting"
+  type        = string
+  default     = ""
+  sensitive   = true
+}

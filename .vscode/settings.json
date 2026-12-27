@@ -4,5 +4,11 @@
       "mode": "auto"
     }
   ],
-  "yaml.customTags": ["!reset", "!override"]
+  "yaml.customTags": ["!reset", "!override"],
+  "yaml.schemas": {
+    "kubernetes": [
+      "infrastructure/kubernetes/observability/logging/loki.yaml",
+      "infrastructure/kubernetes/observability/logging/promtail.yaml"
+    ]
+  }
 }

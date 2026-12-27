@@ -2,7 +2,7 @@
 
 This directory contains configuration files, alert rules, and dashboards for the Larekmart observability stack.
 
-> **Note**: The YAML and JSON files in this directory (`prometheus.yml`, `alerts.yml`, `alertmanager.yml`, `dashboards/*.json`, `loki.yml`, `promtail.yml`) are **application configuration files** for telemetry daemons, not raw Kubernetes API manifests. Do not pass them directly to `kubectl apply -f`. The one Kubernetes-ready bundle is `falco/` (`kustomization.yaml` renders the Falco DaemonSet, RBAC, Service and generated `falco-rules` ConfigMap); it is synced by Argo CD app `observability-security`. Kubernetes log shipping lives in `infrastructure/kubernetes/observability/logging/` (Promtail DaemonSet, Argo app `observability-logging`).
+> **Note**: The YAML and JSON files in this directory (`prometheus.yml`, `alerts.yml`, `alertmanager.yml`, `dashboards/*.json`, `loki.yml`, `promtail.yml`, `cloudwatch-exporter/config.yml`) are **application configuration files** for telemetry daemons, not raw Kubernetes API manifests. Do not pass them directly to `kubectl apply -f`. The one Kubernetes-ready bundle is `falco/` (`kustomization.yaml` renders the Falco DaemonSet, RBAC, Service and generated `falco-rules` ConfigMap); it is synced by Argo CD app `observability-security`. Kubernetes log shipping and the in-cluster Loki workload live in `infrastructure/kubernetes/observability/logging/` (Promtail DaemonSet, Loki StatefulSet, `loki-rules` ConfigMap, Argo app `observability-logging`); the `cloudwatch-exporter` Deployment/ServiceMonitor lives in `infrastructure/kubernetes/observability/monitoring/cloudwatch-exporter.yaml`.
 
 ---
 
@@ -14,8 +14,10 @@ This directory contains configuration files, alert rules, and dashboards for the
 - **`otel-collector/otel-collector-config.yml`**: OpenTelemetry Collector pipeline configuration with OTLP gRPC (`4317`) and HTTP (`4318`) receivers, memory limiter, batch processor, and Prometheus exporter.
 - **`grafana/dashboards/`**: Pre-built Grafana JSON dashboards (`infrastructure.json`, `service-health.json`).
 - **`grafana/provisioning/`**: Automated datasource and dashboard provider configurations.
-- **`loki/loki.yml`**: Loki log storage and chunk engine configuration.
+- **`loki/loki.yml`**: Loki log storage and chunk engine configuration, including the `ruler` (rules loaded from `/etc/loki/rules`, alerting to Alertmanager) and `ruler_storage` (local) blocks.
+- **`loki/rules/fake/security-correlation.yaml`**: Seven LogQL security correlation alert rules (credential stuffing, admin-route probing, authorization denials, Falco shell/IMDS/ransomware precursors, Kyverno admission denials), `tier: security`. Mirror parity with the `loki-rules` K8s ConfigMap is enforced by `scripts/verify-enterprise-security.mjs`.
 - **`promtail/promtail.yml`**: Log scraper and Docker log pipeline configurations (Compose).
+- **`cloudwatch-exporter/config.yml`**: prom/cloudwatch_exporter metric definitions for `AWS/WAFV2` `BlockedRequests`/`AllowedRequests` (`aws_wafv2_blocked_requests_sum`); scraped by Prometheus job `cloudwatch-exporter` and in-cluster via ServiceMonitor + IRSA role `larekmart-cloudwatch-exporter`.
 - **`falco/`**: `falco-rules.yaml` (12 runtime detection rules), `falco-daemonset.yaml` (Falco + `falco-exporter` sidecar scraping the gRPC unix socket and exposing `falco_events` on `:9376`), `falco-rbac.yaml`, `falco-service.yaml`, and `kustomization.yaml` (generates the `falco-rules` ConfigMap). Prometheus Operator scrapes `falco-exporter` through `infrastructure/kubernetes/observability/monitoring/falco-servicemonitor.yaml`.
 
 ---
@@ -38,6 +40,7 @@ Access services locally:
 - **Loki**: http://localhost:3100
 - **cAdvisor**: http://localhost:8087 (`--port=8087`, healthcheck `/healthz`)
 - **Kafka Exporter**: http://localhost:9308/metrics
+- **CloudWatch Exporter**: http://localhost:9106/metrics
 - **OTel Collector OTLP**: gRPC `localhost:4317` / HTTP `http://localhost:4318`
 
 ---

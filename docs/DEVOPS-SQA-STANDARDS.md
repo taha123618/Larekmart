@@ -475,3 +475,8 @@ experience.
   and `.agents/skills/testing/SKILL.md`. Those skills carry the commands,
   conventions, and pitfalls; this document carries the standards.
 - Run `pnpm skills:sync` after editing any skill so the mirrors stay in sync.
+- Run `pnpm verify:agent-standards` (`node scripts/verify-agent-standards.mjs`)
+  after changing these standards, the rules, or any skill. The same gate runs in
+  CI (`validate-infra`) and fails if the mandatory DevOps/SQA/AI standards,
+  workflows, response format, assessment-report deliverables, or the skill
+  mirrors drift.

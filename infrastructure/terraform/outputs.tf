@@ -117,3 +117,13 @@ output "backup_break_glass_role_arn" {
   description = "MFA-protected break-glass role ARN permitted to bypass backup Object Lock"
   value       = var.enable_media_bucket && var.enable_backup_bucket ? module.s3[0].backup_break_glass_role_arn : null
 }
+
+output "cloudwatch_exporter_role_arn" {
+  description = "IRSA role ARN assumed by the observability cloudwatch-exporter ServiceAccount"
+  value       = var.enable_cloudwatch_exporter_irsa ? module.security.cloudwatch_exporter_role_arn : null
+}
+
+output "security_findings_topic_arn" {
+  description = "SNS topic ARN receiving GuardDuty and Security Hub findings from EventBridge"
+  value       = module.security.security_findings_topic_arn
+}

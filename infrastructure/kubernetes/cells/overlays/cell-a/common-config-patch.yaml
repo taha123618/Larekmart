@@ -18,11 +18,11 @@ data:
   REDIS_STATE_SENTINELS: ""
   REDIS_STATE_SENTINEL_NAME: ""
 
-  # Physically sharded stock gatekeeper. Leave empty until the cell runs a
-  # second independent Redis primary; one URL or empty keeps the single-counter
-  # path. See docs/DATA-PLANE-SCALING.md.
-  REDIS_STOCK_SHARD_URLS: ""
-  REDIS_STOCK_SHARD_WEIGHTS: ""
+  # Physically sharded stock gatekeeper: two independent Redis primaries per
+  # cell (state Redis + dedicated stock-shard-1, see cell-cache.yaml). Equal
+  # weights split quota across both primaries. See docs/DATA-PLANE-SCALING.md.
+  REDIS_STOCK_SHARD_URLS: "redis://cell-redis-state-0.cell-redis-state.larekmart-cell-a.svc.cluster.local:6379,redis://cell-redis-stock-shard-1-0.cell-redis-stock-shard-1.larekmart-cell-a.svc.cluster.local:6379"
+  REDIS_STOCK_SHARD_WEIGHTS: "1,1"
   INVENTORY_QUOTA_CLAIM_TTL_SECONDS: "900"
 
   MYSQL_HOST: "cell-mysql.larekmart-cell-a.svc.cluster.local"

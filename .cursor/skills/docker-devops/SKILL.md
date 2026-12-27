@@ -16,6 +16,7 @@ This skill provides the authoritative reference for containerisation, orchestrat
 observability, CI/CD, secrets management, and disaster recovery in the Larekmart
 monorepo. Use it whenever you are:
 
+- Adding any new feature, service, workflow, or infrastructure change (this skill is mandatory for all such work)
 - Writing or modifying Dockerfiles
 - Working with Docker Compose (development or observability stacks)
 - Creating or updating Kubernetes manifests or Kustomize overlays
@@ -34,12 +35,17 @@ monorepo. Use it whenever you are:
 
 ## 0. Mandatory Pre-Change Analysis & Prioritized Assessment Plan
 
-Before making any infrastructure or deployment change:
+Every new feature, service, workflow, or infrastructure change **MUST** execute this workflow in order
+(full standards: `docs/DEVOPS-SQA-STANDARDS.md` Part A, steps 1–23). No step may be skipped.
 
-1. **Analyze the Entire Project First**: Inspect overall architecture, frontend/backend apps, DB schemas/migrations, APIs/third-party integrations, auth/RBAC, queues/background jobs, WebSockets, object storage, env/config, Docker/Compose, CI/CD, monitoring/logging, error handling, tests, security, docs, and `.agents/skills/*`.
-2. **Create a Prioritized Assessment Plan**: Document **Current State**, **Problems & Gaps** (SPOFs, missing probes/observability, scaling limits, manual steps, missing rollbacks), **Recommended Architecture**, and **Implementation Priorities** (`Critical`, `High`, `Medium`, `Low`, `Future`).
-3. **Evaluate Services & Features Operationally**: For each service, determine dependencies, DB/cache/queue/storage needs, CPU/memory expectations, failure scenarios, health/monitoring/alerting/security needs, rollback, and recovery—identifying traffic bottlenecks first.
-4. **Skill & Documentation Sync**: Ensure every DevOps skill includes Purpose, When to use/not use, Project-specific conventions, Commands, Required validation, Common pitfalls, and Troubleshooting steps, then sync with `pnpm skills:sync` and update `README.md` / `docs/ARCHITECTURE.md` / runbooks.
+1. **Analyze the Entire Project First**: Inspect overall project architecture, frontend/backend applications, services/modules, DB schemas/migrations, APIs/third-party integrations, auth/RBAC, queues/background jobs, WebSockets/real-time, file storage/external services, env/config, Docker/Compose, CI/CD, build/deployment, logging/monitoring, error handling/tests, security, dependency management, docs, `.agents/skills/*`, and existing manifests. Do not change infrastructure before understanding how the app works, communicates, stores data, and is deployed.
+2. **Code and Infrastructure Evaluation**: Review codebase structure, build config, dependency management, env/config consistency, resource usage, DB access patterns, API performance, queue/job architecture, caching, storage handling, error handling, logging strategy, security practices, container/Kubernetes/deployment readiness, scalability, reliability, and operational complexity. Identify technical debt, infrastructure risks, deployment blockers, production failure scenarios, resource bottlenecks, security concerns, and configuration drift.
+3. **Create a Prioritized Assessment Plan**: Separate **Current State** (architecture, infrastructure, deployment, containerization, CI/CD, monitoring, logging, security, scaling), **Problems & Gaps** (SPOFs, missing probes/observability, scaling limits, manual steps, missing rollbacks), **Recommended Architecture** (users -> CDN/DNS -> ingress/load balancer -> frontend/API/WebSocket services -> DB/Redis/queue/workers/object storage + observability stack — adapt to the real project, never force unnecessary services), and **Implementation Priorities** (`Critical`, `High`, `Medium`, `Low`, `Future`).
+4. **Evaluate Services & Features Operationally**: For each service, determine required infrastructure, internal/external dependencies, DB/cache/queue/storage needs, scaling and CPU/memory expectations, failure scenarios, health-check/monitoring/logging/alerting needs, security considerations, deployment/rollback/recovery strategy — identifying traffic bottlenecks first.
+5. **Execute the Mandatory Implementation Workflow**: Apply changes in order using the sections below — Docker & Compose (§2–§3), Kubernetes manifests/workloads/networking (§4, §11), autoscaling & HA (§5), Prometheus (§6), Grafana (§7), Alertmanager alerting (§18), centralized logging (§19), OpenTelemetry tracing (§20), CI/CD (§8), GitOps evaluation (§21), env & secrets (§9), DevSecOps review (§9, §11, `devsecops-standards` skill), backup/DR (§12, §17), performance & scalability (§15, §16), skills & documentation (§0.8, §24).
+6. **Final Validation**: Validate Dockerfiles, build required images, validate Compose, run the stack locally where practical, verify service-to-service communication, env config, tests/quality checks, DB migrations, queues/workers, WebSockets, K8s manifests, liveness/readiness/startup probes, autoscaling config, Prometheus scraping, Grafana dashboards, Alertmanager alerts (safely), centralized logging, CI/CD workflows, security/image scans, backup/restore where practical, rollback procedures, and production build behavior. Fix discovered issues and re-run all affected validations. Mark unexecuted runtime checks `runtime-validation-required` — never report them as passed.
+7. **Final Deliverables — DevOps, Kubernetes & Observability Assessment Report**: End every task with a concise report covering: overall project health; current architecture assessment; codebase evaluation; feature and service evaluation; infrastructure evaluation; Docker evaluation; Kubernetes readiness and implementation; CI/CD evaluation; Prometheus implementation; Grafana dashboards implemented; alerting strategy; logging and tracing implementation; security and DevSecOps findings; performance and scalability findings; reliability findings; backup and disaster-recovery assessment; technical debt; critical/high/medium/low priority issues; changes implemented; files modified; `.agents/skills/*` files created or updated; validation performed; remaining risks; recommended next steps.
+8. **Skill & Documentation Sync**: Ensure every DevOps skill includes Purpose, When to use/not use, Project-specific conventions, Commands, Required validation, Common pitfalls, and Troubleshooting steps, then sync with `pnpm skills:sync` and run `pnpm verify:agent-standards` (also part of CI `validate-infra`), and update `README.md`, `docs/ARCHITECTURE.md`, deployment/CI/CD/monitoring/runbook docs so a new developer or DevOps engineer can run, deploy, observe, scale, roll back, restore, and troubleshoot the platform.
 
 ---
 
@@ -673,6 +679,8 @@ For production Kubernetes deployments, use declarative GitOps to enforce environ
 
 Before advancing any feature or infrastructure change to staging or production, verify:
 
+- [ ] Pre-change analysis, code/infrastructure evaluation, prioritized assessment plan (`Current State`, `Problems & Gaps`, `Recommended Architecture`, `Critical` -> `Future`), and per-service operational evaluation documented (§0.1–§0.4).
+- [ ] Full DevOps workflow executed in order (§0.5); unexecuted runtime checks marked `runtime-validation-required`.
 - [ ] Multi-stage Dockerfile uses `turbo prune` and runs as non-root user (UID 1000).
 - [ ] Kubernetes manifests define explicit CPU/memory `requests` and `limits` based on profiling.
 - [ ] `livenessProbe`, `readinessProbe`, and `startupProbe` (where needed) are configured with sensible timeouts.
@@ -688,6 +696,7 @@ Before advancing any feature or infrastructure change to staging or production, 
 - [ ] Backup and disaster recovery procedures (RPO/RTO) are documented and verified.
 - [ ] Hyperscale gates pass: `verify-karpenter.sh`, `verify-capacity-budgets.mjs`, `verify-scaling-policies.mjs`, `verify-slo-and-chaos.mjs`, `verify-progressive-delivery.mjs`, `verify-benchmark-harness.mjs`, `verify-cells.mjs`, `verify-multi-region.mjs`, `verify-hyperscale-evidence.mjs`, `verify-ci-governance.mjs`.
 - [ ] Evidence artifacts are honest: unexecuted runtime checks are marked `runtime-validation-required` rather than reported as measured (`docs/HYPERSCALE-VALIDATION-EVIDENCE.md`).
+- [ ] Documentation, runbooks, and skills updated and synced (`pnpm skills:sync`); concise DevOps, Kubernetes & Observability Assessment Report delivered (§0.7).
 
 ---
 

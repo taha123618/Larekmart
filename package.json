@@ -44,6 +44,7 @@
     "verify:privacy-retention": "node scripts/verify-privacy-retention.mjs",
     "verify:vault-mtls": "node scripts/verify-vault-mtls-readiness.mjs",
     "verify:enterprise-security": "node scripts/verify-enterprise-security.mjs",
+    "verify:agent-standards": "node scripts/verify-agent-standards.mjs",
     "e2e": "pnpm --filter @repo/e2e test",
     "// db": "=== Database & Kafka ===",
     "dlq": "pnpm --filter @repo/kafka dlq",

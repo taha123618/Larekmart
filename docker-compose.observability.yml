@@ -178,6 +178,7 @@ services:
     command: -config.file=/etc/loki/local-config.yaml
     volumes:
       - ./infrastructure/observability/loki/loki.yml:/etc/loki/local-config.yaml:ro
+      - ./infrastructure/observability/loki/rules:/etc/loki/rules:ro
       - loki_data:/loki
     networks:
       - larekmart-network
@@ -254,6 +255,31 @@ services:
       - /:/rootfs:ro
     ports:
       - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:9100:9100"
+    networks:
+      - larekmart-network
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # CloudWatch Exporter — AWS WAF v2 blocked/allowed request metrics
+  # Exports aws_wafv2_blocked_requests_sum for the security-posture WAF panel.
+  # Requires AWS credentials with cloudwatch:ListMetrics/GetMetricStatistics;
+  # without them the exporter stays up but reports cloudwatch_exporter_scrape_error.
+  # ────────────────────────────────────────────────────────────────────────────
+  cloudwatch-exporter:
+    image: prom/cloudwatch-exporter:v0.18.0
+    container_name: larekmart-cloudwatch-exporter
+    deploy: *obs-light-deploy
+    restart: unless-stopped
+    command:
+      - "9106"
+      - /config/config.yml
+    environment:
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    ports:
+      - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:9106:9106"
+    volumes:
+      - ./infrastructure/observability/cloudwatch-exporter/config.yml:/config/config.yml:ro
     networks:
       - larekmart-network
 

@@ -14,3 +14,4 @@ resources:
   - blackbox-exporter.yaml
   - probes-uptime.yaml
   - falco-servicemonitor.yaml
+  - cloudwatch-exporter.yaml

@@ -247,7 +247,10 @@ Quality gates are blocking: `reusable-quality-gates.yml` and `ci.yml` must not
 use `continue-on-error: true` or `|| true` on required jobs. The
 `validate-infra` job runs `node scripts/verify-ci-governance.mjs`, which fails
 if any required context drifts from the workflow job names or a verification
-step is removed.
+step is removed. The same job runs `node scripts/verify-agent-standards.mjs`,
+which fails if the mandatory DevOps/SQA/AI standards in `AGENTS.md` /
+`docs/DEVOPS-SQA-STANDARDS.md` / `docs/AI-ENGINEERING-STANDARDS.md`, the
+canonical skills, the root rule mirrors, or the synced skill mirrors drift.
 
 ---
 

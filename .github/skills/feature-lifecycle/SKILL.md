@@ -132,13 +132,14 @@ Every feature service must integrate seamlessly across the monorepo ecosystem:
 
 ## Mandatory Engineering Roles & Feature Quality Gates
 
-Whenever introducing or refactoring any feature in the monorepo, the implementation must pass the following five senior engineering evaluation gates:
+Whenever introducing or refactoring any feature in the monorepo, the implementation must pass the following six senior engineering evaluation gates:
 
 ### 1. Senior DevOps Engineer & Cloud Infrastructure Architect Gate
 
 Load `.agents/skills/docker-devops/SKILL.md` before executing this gate:
 
-- [ ] **Pre-Change Analysis & Justification**: Entire scope analyzed first (architecture, DB, auth, queues, WebSockets, storage, env, Docker, CI/CD, observability); only justified infrastructure added with prioritized plan (`Critical` → `Future`) and per-service bottleneck/rollback/recovery evaluation.
+- [ ] **Pre-Change Analysis & Justification**: Entire scope analyzed first (architecture, DB, auth, queues, WebSockets, storage, env, Docker, CI/CD, observability); code/infrastructure and per-service operational evaluation completed; only justified infrastructure added with prioritized plan (`Critical` → `Future`).
+- [ ] **Full DevOps Workflow & Report**: Run all 23 steps of `docs/DEVOPS-SQA-STANDARDS.md` Part A in order and deliver the DevOps, Kubernetes & Observability Assessment Report (include it in the feature summary; mark unexecuted runtime checks `runtime-validation-required`).
 - [ ] **Containerization**: Multi-stage Dockerfile using `turbo prune`, minimal non-root base (`USER node` / UID 1000), `.dockerignore` properly configured, graceful shutdown on `SIGTERM`.
 - [ ] **Kubernetes Manifests**: Kustomize deployment manifest in `infrastructure/kubernetes/base/services/<feature>.yaml`, explicit CPU/memory `requests` and `limits`, `livenessProbe`, `readinessProbe`, and `startupProbe` configured.
 - [ ] **Resilience & Scaling**: Pod Disruption Budget (`PDB`) defined (`maxUnavailable: 1`), Horizontal Pod Autoscaler (`HPA`) configured, and KEDA `ScaledObject` defined if consuming from Kafka.
@@ -160,6 +161,7 @@ Load `.agents/skills/testing/SKILL.md` before executing this gate:
   - `pnpm check-types` reports 0 TypeScript compiler errors.
   - `pnpm format:check` and `pnpm lint` pass cleanly.
 - [ ] **Defect Classification**: Any discovered bugs are documented with severity (Critical, High, Medium, Low), reproduction steps, root cause, and regression tests.
+- [ ] **Full SQA Workflow & Report**: Run the SQA workflow in `docs/DEVOPS-SQA-STANDARDS.md` Part B in order (analyze -> QA strategy across all 15 testing types -> test architecture -> implement -> final validation) and deliver the QA Assessment Report (include it in the feature summary).
 
 ### 3. Senior Cybersecurity Engineer Gate
 
@@ -179,7 +181,17 @@ Load `.agents/skills/testing/SKILL.md` before executing this gate:
 - [ ] **Reproducibility & Registry**: Hyperparameters declared in `params.yaml`; model artifacts versioned in MLflow / MinIO with SHA-256 `.manifest.json`.
 - [ ] **Continuous Training (CT)**: Kubernetes `CronJob` in `retraining-cronjobs.yaml` and CI step in `.github/workflows/mlops-ct-pipeline.yml`. `pnpm audit:mlops` passes 100%.
 
-### 5. Senior DevSecOps Engineer Gate
+### 5. Senior AI Engineer Gate (for AI-Powered Features)
+
+Load `.agents/skills/ai-engineering-standards/SKILL.md` before executing this gate:
+
+- [ ] **Full AI Workflow & Response Format**: Execute Phases 1–5 of `docs/AI-ENGINEERING-STANDARDS.md` § 8 (Understand & Analyze -> Architecture & Planning -> Implementation -> Testing & Validation -> Production Readiness) and respond with the 10-section format ending with **Final Review** (mark unexecuted runtime/eval/load checks `runtime-validation-required`).
+- [ ] **Reuse & Architecture**: Existing auth/RBAC, DBs, services, and API contracts reused; AI logic modular and loosely coupled; multi-provider abstraction, model routing + intelligent fallback, caching/request deduplication, token/latency/cost optimization, and background workers (Kafka/BullMQ/Celery) for long-running tasks.
+- [ ] **Evaluation Before Production**: Measurable quality criteria defined before implementation; deterministic and model-based evaluation executed (unit/integration/E2E, RAG retrieval relevance/groundedness, hallucination detection, prompt/model regression, agent trajectory/tool execution, dataset benchmarks, human evaluation where appropriate; aligned with `docs/AI-EVALUATION-FRAMEWORK.md`).
+- [ ] **Responsible AI Security**: Prompt injection and indirect prompt injection defenses, least-privilege tool execution, input validation and output sanitization, tenant isolation, credentials via env only, no secrets/PII in logs, secure uploaded files/external data, audit logging.
+- [ ] **Observability & Production Readiness**: Metrics/logs/traces without secrets/PII (token usage, latency, cost, errors), docs updated (APIs, env vars, deployment, limitations), rollback/fallback verified; Python ML services pass `pnpm audit:mlops`.
+
+### 6. Senior DevSecOps Engineer Gate
 
 - [ ] **Container & K8s Hardening**: Non-root containers (`USER 1001`), `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`, `automountServiceAccountToken: false`, `NetworkPolicy`, and `PodDisruptionBudget`; full details in `.agents/skills/devsecops-standards/SKILL.md`.
 - [ ] **IaC & Image Security Scans**: `trivy config --exit-code 1` and `trivy image --exit-code 1 --severity CRITICAL` pass with 0 findings.

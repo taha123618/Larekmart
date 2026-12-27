@@ -395,6 +395,16 @@ scrape_configs:
       - target_label: __address__
         replacement: blackbox-exporter:9115
 
+  - job_name: cloudwatch-exporter
+    scrape_interval: 60s
+    scrape_timeout: 30s
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["cloudwatch-exporter:9106"]
+        labels:
+          service: cloudwatch-exporter
+          component: cloud-security
+
   - job_name: blackbox-tcp
     metrics_path: /probe
     params:

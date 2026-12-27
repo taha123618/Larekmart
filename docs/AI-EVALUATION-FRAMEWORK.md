@@ -6,7 +6,7 @@ The **AI Evaluation & Benchmark Framework** establishes standardized metrics, va
 
 Because Larekmart is a polyglot, event-driven monorepo (14 workspaces: 2 Next.js apps, 6 backend services, and 6 shared packages), autonomous AI agents must adhere to strict architectural boundaries, asynchronous Kafka conventions, polyglot persistence models, and TypeScript strictness standards.
 
-This document defines how AI coding agents are benchmarked, graded, and continuously aligned with repository standards.
+This document defines how AI coding agents are benchmarked, graded, and continuously aligned with repository standards. It operationalizes section 4 (AI Quality, Evaluation & Reliability) of [docs/AI-ENGINEERING-STANDARDS.md](./AI-ENGINEERING-STANDARDS.md); every AI feature change must also follow the 5-phase workflow and 10-section response format in that standard.
 
 ---
 
@@ -132,8 +132,9 @@ pnpm build
 pnpm lint
 pnpm format
 
-# 4. Multi-agent skill synchronization verification
+# 4. Multi-agent skill synchronization and standards drift verification
 pnpm run skills:sync
+pnpm run verify:agent-standards
 ```
 
 ---
@@ -143,5 +144,5 @@ pnpm run skills:sync
 When an agent discovers a new monorepo pattern, workflow optimization, or recurring pitfall:
 
 1. **Capture Knowledge**: Document the finding in the relevant workspace `.agents/skills/<skill-name>/SKILL.md`.
-2. **Propagate Customizations**: Run `pnpm run skills:sync` to reflect skills across `.cursor/`, `.claude/`, and `.gemini/`.
+2. **Propagate Customizations**: Run `pnpm run skills:sync` to reflect skills across `.cursor/`, `.claude/`, `.gemini/`, and `.github/`, then `pnpm verify:agent-standards` to confirm mirrors match.
 3. **Audit Transcripts**: Review AI interaction logs to identify common failures in boundary adherence or type checking.

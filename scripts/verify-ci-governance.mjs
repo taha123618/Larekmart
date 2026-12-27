@@ -163,6 +163,7 @@ check("validate-infra runs all hyperscale verification scripts", () => {
     "verify-cells.mjs",
     "verify-multi-region.mjs",
     "verify-hyperscale-evidence.mjs",
+    "verify-agent-standards.mjs",
   ];
   const validateStart = reusable.indexOf("validate-infra:");
   assert(validateStart !== -1, "validate-infra job missing");

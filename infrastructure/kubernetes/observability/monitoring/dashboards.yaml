@@ -618,8 +618,8 @@ data:
           "type": "timeseries",
           "targets": [
             {
-              "expr": "sum(rate(aws_wafv2_blocked_requests_total[5m])) by (rule_name)",
-              "legendFormat": "Rule: {{rule_name}}",
+              "expr": "sum(aws_wafv2_blocked_requests_sum) by (rule)",
+              "legendFormat": "Rule: {{rule}}",
               "refId": "A"
             }
           ]

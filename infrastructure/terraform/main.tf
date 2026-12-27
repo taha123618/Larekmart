@@ -55,6 +55,18 @@ module "security" {
 
   environment           = var.environment
   enable_cloudfront_waf = var.enable_cloudfront_waf
+
+  # CloudWatch exporter IRSA (WAF metric export to Prometheus)
+  enable_cloudwatch_exporter_irsa = var.enable_cloudwatch_exporter_irsa
+  oidc_provider_arn               = module.eks.oidc_provider_arn
+  oidc_provider_url               = module.eks.oidc_provider_url
+
+  # GuardDuty / Security Hub findings routing
+  enable_security_findings_routing        = var.enable_security_findings_routing
+  security_findings_min_severity          = var.security_findings_min_severity
+  security_findings_alert_email           = var.security_findings_alert_email
+  security_findings_pagerduty_routing_key = var.security_findings_pagerduty_routing_key
+  security_findings_slack_webhook_url     = var.security_findings_slack_webhook_url
 }
 
 module "karpenter" {
