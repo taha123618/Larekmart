@@ -56,15 +56,24 @@ function validatePayoutRequest(params: {
   const minThreshold = params.minPayoutThreshold ?? 50;
 
   if (params.requestedAmount < minThreshold) {
-    return { isValid: false, error: `Minimum payout withdrawal is $${minThreshold}.00` };
+    return {
+      isValid: false,
+      error: `Minimum payout withdrawal is $${minThreshold}.00`,
+    };
   }
   if (params.requestedAmount > params.availableBalance) {
-    return { isValid: false, error: "Requested amount exceeds available balance" };
+    return {
+      isValid: false,
+      error: "Requested amount exceeds available balance",
+    };
   }
   if (!params.bankAccount.iban.trim() || params.bankAccount.iban.length < 15) {
     return { isValid: false, error: "Invalid IBAN number" };
   }
-  if (!params.bankAccount.swiftCode.trim() || params.bankAccount.swiftCode.length < 8) {
+  if (
+    !params.bankAccount.swiftCode.trim() ||
+    params.bankAccount.swiftCode.length < 8
+  ) {
     return { isValid: false, error: "Invalid SWIFT/BIC code" };
   }
 
@@ -164,7 +173,9 @@ describe("Finance, Ledger & Settlement Lifecycle (Integration)", () => {
 
   it("calculates 7-day seller dispute rebuttal windows and escrow freeze protection", () => {
     const createdAt = new Date("2026-06-01T10:00:00Z");
-    const rebuttalDeadline = new Date(createdAt.getTime() + 7 * 24 * 60 * 60 * 1000); // 7 days later
+    const rebuttalDeadline = new Date(
+      createdAt.getTime() + 7 * 24 * 60 * 60 * 1000,
+    ); // 7 days later
 
     const testTimeActive = new Date("2026-06-03T10:00:00Z"); // 2 days in
     const remainingMs = rebuttalDeadline.getTime() - testTimeActive.getTime();
@@ -182,14 +193,19 @@ describe("Finance, Ledger & Settlement Lifecycle (Integration)", () => {
     // Rebuttal validation
     function validateRebuttal(statement: string) {
       if (!statement.trim() || statement.trim().length < 10) {
-        return { valid: false, error: "Rebuttal statement must be at least 10 characters long" };
+        return {
+          valid: false,
+          error: "Rebuttal statement must be at least 10 characters long",
+        };
       }
       return { valid: true };
     }
 
     expect(validateRebuttal("Short").valid).toBe(false);
     expect(
-      validateRebuttal("Delivered via DHL tracking #123456789 with customer signature").valid,
+      validateRebuttal(
+        "Delivered via DHL tracking #123456789 with customer signature",
+      ).valid,
     ).toBe(true);
   });
 });

@@ -62,7 +62,8 @@ export class TaxExemptionRepository {
     try {
       const db = getDb();
       return await db.select().from(taxExemptions);
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       return Array.from(this.inMemoryExemptions.values());
     }
   }
@@ -108,7 +109,8 @@ export class TaxExemptionRepository {
         .where(eq(taxExemptions.id, data.id))
         .limit(1);
       if (rows[0]) return rows[0];
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       // In-memory fallback
     }
 

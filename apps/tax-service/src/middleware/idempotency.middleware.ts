@@ -3,9 +3,11 @@ import {
   acquireIdempotencyLock,
   commitIdempotencyResponse,
   releaseIdempotencyLock,
+  computeRequestHash,
+  isRedisClientUsable,
   type IdempotentResponse,
 } from "@repo/redis";
-import { redis } from "../utils/redis.js";
+import { stateRedis } from "../utils/redis.js";
 
 export interface IdempotencyHandlerOptions {
   prefix?: string;
@@ -31,18 +33,20 @@ export async function executeWithIdempotency<T>(
     return reply.status(result.statusCode).send(result.data);
   }
 
-  // Gracefully pass through if Redis is disconnected
-  if (redis.client.status !== "ready" && redis.client.status !== "connect") {
+  // Gracefully pass through if State Redis is disconnected
+  if (!isRedisClientUsable(stateRedis.client)) {
     const result = await handler();
     return reply.status(result.statusCode).send(result.data);
   }
 
   const prefix = options.prefix ?? "tax:idemp:";
-  const redisKey = redis.keys.simple(`${prefix}${rawKey.trim()}`);
+  const redisKey = stateRedis.keys.simple(`${prefix}${rawKey.trim()}`);
+  const requestHash = computeRequestHash(request.body ?? {});
 
-  const lockResult = await acquireIdempotencyLock(redis.client, redisKey, {
+  const lockResult = await acquireIdempotencyLock(stateRedis.client, redisKey, {
     lockTtlMs: options.lockTtlMs ?? 10000,
     retentionTtlSec: options.retentionTtlSec ?? 86400,
+    requestHash,
   });
 
   if (lockResult.status === "replayed") {
@@ -55,12 +59,20 @@ export async function executeWithIdempotency<T>(
 
   if (lockResult.status === "conflict") {
     return reply.status(409).send({
-      message: "A mutation with this Idempotency-Key is currently in-flight",
+      message: lockResult.message,
       statusCode: 409,
       idempotencyKey: rawKey,
     });
   }
 
+  if (lockResult.status === "error") {
+    return reply.status(503).send({
+      message: "Idempotency service unavailable, please retry",
+      statusCode: 503,
+    });
+  }
+
+  const ownerToken = lockResult.ownerToken;
   try {
     const result = await handler();
 
@@ -70,16 +82,25 @@ export async function executeWithIdempotency<T>(
         body: result.data,
       };
 
-      await commitIdempotencyResponse(redis.client, redisKey, responsePayload, {
-        retentionTtlSec: options.retentionTtlSec ?? 86400,
-      });
+      await commitIdempotencyResponse(
+        stateRedis.client,
+        redisKey,
+        responsePayload,
+        {
+          retentionTtlSec: options.retentionTtlSec ?? 86400,
+          ownerToken,
+          requestHash,
+        },
+      );
     } else {
-      await releaseIdempotencyLock(redis.client, redisKey);
+      await releaseIdempotencyLock(stateRedis.client, redisKey, {
+        ownerToken,
+      });
     }
 
     return reply.status(result.statusCode).send(result.data);
   } catch (error: unknown) {
-    await releaseIdempotencyLock(redis.client, redisKey);
+    await releaseIdempotencyLock(stateRedis.client, redisKey, { ownerToken });
     if (
       error &&
       typeof error === "object" &&

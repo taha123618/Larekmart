@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BoundedStateMap } from "@repo/redis";
 
 export interface OrderLineItem {
   productId: string | number;
@@ -79,10 +80,22 @@ export const OrderAmendmentSchema = z.object({
   newValue: z.unknown(),
 });
 
-// In-memory operational ledger backed by order-level state for rapid fulfillment & amendment tracking
-const fulfillmentLedger = new Map<string, PartialFulfillmentRecord[]>();
-const backorderLedger = new Map<string, BackorderItemRecord[]>();
-const amendmentLedger = new Map<string, OrderAmendmentRecord[]>();
+// Bounded operational ledgers backed by Redis State plane (:6380) in non-test environments
+const fulfillmentLedger = new BoundedStateMap<
+  string,
+  PartialFulfillmentRecord[]
+>({
+  maxEntries: 5_000,
+  redisHashKey: "state:order:fulfillments",
+});
+const backorderLedger = new BoundedStateMap<string, BackorderItemRecord[]>({
+  maxEntries: 5_000,
+  redisHashKey: "state:order:backorders",
+});
+const amendmentLedger = new BoundedStateMap<string, OrderAmendmentRecord[]>({
+  maxEntries: 5_000,
+  redisHashKey: "state:order:amendments",
+});
 
 /**
  * Splits a multi-vendor order into seller-scoped sub-orders with proportional tax and shipping.
@@ -93,7 +106,12 @@ export function splitOrderBySeller(params: {
   totalShipping?: number;
   defaultSellerId?: string;
 }): SellerOrderSplit[] {
-  const { items, totalTax = 0, totalShipping = 0, defaultSellerId = "platform" } = params;
+  const {
+    items,
+    totalTax = 0,
+    totalShipping = 0,
+    defaultSellerId = "platform",
+  } = params;
   const groups = new Map<string, OrderLineItem[]>();
 
   let totalMerchandise = 0;
@@ -114,7 +132,9 @@ export function splitOrderBySeller(params: {
     const ratio = totalMerchandise > 0 ? subtotal / totalMerchandise : 0;
     const proportionalTax = Number((totalTax * ratio).toFixed(2));
     const proportionalShipping = Number((totalShipping * ratio).toFixed(2));
-    const total = Number((subtotal + proportionalTax + proportionalShipping).toFixed(2));
+    const total = Number(
+      (subtotal + proportionalTax + proportionalShipping).toFixed(2),
+    );
 
     splits.push({
       sellerId,
@@ -162,7 +182,9 @@ export function recordPartialFulfillment(params: {
       (oi) => String(oi.productId) === String(item.productId),
     );
     if (!ordered) {
-      throw new Error(`Product ${item.productId} does not belong to order ${params.orderId}`);
+      throw new Error(
+        `Product ${item.productId} does not belong to order ${params.orderId}`,
+      );
     }
     const alreadyFulfilled = fulfilledByProduct.get(item.productId) ?? 0;
     if (alreadyFulfilled + item.quantityFulfilled > ordered.quantity) {
@@ -170,7 +192,10 @@ export function recordPartialFulfillment(params: {
         `Fulfillment quantity (${alreadyFulfilled + item.quantityFulfilled}) exceeds ordered quantity (${ordered.quantity}) for product ${item.productId}`,
       );
     }
-    fulfilledByProduct.set(item.productId, alreadyFulfilled + item.quantityFulfilled);
+    fulfilledByProduct.set(
+      item.productId,
+      alreadyFulfilled + item.quantityFulfilled,
+    );
   }
 
   const record: PartialFulfillmentRecord = {
@@ -186,7 +211,10 @@ export function recordPartialFulfillment(params: {
   existing.push(record);
   fulfillmentLedger.set(params.orderId, existing);
 
-  const totalOrderedUnits = params.orderItems.reduce((sum, i) => sum + i.quantity, 0);
+  const totalOrderedUnits = params.orderItems.reduce(
+    (sum, i) => sum + i.quantity,
+    0,
+  );
   const totalFulfilledUnits = Array.from(fulfilledByProduct.values()).reduce(
     (sum, q) => sum + q,
     0,
@@ -242,8 +270,16 @@ export function recordOrderAmendment(params: {
   previousValue: unknown;
   newValue: unknown;
 }): OrderAmendmentRecord {
-  const lockedStatuses = new Set(["shipped", "delivered", "cancelled", "refunded"]);
-  if (params.type !== "ORDER_NOTE" && lockedStatuses.has(params.currentStatus.toLowerCase())) {
+  const lockedStatuses = new Set([
+    "shipped",
+    "delivered",
+    "cancelled",
+    "refunded",
+  ]);
+  if (
+    params.type !== "ORDER_NOTE" &&
+    lockedStatuses.has(params.currentStatus.toLowerCase())
+  ) {
     throw new Error(
       `Cannot apply ${params.type} amendment when order status is ${params.currentStatus}`,
     );
@@ -270,6 +306,8 @@ export function getOrderAmendments(orderId: string): OrderAmendmentRecord[] {
   return amendmentLedger.get(orderId) ?? [];
 }
 
-export function getOrderFulfillments(orderId: string): PartialFulfillmentRecord[] {
+export function getOrderFulfillments(
+  orderId: string,
+): PartialFulfillmentRecord[] {
   return fulfillmentLedger.get(orderId) ?? [];
 }

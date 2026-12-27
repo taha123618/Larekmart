@@ -466,7 +466,8 @@ const SingleUserPage = async ({
                     <div className="flex items-center gap-3">
                       <Badge
                         variant={
-                          order.status === "success" || order.status === "delivered"
+                          order.status === "success" ||
+                          order.status === "delivered"
                             ? "default"
                             : "secondary"
                         }

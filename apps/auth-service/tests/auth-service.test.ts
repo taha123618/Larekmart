@@ -8,6 +8,7 @@ import {
   handleSellerSuspendedEvent,
   handleDelegationGrantedEvent,
   handleDelegationRevokedEvent,
+  handleUserDeletionRequestedEvent,
 } from "../src/consumer.js";
 import { GATEWAY_HEADERS, UserFormSchema } from "@repo/types";
 
@@ -343,6 +344,53 @@ async function runAuthServiceTests(): Promise<void> {
     assert.equal(missingTarget, false);
     console.log(
       "  ✓ Missing user ID payloads handled gracefully without throwing",
+    );
+
+    // 5F: user.deletion_requested deletes the Clerk identity (authUserId only)
+    const deletedClerkIds: string[] = [];
+    const deletionMockClient = {
+      users: {
+        deleteUser: async (userId: string) => {
+          if (userId === "user_already_gone") {
+            throw Object.assign(new Error("Not found"), { status: 404 });
+          }
+          deletedClerkIds.push(userId);
+          return { id: userId };
+        },
+      },
+    } as any;
+
+    const deletionHandled = await handleUserDeletionRequestedEvent(
+      {
+        authUserId: "user_clerk_delete_1",
+        userId: "internal-uuid-never-forwarded",
+        data: { authUserId: "user_clerk_delete_1" },
+      },
+      deletionMockClient,
+    );
+    assert.equal(deletionHandled, true);
+    assert.deepEqual(deletedClerkIds, ["user_clerk_delete_1"]);
+    console.log(
+      "  ✓ user.deletion_requested deletes Clerk identity using authUserId only",
+    );
+
+    const alreadyDeleted = await handleUserDeletionRequestedEvent(
+      { authUserId: "user_already_gone" },
+      deletionMockClient,
+    );
+    assert.equal(alreadyDeleted, true);
+    console.log(
+      "  ✓ Clerk 404 on deletion treated as idempotent success",
+    );
+
+    const missingAuthUserId = await handleUserDeletionRequestedEvent(
+      { userId: "internal-uuid-only" },
+      deletionMockClient,
+    );
+    assert.equal(missingAuthUserId, false);
+    assert.equal(deletedClerkIds.length, 1);
+    console.log(
+      "  ✓ Missing authUserId is not forwarded to Clerk",
     );
 
     console.log("\n==================================================");

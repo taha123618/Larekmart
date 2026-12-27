@@ -7,7 +7,11 @@ import {
   taxCalculations,
 } from "../src/db/schema.js";
 import { jurisdictionRepository } from "../src/repositories/jurisdiction.repository.js";
-import { taxRuleRepository } from "../src/repositories/tax-rule.repository.js";
+import {
+  buildTaxRulesCacheKey,
+  bumpTaxRulesCacheVersion,
+  taxRuleRepository,
+} from "../src/repositories/tax-rule.repository.js";
 import { taxCategoryRepository } from "../src/repositories/tax-category.repository.js";
 import { taxService } from "../src/services/tax.service.js";
 import { redis } from "../src/utils/redis.js";
@@ -86,10 +90,10 @@ async function runTaxConcurrencyAndIdempotencyTests() {
   assert.equal(parsedCachedJurs.length, matchedJurs1.length);
   console.log("  ✓ Jurisdictions lookup successfully cached in Redis");
 
-  // 2. Tax rules caching
+  // 2. Tax rules caching (O(1) namespace-versioned key)
   const jurIds = matchedJurs1.map((j) => j.id).sort();
   const catIds = ["cat_standard", "cat_clothing"].sort();
-  const rulesCacheKey = `tax:v1:rules:${jurIds.join(",")}:${catIds.join(",")}`;
+  const rulesCacheKey = await buildTaxRulesCacheKey(jurIds, catIds);
   await redis.client.del(rulesCacheKey);
 
   const rules1 = await taxRuleRepository.findActiveMatchingRules(
@@ -100,7 +104,16 @@ async function runTaxConcurrencyAndIdempotencyTests() {
 
   const cachedRules = await redis.client.get(rulesCacheKey);
   assert.ok(cachedRules, "Matched tax rules must be cached in Redis");
-  console.log("  ✓ Tax rules lookup successfully cached in Redis");
+  await bumpTaxRulesCacheVersion();
+  const nextRulesCacheKey = await buildTaxRulesCacheKey(jurIds, catIds);
+  assert.notEqual(
+    nextRulesCacheKey,
+    rulesCacheKey,
+    "O(1) namespace bump must rotate tax rules cache key without blocking KEYS *",
+  );
+  console.log(
+    "  ✓ Tax rules lookup cached & O(1) namespace invalidation verified",
+  );
 
   // ────────────────────────────────────────────────────────────
   // Test 3: Batch Category Resolution via inArray

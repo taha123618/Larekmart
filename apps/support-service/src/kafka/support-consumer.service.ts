@@ -35,7 +35,7 @@ export class SupportConsumerService implements OnModuleInit, OnModuleDestroy {
   constructor(
     @Inject(forwardRef(() => TicketsService))
     private readonly ticketsService: TicketsService,
-  ) {}
+  ) { }
 
   async onModuleInit(): Promise<void> {
     if (env.NODE_ENV === "test") {
@@ -81,6 +81,20 @@ export class SupportConsumerService implements OnModuleInit, OnModuleDestroy {
             await this.handleChatMessageReported(payload);
           },
         },
+        {
+          topicName: "user.deleted",
+          topicHandler: async (message) => {
+            const payload = unwrapPayload(message);
+            await this.handleUserDeletion(payload);
+          },
+        },
+        {
+          topicName: "user.deletion_requested",
+          topicHandler: async (message) => {
+            const payload = unwrapPayload(message);
+            await this.handleUserDeletion(payload);
+          },
+        },
       ]);
 
       this.logger.log(
@@ -110,8 +124,8 @@ export class SupportConsumerService implements OnModuleInit, OnModuleDestroy {
     const customerId = String(payload.customerId || payload.userId || "");
     const reason = String(
       payload.rejectionReason ||
-        payload.reason ||
-        "Return request rejected by seller or inspector",
+      payload.reason ||
+      "Return request rejected by seller or inspector",
     );
 
     if (!returnId && !orderId) return;
@@ -136,6 +150,7 @@ export class SupportConsumerService implements OnModuleInit, OnModuleDestroy {
         `Failed to auto-create ticket for return.rejected ${returnId}`,
         err,
       );
+      throw err;
     }
   }
 
@@ -174,6 +189,7 @@ export class SupportConsumerService implements OnModuleInit, OnModuleDestroy {
         `Failed to auto-create ticket for dispute.created ${disputeId}`,
         err,
       );
+      throw err;
     }
   }
 
@@ -205,6 +221,42 @@ export class SupportConsumerService implements OnModuleInit, OnModuleDestroy {
         `Failed to auto-create ticket for fraud.case.escalated ${caseId}`,
         err,
       );
+      throw err;
+    }
+  }
+
+  private async handleUserDeletion(
+    payload: Record<string, unknown>,
+  ): Promise<void> {
+    const data =
+      payload.data && typeof payload.data === "object"
+        ? (payload.data as Record<string, unknown>)
+        : {};
+    const identifiers = [
+      payload.authUserId,
+      data.authUserId,
+      payload.userId,
+      data.userId,
+      payload.id,
+    ].filter(
+      (id): id is string => typeof id === "string" && id.trim() !== "",
+    );
+
+    if (identifiers.length === 0) return;
+
+    this.logger.log("Processing user deletion event for support data");
+    try {
+      const result =
+        await this.ticketsService.anonymizeCustomerData(identifiers);
+      this.logger.log(
+        `Anonymized ${result.ticketsAnonymized} support tickets and ${result.messagesAnonymized} messages for deleted user`,
+      );
+    } catch (err) {
+      this.logger.error(
+        "Failed to anonymize support data for deleted user",
+        err,
+      );
+      throw err;
     }
   }
 
@@ -219,7 +271,9 @@ export class SupportConsumerService implements OnModuleInit, OnModuleDestroy {
 
     if (!messageId && !conversationId) return;
 
-    this.logger.log(`Processing chat.message.reported event for message ${messageId}`);
+    this.logger.log(
+      `Processing chat.message.reported event for message ${messageId}`,
+    );
     try {
       await this.ticketsService.createTicket(
         {
@@ -237,6 +291,7 @@ export class SupportConsumerService implements OnModuleInit, OnModuleDestroy {
         `Failed to auto-create ticket for chat.message.reported ${messageId}`,
         err,
       );
+      throw err;
     }
   }
 }

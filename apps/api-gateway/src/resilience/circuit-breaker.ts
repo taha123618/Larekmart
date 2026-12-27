@@ -343,6 +343,19 @@ export class CircuitBreaker {
   }
 
   /**
+   * Returns all services whose circuit breakers are currently OPEN.
+   */
+  public getOpenCircuits(): string[] {
+    const open: string[] = [];
+    for (const service of this.circuits.keys()) {
+      if (this.getState(service) === "OPEN") {
+        open.push(service);
+      }
+    }
+    return open;
+  }
+
+  /**
    * Reset circuit state (and optionally the metrics window) for one or all services.
    */
   public reset(service?: string): void {

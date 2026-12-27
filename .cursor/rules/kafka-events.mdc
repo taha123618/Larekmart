@@ -16,10 +16,10 @@ See `packages/kafka/AGENTS.md` and `docs/EVENT-DRIVEN-ARCHITECTURE.md`.
 - Subscriptions are declared as `[{ topicName, topicHandler }]` (single-message) or via
   `subscribeBatch([{ topicName, batchSize, topicHandler }])` (high-throughput micro-batches) —
   a topic appears once, and its handler must be idempotent-friendly and error-safe.
-- `subscribeBatch()` chunk-processes messages with automatic 2,000ms heartbeats to eliminate rebalance storms,
-  and routes individual poison pills to `<topic>.dlq` without stalling the batch.
-- `fromBeginning: true` is the current behavior; be aware replays re-deliver old
-  messages to new consumer groups.
+- `subscribeBatch()` chunk-processes messages with automatic heartbeats to eliminate rebalance storms,
+  and routes deterministic poison pills (`SyntaxError`, `ZodError`, `ValidationError`) to `<topic>.dlq` on attempt 1 without stalling the batch.
+- **Offset & DLQ durability:** Offsets NEVER advance until either the handler succeeds or `<topic>.dlq` persistence succeeds. Handlers MUST propagate retryable DB/external errors rather than swallowing them in `catch` blocks.
+- `fromBeginning` defaults to `false` (configurable per consumer/topic or via `KAFKA_FROM_BEGINNING=true`); backfill/read-model replay consumers opt in explicitly. All handlers must remain idempotent for at-least-once delivery.
 - **Topic naming:** `<entity>.<past-tense-event>` (`product.created`, `payment.successful`, `user.created`, `order.created`).
 - Changing a payload is a breaking contract change: update the producer, every
   consumer, `@repo/types`, and the docs together.

@@ -42,7 +42,7 @@
 - name: Allow Kubernetes node communication within VPC
   ufw:
     rule: allow
-    src: "10.0.0.0/16"
+    src: "{{ vpc_cidr | default('10.20.0.0/16') }}"
   when: "'k8s_nodes' in group_names"
 
 - name: Enable UFW firewall

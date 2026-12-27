@@ -104,18 +104,17 @@ async function runIdempotencyTests() {
       "5b. Testing crashed worker dangling lock recovery on client retry...",
     );
     const crashedKey = redis.keys.simple(`test:crashed:${Date.now()}`);
-    // Simulate a worker that crashed mid-flight 15 seconds ago (past the 10s strict threshold)
+    // Simulate a dangling in-progress record left without any Redis TTL
+    // (PTTL = -1) by a crashed worker.
     await redis.client.set(
       crashedKey,
       JSON.stringify({
         state: "IN_PROGRESS",
         createdAt: Date.now() - 15000,
       }),
-      "PX",
-      10000,
     );
 
-    // Client replays mutation: engine must detect expired/stale lease and reclaim lock atomically
+    // Client replays mutation: engine must detect the lapsed lease and reclaim atomically
     const lockReclaim = await acquireIdempotencyLock(redis.client, crashedKey, {
       lockTtlMs: 10000,
     });
@@ -125,6 +124,31 @@ async function runIdempotencyTests() {
       "Stale lock from crashed worker must be reclaimed rather than returning 409 conflict",
     );
     await releaseIdempotencyLock(redis.client, crashedKey);
+
+    // A live lease with an old createdAt (e.g. renewed by a long-running owner)
+    // must remain protected rather than being stolen based on createdAt age.
+    const liveRenewedKey = redis.keys.simple(`test:live-renewed:${Date.now()}`);
+    await redis.client.set(
+      liveRenewedKey,
+      JSON.stringify({
+        state: "IN_PROGRESS",
+        createdAt: Date.now() - 60000,
+        token: "live-owner-token",
+      }),
+      "PX",
+      10000,
+    );
+    const liveContender = await acquireIdempotencyLock(
+      redis.client,
+      liveRenewedKey,
+      { lockTtlMs: 10000 },
+    );
+    assert.equal(
+      liveContender.status,
+      "conflict",
+      "Live lease with an old createdAt must not be reclaimed",
+    );
+    await redis.client.del(liveRenewedKey);
     console.log(
       "   ✔ Stale lock from crashed worker successfully reclaimed on client retry",
     );

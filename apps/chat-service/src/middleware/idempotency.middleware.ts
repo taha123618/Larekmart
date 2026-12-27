@@ -12,7 +12,10 @@ export function getRedisClient(): Redis {
       lazyConnect: true,
     });
     redisClient.connect().catch((err) => {
-      console.warn("[ChatService:Redis] Failed to connect to Redis:", err.message);
+      console.warn(
+        "[ChatService:Redis] Failed to connect to Redis:",
+        err.message,
+      );
     });
   }
   return redisClient;
@@ -73,11 +76,15 @@ export async function idempotencyHook(
       if (reply.statusCode >= 200 && reply.statusCode < 300) {
         let serialized = "";
         try {
-          serialized = typeof payload === "string" ? payload : JSON.stringify(payload);
+          serialized =
+            typeof payload === "string" ? payload : JSON.stringify(payload);
           redis
             .set(
               `${lockKey}:response`,
-              JSON.stringify({ statusCode: reply.statusCode, data: JSON.parse(serialized) }),
+              JSON.stringify({
+                statusCode: reply.statusCode,
+                data: JSON.parse(serialized),
+              }),
               "EX",
               86400, // 24 hours retention
             )
@@ -89,6 +96,9 @@ export async function idempotencyHook(
     };
   } catch (err) {
     // If Redis is unreachable, fail-open to process request safely
-    console.warn("[ChatService:Idempotency] Redis error, bypassing lease:", err);
+    console.warn(
+      "[ChatService:Idempotency] Redis error, bypassing lease:",
+      err,
+    );
   }
 }

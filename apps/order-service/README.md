@@ -125,3 +125,16 @@ pnpm --filter order-service check-types
 # Execute standalone test suites (Security, Saga, Outbox, Sharding, Idempotency, Chaos Resilience)
 pnpm --filter order-service test
 ```
+
+## Environment Variables (Hyperscale & Projection)
+
+See `.env.example` for defaults. Hyperscale-related variables:
+
+- `ORDER_SELLER_PROJECTION_ENABLED` — writes the seller-order projection for seller analytics and read paths (default `true`).
+- `ORDER_CLAIM_STALE_MS`, `ORDER_HTTP_IDEMPOTENCY_STALE_MS` — stale claim and HTTP idempotency thresholds.
+- `EARLY_ACK_CLAIM_LEASE_MS` — early-ack consumer claim lease.
+- `OUTBOX_BATCH_SIZE` — outbox relay batch size.
+- `MONGO_MAX_POOL_SIZE`, `MONGO_MIN_POOL_SIZE`, `MONGO_READ_PREFERENCE`, `MONGO_SYNC_INDEXES` — MongoDB pool and index-sync tuning.
+- `REDIS_KEY_PREFIX` — versioned Redis key namespace (default `order:v1:`).
+
+Data-plane scaling reference: [docs/DATA-PLANE-SCALING.md](../../docs/DATA-PLANE-SCALING.md).

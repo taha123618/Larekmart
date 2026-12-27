@@ -2,6 +2,8 @@
 
 Comprehensive catalog of all HTTP endpoints exposed by Larekmart backend services.
 
+API style: synchronous client traffic uses REST endpoints behind `api-gateway` (validated with Zod, documented below), while all cross-service integration is asynchronous via Kafka events. GraphQL is intentionally not used — see `docs/adr/0009-rest-and-kafka-over-graphql.md`.
+
 ## Service Ports & Protocols
 
 | Service                  | Port   | Framework              | Auth Guard                         | Owner                                                                     |
@@ -10,9 +12,10 @@ Comprehensive catalog of all HTTP endpoints exposed by Larekmart backend service
 | `order-service`          | `8001` | Fastify 5              | `shouldBeUser` / `shouldBeAdmin`   | Order Management & Analytics                                              |
 | `payment-service`        | `8002` | Hono 4                 | `shouldBeUser` / Webhook Signature | Stripe Checkout & Webhooks                                                |
 | `auth-service`           | `8003` | Express 5              | `shouldBeAdmin`                    | Admin User Management Proxy                                               |
-| `analytic-service`       | `8004` | Go 1.22 / Chi          | `shouldBeAdmin` / Internal Secret  | Analytics & KPI Aggregations                                              |
+| `analytic-service`       | `8004` | Go 1.27 / Chi          | `shouldBeAdmin` / Internal Secret  | Analytics & KPI Aggregations                                              |
 | `notification-service`   | `8005` | Go / Chi               | User token / public probes         | Notifications, WebSockets & delivery                                      |
 | `search-service`         | `8006` | Fastify 5              | Public search / `shouldBeAdmin`    | Product search, indexing & autocomplete                                   |
+| `user-service`           | `8012` | Fastify 5              | `shouldBeUser` / `shouldBeAdmin`   | Customer accounts, profiles, addresses, preferences, settings & export    |
 | `inventory-service`      | `8007` | Hono 4                 | `shouldBeUser` / `shouldBeAdmin`   | Stock, reservations & warehouse inventory                                 |
 | `recommendation-service` | `8008` | Python 3.12+ / FastAPI | Public / User telemetry            | AI recommendations, embeddings & interactions                             |
 | `media-service`          | `8013` | Hono 4                 | `shouldBeUser` / `shouldBeAdmin`   | Media uploads, storage, variants & lifecycle                              |
@@ -154,6 +157,16 @@ Comprehensive catalog of all HTTP endpoints exposed by Larekmart backend service
 
 - **Auth**: Admin (`shouldBeAdmin`)
 - **Response**: `OrderChartType[]` (6-month sales and revenue trends)
+
+### `GET /api/v1/admin/orders/reconciliation/status` (`GET /reconciliation/status`)
+
+- **Auth**: Admin (`shouldBeAdmin` via API Gateway `requireAdmin: true`)
+- **Response**: `{ timestamp, stuckPendingConfirmationOrders, confirmedMissingOutboxOrders, stuckRefundRequestedOrders, expiredEarlyAckClaims, orphanEarlyAcks, healthy }`
+
+### `POST /api/v1/admin/orders/reconciliation/sweep` (`POST /reconciliation/sweep`)
+
+- **Auth**: Admin (`shouldBeAdmin` via API Gateway `requireAdmin: true`)
+- **Response**: Executes an on-demand financial & checkout saga reconciliation sweep, returning `{ timestamp, repairedConfirmedOutboxCount, reconciledPendingOrdersCount, releasedExpiredAckClaimsCount, repairedStuckRefundsCount, orphanEarlyAcksDetected }`
 
 ### `GET /health`
 
@@ -332,7 +345,8 @@ Comprehensive catalog of all HTTP endpoints exposed by Larekmart backend service
 
 - **Auth**: Authenticated user
 - **Body**: `{ productId, variantId, warehouseId, quantity, referenceType, referenceId, expiresAt }`
-- **Side Effect**: Atomically moves available stock to reserved stock and emits `inventory.reserved`
+- **Response**: `201` `{ data: reservation }` when it runs synchronously (`?sync=true` or `ASYNC_INVENTORY_RESERVATIONS=false`); `202` `{ status: "ACCEPTED", referenceId, ... }` when the Redis claim is queued for the Kafka worker
+- **Side Effect**: Atomically moves available stock to reserved stock and emits `inventory.reserved`; `202` only claims stock in Redis and publishes `inventory.reservation.requested`
 
 ### `POST /api/v1/inventory/reservations/:id/confirm`
 
@@ -932,7 +946,7 @@ only a best-effort availability cache.
 ### `GET /health`, `GET /health/live`, `GET /health/ready`, `GET /metrics`
 
 - **Auth**: Public / Scraper
-- **Response**: Liveness probe, readiness probe (verifying PostgreSQL `larekmart_promotion_db` and Redis connectivity), and Prometheus metrics exposition.
+- **Response**: Liveness probe, readiness probe (verifying PostgreSQL `promotion_db` and Redis connectivity), and Prometheus metrics exposition.
 
 ---
 
@@ -1483,6 +1497,35 @@ All requests route through `api-gateway` on port `8080`.
 - **Auth**: Admin (`shouldBeAdmin`)
 - **Response**: `{ success: true, data: SupportAnalytics }` (total tickets, status/priority breakdown, team breakdown, SLA breach rate, resolution duration, agent workloads).
 
+### `POST /api/v1/support/ai/chat`
+
+- **Auth**: Public (rate-limited per identity at the gateway and in-service)
+- **Body**: `AiSupportMessageSchema` (`message`, `history?`, `orderId?`, `context?`, `conversationId?`)
+- **Response**: `{ success: true, data: AiSupportResponse }` (`answer`, `intent`, `confidence`, `sources?`, `canEscalate`, `suggestedAction?`, `provider?`, `model?`, `cached?`, `degraded?`, `promptVersion?`, `conversationId?`, `usage?`)
+- **Errors**: `429 AI_RATE_LIMITED` / `AI_QUOTA_EXCEEDED` with `Retry-After` header; `400 VALIDATION_ERROR` for schema violations.
+- **Behavior**: Safety screening (prompt-injection block) → KB retrieval → cache/single-flight → multi-provider LLM with fallback → output sanitization → graceful degradation to the deterministic knowledge base on any provider failure.
+
+### `POST /api/v1/support/ai/chat/stream`
+
+- **Auth**: Public (same limits as `/chat`)
+- **Body**: `AiSupportMessageSchema`
+- **Response**: `text/event-stream` with `data: <AiSupportStreamEvent>` frames:
+  - `{ type: "meta", conversationId, provider, model, intent, promptVersion }`
+  - `{ type: "delta", text }`
+  - `{ type: "done", response: AiSupportResponse }`
+  - `{ type: "error", code, message, retryAfterSeconds? }`
+- **Errors**: `429` JSON with `Retry-After` (or SSE `error` event if headers already flushed).
+
+### `GET /api/v1/admin/support/ai/metrics`
+
+- **Auth**: Admin (`AuthGuard` + `AdminGuard`; admin JWT at gateway)
+- **Response**: `{ success: true, data: AiSupportMetrics }` (totalInquiries, autoResolved, escalatedToTicket, autoResolutionRate, averageConfidence, intentBreakdown, providerBreakdown, totalTokens, estimatedCostUsd, recentInquiries with redacted queries).
+
+### `GET /api/v1/admin/support/ai/mlops/status`
+
+- **Auth**: Admin (`AuthGuard` + `AdminGuard`; admin JWT at gateway)
+- **Response**: `{ success: true, data: AiSupportMlopsStatus }` (service, modelVersion, driftStatus, totalInferences, averageLatencyMs, baselineConfidence, activeProviders, promptVersion, totalTokens, estimatedCostUsd, cacheHits).
+
 ---
 
 ## Chat Service (`apps/chat-service` :8026)
@@ -1567,6 +1610,28 @@ All requests route through `api-gateway` on port `8080`.
 
 ---
 
+## 20. User Service (`:8012`)
+
+Gateway prefix: `/api/v1/users` (all `/me` routes require a verified Clerk user token; `/admin/*` requires admin).
+
+### `GET /api/v1/users/me/export`
+
+- **Auth**: User (`shouldBeUser`)
+- **Response**: `200 OK` JSON attachment (`Content-Disposition: attachment; filename="larekmart-data-export-<authUserId>.json"`, `Cache-Control: no-store`) containing `exportedAt`, `regulation`, `format`, `scope` (`included` / `excluded` / `note`), `account`, `profile`, `addresses`, `preferences`, and `settings`. `404` when the account does not exist.
+- **Description**: GDPR Art. 15 (access) / Art. 20 (portability) self-service export of user-service-owned data. Fields are picked explicitly so internal-only columns never leak. Data owned by other services (orders, payments, cart, wishlist, reviews, support, chat, returns, analytics) is available via those services' authenticated APIs.
+
+### Account, Profile & Preferences
+
+- `GET | PATCH | DELETE /api/v1/users/me` — read/update account or request deletion (`DEACTIVATED` + `user.deletion_requested`).
+- `GET | PATCH /api/v1/users/me/profile` — customer profile.
+- `GET | POST /api/v1/users/me/addresses`, `GET | PATCH | DELETE /api/v1/users/me/addresses/:addressId` — saved addresses.
+- `GET | PATCH /api/v1/users/me/preferences` — locale, currency, marketing and notification preferences.
+- `GET | PATCH /api/v1/users/me/settings` — privacy and notification settings.
+- `GET /api/v1/users/admin/users`, `GET /api/v1/users/admin/users/:id`, `PATCH /api/v1/users/admin/users/:id/status` — admin user management.
+- `GET /health`, `GET /ready`, `GET /metrics` — probes and Prometheus metrics.
+
+---
+
 ## 21. API Gateway Administration (`:8080`)
 
 Centralized edge routing, operations, and dynamic runtime governance endpoints.
@@ -1647,6 +1712,14 @@ Centralized edge routing, operations, and dynamic runtime governance endpoints.
 - **Response**: `200 OK` with `{ success: true, message: string, data: CanaryProbeRun }`
 - **Description**: Triggers an immediate on-demand synthetic canary journey verification.
 
+### `POST /api/v1/telemetry/client-errors`
+
+- **Auth**: Public (rate limit: 30 requests/min per client IP)
+- **Body** (strict JSON, max 32 KB): `{ app: "client" | "admin" | "seller", message: string (1-1000), name?, stack?, componentStack?, digest?, path?, release?, occurredAt? }`
+- **Response**: `202 Accepted` with `{ success: true, requestId }`; `400 Bad Request` on schema violation; `413` when over 32 KB
+- **Side Effect**: Redacts bearer tokens/JWTs, logs structured `Client runtime error reported`, increments `gateway_client_errors_total{app,kind}`
+- **Description**: First-party browser error ingest used by storefront and admin error boundaries. See `docs/OBSERVABILITY.md` and `docs/runbooks/client-error-telemetry.md`.
+
 ---
 
 ## 14-Service Operational & Intelligence Extensions (v2.1)
@@ -1667,3 +1740,11 @@ Centralized edge routing, operations, and dynamic runtime governance endpoints.
 | `recommendation-service` | `POST /api/v1/recommendations/experiments`, `GET /api/v1/recommendations/experiments/{id}/assign`, `POST /api/v1/recommendations/experiments/{id}/attribution`, `GET /api/v1/recommendations/experiments/{id}/results`                         |
 | `notification-service`   | `FrequencyDigestManager` (hourly/daily caps, digest queue, retry visibility) in `internal/services/digest_frequency.go`                                                                                                                        |
 | `analytic-service`       | `GET /analytics/insights` (cohort retention, funnel conversion, seller profitability) in `internal/handlers/insights.go`; `GET/POST /analytics/unique-views` (Redis HyperLogLog unique viewer tracking) in `internal/handlers/unique_views.go` |
+
+## Gateway Topology Headers (Cells & Multi-Region)
+
+`api-gateway` resolves region routing before cell routing and strips all client-supplied topology headers (`x-cell-id`, `x-region`) on ingress. Downstream services receive only gateway-resolved values:
+
+- **`x-cell-id`** — injected when `CELLS_ENABLED=true` from the validated `CELL_ROUTING_TABLE` / `CELL_ROUTING_TABLE_PATH`; Prometheus records `gateway_cell_routed_requests_total{cell,service}` and cross-cell operations reconcile through the cell reconciler. See `docs/CELL-ARCHITECTURE.md`.
+- **`x-region`** — injected from the validated `REGION_ROUTING_TABLE` / `REGION_ROUTING_TABLE_PATH` (active-passive or opt-in active-active); Prometheus records `gateway_region_routed_requests_total{region,service,role,failover}`. See `docs/MULTI-REGION-DR.md`.
+- **Safety headers** — existing gateway headers (`x-request-id`, `x-force-primary` for LSN read-your-writes, verified identity headers) are unchanged; cell/region headers are never trusted from clients.

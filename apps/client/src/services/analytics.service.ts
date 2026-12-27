@@ -6,6 +6,7 @@
  * and live marketplace trust & scale metrics for storefront social proof.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import { getApiGatewayUrl } from "./gateway.service";
 
 export type CustomerInteractionType =
@@ -77,12 +78,15 @@ export async function trackCustomerInteraction(
     }
 
     // Fallback to fetch with keepalive
-    await fetch(`${gatewayUrl}/api/v1/recommendations/interactions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body,
-      keepalive: true,
-    });
+    await fetchWithTimeout(
+      `${gatewayUrl}/api/v1/recommendations/interactions`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        keepalive: true,
+      },
+    );
   } catch {
     // Non-blocking telemetry — never break client shopping UX
   }
@@ -95,9 +99,12 @@ export async function trackCustomerInteraction(
 export async function fetchMarketplaceTrustMetrics(): Promise<MarketplaceTrustMetrics> {
   try {
     const gatewayUrl = getApiGatewayUrl();
-    const res = await fetch(`${gatewayUrl}/api/v1/analytics/public`, {
-      next: { revalidate: 60 }, // 1 min cache
-    });
+    const res = await fetchWithTimeout(
+      `${gatewayUrl}/api/v1/analytics/public`,
+      {
+        next: { revalidate: 60 }, // 1 min cache
+      },
+    );
 
     if (res.ok) {
       const data = await res.json();
@@ -116,7 +123,7 @@ export async function fetchMarketplaceTrustMetrics(): Promise<MarketplaceTrustMe
     }
 
     // Secondary fallback: /api/v1/home
-    const fallbackRes = await fetch(`${gatewayUrl}/api/v1/home`, {
+    const fallbackRes = await fetchWithTimeout(`${gatewayUrl}/api/v1/home`, {
       next: { revalidate: 300 },
     });
 

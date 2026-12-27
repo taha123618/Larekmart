@@ -13,6 +13,7 @@ Stripe product sync driven by Kafka. It emits `payment.successful` after verifyi
 - `src/index.ts` — Hono server bootstrap, middleware, route mounting, health, test route.
 - `src/routes/` — session route, webhook route, operations route (`/api/v1/payments`).
 - `src/adapters/` — multi-provider payment adapters (`STRIPE`, `JAZZCASH`, `EASYPAISA`, `COD`) with constant-time HMAC verification.
+- `src/db/payment-ledger.store.ts` — durable PostgreSQL (`payment_db`) COD collection/remittance and batch reconciliation ledger with parameterized SQL, idempotent transaction keys (`Idempotency-Key` / SHA-256 fallback), `SELECT ... FOR UPDATE` row locking, and fail-closed production enforcement.
 - `src/services/` — batch payment reconciliation & COD collection/remittance lifecycle (`reconciliation-cod.service.ts`).
 - `src/middleware/` — auth middleware (`shouldBeUser`, `shouldBeAdmin`) built with
   `@hono/clerk-auth`.
@@ -87,3 +88,8 @@ Stripe product sync driven by Kafka. It emits `payment.successful` after verifyi
 - `pnpm --filter payment-service check-types`
 - `pnpm --filter payment-service build`
 - `pnpm --filter payment-service test` (SQA security/webhook suite + multi-provider/reconciliation/COD operations suite)
+
+## Hyperscale Notes
+
+- Durable PostgreSQL outbox/inbox state is tuned via `PAYMENT_DB_OUTBOX_LEASE_MS`, `PAYMENT_DB_OUTBOX_MAX_ATTEMPTS`, `PAYMENT_DB_OUTBOX_RETRY_DELAY_MS`, `PAYMENT_OUTBOX_POLL_INTERVAL_MS`, and `PAYMENT_WEBHOOK_INBOX_LEASE_MS`.
+- Provider timeouts and pooling use `STRIPE_TIMEOUT_MS`, `PG_POOL_MAX`, and the versioned `REDIS_KEY_PREFIX`. See `docs/DATA-PLANE-SCALING.md`.

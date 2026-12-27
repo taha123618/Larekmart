@@ -47,3 +47,9 @@ Follow Conventional Commits:
 - `fix(order-service): handle missing customer email in payment webhook`
 - `docs(architecture): update Kafka topic contracts`
 - `refactor(types): consolidate order schema types`
+
+## Environment & Hyperscale Verification Gates
+
+- Add new environment variables to the owning `.env.example` with safe code defaults; keep secret or optional overrides commented (`# KEY=`). Sync your local `.env` files append-only — never print or overwrite existing local secret values. `scripts/setup-env.js` only creates missing `.env` files and does not merge new keys.
+- After changing infrastructure, delivery, or hyperscale docs, run the M1–M6 static verification gates listed in `AGENTS.md § 4.7` (Karpenter, capacity budgets, scaling policies, SLO/chaos, progressive delivery, benchmark harness, cells, multi-region, evidence, CI governance).
+- If you change skills under `.agents/skills`, run `pnpm skills:sync` (or `node scripts/sync-skills.js`) so mirrors under `.cursor/skills`, `.claude/skills`, `.gemini/skills`, and `.github/skills` stay in sync.

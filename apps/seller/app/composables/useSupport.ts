@@ -55,7 +55,7 @@ export function useChatConversations(sellerId: MaybeRef<string>) {
     queryKey: computed(() => ["chat", "conversations", id.value]),
     queryFn: () =>
       apiFetch<PaginatedResponse<ChatConversation>>(
-        `/api/v1/chat/conversations?sellerId=${id.value}`
+        `/api/v1/chat/conversations?sellerId=${id.value}`,
       ),
     enabled: computed(() => !!id.value),
     refetchInterval: 10000, // poll every 10s as fallback
@@ -70,7 +70,7 @@ export function useChatMessages(conversationId: MaybeRef<string>) {
     queryKey: computed(() => ["chat", "messages", id.value]),
     queryFn: () =>
       apiFetch<PaginatedResponse<ChatMessage>>(
-        `/api/v1/chat/conversations/${id.value}/messages`
+        `/api/v1/chat/conversations/${id.value}/messages`,
       ),
     enabled: computed(() => !!id.value),
   });

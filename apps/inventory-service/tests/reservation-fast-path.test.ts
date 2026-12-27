@@ -80,7 +80,7 @@ async function runReservationFastPathTests(): Promise<void> {
       quantity: number;
     };
 
-    assert.equal(body1.status, "RESERVED");
+    assert.equal(body1.status, "ACCEPTED");
     assert.equal(body1.referenceId, refId1);
     assert.equal(body1.productId, testKey.productId);
     assert.equal(body1.variantId, testKey.variantId);

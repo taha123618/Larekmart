@@ -38,3 +38,7 @@ export async function checkDbHealth(): Promise<boolean> {
     return false;
   }
 }
+
+export async function closeDatabase(): Promise<void> {
+  await pool.end();
+}

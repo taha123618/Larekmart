@@ -104,7 +104,8 @@ export const orderOperationsRoute = async (fastify: FastifyInstance) => {
 
         order.status = result.isFullyFulfilled ? "shipped" : "processing";
         if (parsed.data.carrier) order.carrier = parsed.data.carrier;
-        if (parsed.data.trackingNumber) order.trackingNumber = parsed.data.trackingNumber;
+        if (parsed.data.trackingNumber)
+          order.trackingNumber = parsed.data.trackingNumber;
         await order.save();
 
         return reply.status(201).send(result);
@@ -121,7 +122,10 @@ export const orderOperationsRoute = async (fastify: FastifyInstance) => {
     { preHandler: shouldBeUser },
     async (request, reply) => {
       const { id } = request.params as { id: string };
-      return reply.send({ orderId: id, fulfillments: getOrderFulfillments(id) });
+      return reply.send({
+        orderId: id,
+        fulfillments: getOrderFulfillments(id),
+      });
     },
   );
 
@@ -137,7 +141,10 @@ export const orderOperationsRoute = async (fastify: FastifyInstance) => {
           issues: parsed.error.issues,
         });
       }
-      const created = registerBackorders({ orderId: id, items: parsed.data.items });
+      const created = registerBackorders({
+        orderId: id,
+        items: parsed.data.items,
+      });
       return reply.status(201).send({ orderId: id, backorders: created });
     },
   );

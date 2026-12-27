@@ -119,296 +119,287 @@ const AddProduct = () => {
             className="space-y-6"
             onSubmit={form.handleSubmit((data) => mutation.mutate(data))}
           >
-                <FormField
-                  control={form.control}
-                  name="name"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Name</FormLabel>
-                      <FormControl>
-                        <Input {...field} />
-                      </FormControl>
-                      <FormDescription>
-                        Enter the name of the product.
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="shortDescription"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Short Description</FormLabel>
-                      <FormControl>
-                        <Input {...field} />
-                      </FormControl>
-                      <FormDescription>
-                        Enter the short description of the product.
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="description"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Description</FormLabel>
-                      <FormControl>
-                        <Textarea {...field} />
-                      </FormControl>
-                      <FormDescription>
-                        Enter the description of the product.
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="price"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Price</FormLabel>
-                      <FormControl>
-                        <Input
-                          type="number"
-                          {...field}
-                          onChange={(e) =>
-                            field.onChange(Number(e.target.value))
-                          }
-                        />
-                      </FormControl>
-                      <FormDescription>
-                        Enter the price of the product.
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                {data && (
-                  <FormField
-                    control={form.control}
-                    name="categorySlug"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Category</FormLabel>
-                        <FormControl>
-                          <Select
-                            onValueChange={field.onChange}
-                            value={field.value}
-                          >
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select a category" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {data.map((cat: CategoryType) => (
-                                <SelectItem key={cat.id} value={cat.slug}>
-                                  {cat.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </FormControl>
-                        <FormDescription>
-                          Enter the category of the product.
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+            <FormField
+              control={form.control}
+              name="name"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Name</FormLabel>
+                  <FormControl>
+                    <Input {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    Enter the name of the product.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="shortDescription"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Short Description</FormLabel>
+                  <FormControl>
+                    <Input {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    Enter the short description of the product.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="description"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Description</FormLabel>
+                  <FormControl>
+                    <Textarea {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    Enter the description of the product.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="price"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Price</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="number"
+                      {...field}
+                      onChange={(e) => field.onChange(Number(e.target.value))}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    Enter the price of the product.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            {data && (
+              <FormField
+                control={form.control}
+                name="categorySlug"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Category</FormLabel>
+                    <FormControl>
+                      <Select
+                        onValueChange={field.onChange}
+                        value={field.value}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select a category" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {data.map((cat: CategoryType) => (
+                            <SelectItem key={cat.id} value={cat.slug}>
+                              {cat.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </FormControl>
+                    <FormDescription>
+                      Enter the category of the product.
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
                 )}
-                <FormField
-                  control={form.control}
-                  name="sizes"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Sizes</FormLabel>
-                      <FormControl>
-                        <div className="grid grid-cols-3 gap-4 my-2">
-                          {sizes.map((size) => (
-                            <div className="flex items-center gap-2" key={size}>
-                              <Checkbox
-                                id="size"
-                                checked={field.value?.includes(size)}
-                                onCheckedChange={(checked) => {
-                                  const currentValues = field.value || [];
-                                  if (checked) {
-                                    field.onChange([...currentValues, size]);
-                                  } else {
-                                    field.onChange(
-                                      currentValues.filter((v) => v !== size),
-                                    );
-                                  }
-                                }}
-                              />
-                              <label htmlFor="size" className="text-xs">
-                                {size}
-                              </label>
-                            </div>
-                          ))}
+              />
+            )}
+            <FormField
+              control={form.control}
+              name="sizes"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Sizes</FormLabel>
+                  <FormControl>
+                    <div className="grid grid-cols-3 gap-4 my-2">
+                      {sizes.map((size) => (
+                        <div className="flex items-center gap-2" key={size}>
+                          <Checkbox
+                            id="size"
+                            checked={field.value?.includes(size)}
+                            onCheckedChange={(checked) => {
+                              const currentValues = field.value || [];
+                              if (checked) {
+                                field.onChange([...currentValues, size]);
+                              } else {
+                                field.onChange(
+                                  currentValues.filter((v) => v !== size),
+                                );
+                              }
+                            }}
+                          />
+                          <label htmlFor="size" className="text-xs">
+                            {size}
+                          </label>
                         </div>
-                      </FormControl>
-                      <FormDescription>
-                        Select the available sizes for the product.
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="colors"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Colors</FormLabel>
-                      <FormControl>
-                        <div className="space-y-4">
-                          <div className="grid grid-cols-3 gap-4 my-2">
-                            {colors.map((color) => (
-                              <div
-                                className="flex items-center gap-2"
-                                key={color}
-                              >
-                                <Checkbox
-                                  id="color"
-                                  checked={field.value?.includes(color)}
-                                  onCheckedChange={(checked) => {
-                                    const currentValues = field.value || [];
-                                    if (checked) {
-                                      field.onChange([...currentValues, color]);
-                                    } else {
-                                      field.onChange(
-                                        currentValues.filter(
-                                          (v) => v !== color,
-                                        ),
-                                      );
-                                    }
-                                  }}
-                                />
-                                <label
-                                  htmlFor="color"
-                                  className="text-xs flex items-center gap-2"
-                                >
-                                  <div
-                                    className="w-2 h-2 rounded-full"
-                                    style={{ backgroundColor: color }}
-                                  />
-                                  {color}
-                                </label>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </FormControl>
-                      <FormDescription>
-                        Select the available colors for the product.
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="images"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Images</FormLabel>
-                      <FormControl>
-                        <div className="">
-                          {form.watch("colors")?.map((color) => (
-                            <div
-                              className="mb-4 flex items-center gap-4"
-                              key={color}
+                      ))}
+                    </div>
+                  </FormControl>
+                  <FormDescription>
+                    Select the available sizes for the product.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="colors"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Colors</FormLabel>
+                  <FormControl>
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-3 gap-4 my-2">
+                        {colors.map((color) => (
+                          <div className="flex items-center gap-2" key={color}>
+                            <Checkbox
+                              id="color"
+                              checked={field.value?.includes(color)}
+                              onCheckedChange={(checked) => {
+                                const currentValues = field.value || [];
+                                if (checked) {
+                                  field.onChange([...currentValues, color]);
+                                } else {
+                                  field.onChange(
+                                    currentValues.filter((v) => v !== color),
+                                  );
+                                }
+                              }}
+                            />
+                            <label
+                              htmlFor="color"
+                              className="text-xs flex items-center gap-2"
                             >
-                              <div className="flex items-center gap-2">
-                                <div
-                                  className="w-4 h-4 rounded-full"
-                                  style={{ backgroundColor: color }}
-                                />
-                                <span className="text-sm font-medium min-w-[80px]">
-                                  {color}:
-                                </span>
-                              </div>
-                              <Input
-                                type="file"
-                                accept="image/jpeg,image/png,image/webp"
-                                onChange={async (e) => {
-                                  const file = e.target.files?.[0];
-                                  if (file) {
-                                    // Client-side pre-checks only; media-service
-                                    // re-validates size, MIME, and magic bytes.
-                                    const MAX_SIZE_BYTES = 10 * 1024 * 1024;
-                                    if (file.size > MAX_SIZE_BYTES) {
-                                      toast.error(
-                                        "Image file size exceeds the 10MB limit!",
-                                      );
-                                      e.target.value = "";
-                                      return;
-                                    }
-                                    const ALLOWED_MIME_TYPES = [
-                                      "image/jpeg",
-                                      "image/png",
-                                      "image/webp",
-                                    ];
-                                    if (
-                                      !ALLOWED_MIME_TYPES.includes(file.type)
-                                    ) {
-                                      toast.error(
-                                        "Only JPEG, PNG, and WebP images are permitted!",
-                                      );
-                                      e.target.value = "";
-                                      return;
-                                    }
-
-                                    try {
-                                      // Presigned direct-to-storage upload via
-                                      // media-service; returns a mediaId that the
-                                      // product references instead of a URL.
-                                      const mediaId = await uploadProductImage(
-                                        file,
-                                        draftOwnerId,
-                                        getToken,
-                                      );
-                                      const currentImages =
-                                        form.getValues("images") || {};
-                                      form.setValue("images", {
-                                        ...currentImages,
-                                        [color]: mediaId,
-                                      });
-                                      toast.success(
-                                        "Image uploaded — processing variants in background",
-                                      );
-                                    } catch (error) {
-                                      console.log(error);
-                                      toast.error(
-                                        error instanceof Error
-                                          ? error.message
-                                          : "Upload failed!",
-                                      );
-                                    }
-                                  }
-                                }}
+                              <div
+                                className="w-2 h-2 rounded-full"
+                                style={{ backgroundColor: color }}
                               />
-                              {field.value?.[color] ? (
-                                <span className="text-green-600 text-sm">
-                                  Uploaded ✓
-                                </span>
-                              ) : (
-                                <span className="text-red-600 text-sm">
-                                  Image required
-                                </span>
-                              )}
-                            </div>
-                          ))}
+                              {color}
+                            </label>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </FormControl>
+                  <FormDescription>
+                    Select the available colors for the product.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="images"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Images</FormLabel>
+                  <FormControl>
+                    <div className="">
+                      {form.watch("colors")?.map((color) => (
+                        <div
+                          className="mb-4 flex items-center gap-4"
+                          key={color}
+                        >
+                          <div className="flex items-center gap-2">
+                            <div
+                              className="w-4 h-4 rounded-full"
+                              style={{ backgroundColor: color }}
+                            />
+                            <span className="text-sm font-medium min-w-[80px]">
+                              {color}:
+                            </span>
+                          </div>
+                          <Input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (file) {
+                                // Client-side pre-checks only; media-service
+                                // re-validates size, MIME, and magic bytes.
+                                const MAX_SIZE_BYTES = 10 * 1024 * 1024;
+                                if (file.size > MAX_SIZE_BYTES) {
+                                  toast.error(
+                                    "Image file size exceeds the 10MB limit!",
+                                  );
+                                  e.target.value = "";
+                                  return;
+                                }
+                                const ALLOWED_MIME_TYPES = [
+                                  "image/jpeg",
+                                  "image/png",
+                                  "image/webp",
+                                ];
+                                if (!ALLOWED_MIME_TYPES.includes(file.type)) {
+                                  toast.error(
+                                    "Only JPEG, PNG, and WebP images are permitted!",
+                                  );
+                                  e.target.value = "";
+                                  return;
+                                }
+
+                                try {
+                                  // Presigned direct-to-storage upload via
+                                  // media-service; returns a mediaId that the
+                                  // product references instead of a URL.
+                                  const mediaId = await uploadProductImage(
+                                    file,
+                                    draftOwnerId,
+                                    getToken,
+                                  );
+                                  const currentImages =
+                                    form.getValues("images") || {};
+                                  form.setValue("images", {
+                                    ...currentImages,
+                                    [color]: mediaId,
+                                  });
+                                  toast.success(
+                                    "Image uploaded — processing variants in background",
+                                  );
+                                } catch (error) {
+                                  console.log(error);
+                                  toast.error(
+                                    error instanceof Error
+                                      ? error.message
+                                      : "Upload failed!",
+                                  );
+                                }
+                              }
+                            }}
+                          />
+                          {field.value?.[color] ? (
+                            <span className="text-green-600 text-sm">
+                              Uploaded ✓
+                            </span>
+                          ) : (
+                            <span className="text-red-600 text-sm">
+                              Image required
+                            </span>
+                          )}
                         </div>
-                      </FormControl>
-                    </FormItem>
-                  )}
-                />
+                      ))}
+                    </div>
+                  </FormControl>
+                </FormItem>
+              )}
+            />
             <Button
               type="submit"
               disabled={mutation.isPending}

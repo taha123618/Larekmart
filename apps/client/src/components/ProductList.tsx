@@ -98,20 +98,25 @@ const fetchSearch = async ({
   query.set("sort", SEARCH_SORT[sort ?? "newest"] ?? "relevance");
 
   const productServiceUrl = getApiGatewayUrl();
-  const res = await fetch(
-    `${productServiceUrl}/api/v1/products/search?${query.toString()}`,
-  );
-  if (!res.ok) return null;
+  try {
+    const res = await fetch(
+      `${productServiceUrl}/api/v1/products/search?${query.toString()}`,
+    );
+    if (!res.ok) return null;
 
-  const body = (await res.json()) as SearchResponse;
-  if (!Array.isArray(body.data)) return null;
+    const body = (await res.json()) as SearchResponse;
+    if (!Array.isArray(body.data)) return null;
 
-  // The search document carries every field ProductCard renders; ProductType is
-  // the shared card/cart contract, so normalize to it at the boundary.
-  return {
-    products: body.data as unknown as ProductType[],
-    facets: body.facets,
-  };
+    // The search document carries every field ProductCard renders; ProductType is
+    // the shared card/cart contract, so normalize to it at the boundary.
+    return {
+      products: body.data as unknown as ProductType[],
+      facets: body.facets,
+    };
+  } catch {
+    // Gateway unreachable or malformed body — caller degrades to catalog listing.
+    return null;
+  }
 };
 
 const fetchData = async (

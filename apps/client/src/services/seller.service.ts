@@ -2,6 +2,7 @@
  * seller.service.ts — Client service for merchant storefronts & seller operations via API Gateway (:8090).
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   CreateSellerInput,
   SellerStore,
@@ -11,10 +12,8 @@ import type {
 } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-
-const SELLERS_BASE = `${API_BASE}/api/v1/sellers`;
-const STOREFRONTS_BASE = `${API_BASE}/api/v1/storefronts`;
+const SELLERS_BASE = `${getApiGatewayUrl()}/api/v1/sellers`;
+const STOREFRONTS_BASE = `${getApiGatewayUrl()}/api/v1/storefronts`;
 
 export interface PublicStorefrontResponse {
   store: {
@@ -76,10 +75,13 @@ export async function fetchStorefront(
   slug: string,
 ): Promise<PublicStorefrontResponse | null> {
   try {
-    const res = await fetch(`${STOREFRONTS_BASE}/${encodeURIComponent(slug)}`, {
-      headers: { "Content-Type": "application/json" },
-      next: { revalidate: 60 },
-    });
+    const res = await fetchWithTimeout(
+      `${STOREFRONTS_BASE}/${encodeURIComponent(slug)}`,
+      {
+        headers: { "Content-Type": "application/json" },
+        next: { revalidate: 60 },
+      },
+    );
 
     if (res.status === 404) {
       return null;
@@ -104,7 +106,7 @@ export async function createSeller(
   input: CreateSellerInput,
   authToken?: string,
 ): Promise<ClientSeller> {
-  const res = await fetch(SELLERS_BASE, {
+  const res = await fetchWithTimeout(SELLERS_BASE, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -127,7 +129,7 @@ export async function getMySeller(
   authToken?: string,
 ): Promise<ClientSeller | null> {
   try {
-    const res = await fetch(`${SELLERS_BASE}/me`, {
+    const res = await fetchWithTimeout(`${SELLERS_BASE}/me`, {
       headers: getHeaders(authToken),
       cache: "no-store",
     });
@@ -181,7 +183,7 @@ export async function updateSellerStore(
   storeData: Partial<SellerStore>,
   authToken?: string,
 ): Promise<SellerStore> {
-  const res = await fetch(`${SELLERS_BASE}/${sellerId}/storefront`, {
+  const res = await fetchWithTimeout(`${SELLERS_BASE}/${sellerId}/storefront`, {
     method: "PATCH",
     headers: getHeaders(authToken),
     body: JSON.stringify(storeData),
@@ -212,10 +214,13 @@ export interface ClientSystemSettings {
  */
 export async function fetchSystemSettings(): Promise<ClientSystemSettings> {
   try {
-    const res = await fetch(`${API_BASE}/api/v1/system-settings`, {
-      headers: { "Content-Type": "application/json" },
-      next: { revalidate: 30 },
-    });
+    const res = await fetchWithTimeout(
+      `${getApiGatewayUrl()}/api/v1/system-settings`,
+      {
+        headers: { "Content-Type": "application/json" },
+        next: { revalidate: 30 },
+      },
+    );
     if (!res.ok) {
       return {
         id: "marketplace",

@@ -67,8 +67,8 @@ export async function configureFastifyPlugins(
 
   // 3. HTTP Monitoring Hooks
   const httpMonitor = createHttpMonitor(logger, metrics);
-  const requestHooks = new Map<
-    string,
+  const requestHooks = new WeakMap<
+    object,
     {
       onRequestEnd: (
         status: number,
@@ -107,7 +107,7 @@ export async function configureFastifyPlugins(
       requestId: requestId || `req-${request.id}`,
       userId: authUserId || "guest",
     });
-    requestHooks.set(request.id, hook);
+    requestHooks.set(request, hook);
   });
 
   fastify.addHook("onResponse", async (request, reply) => {
@@ -117,7 +117,7 @@ export async function configureFastifyPlugins(
       status: String(reply.statusCode),
     });
 
-    const hook = requestHooks.get(request.id);
+    const hook = requestHooks.get(request);
     if (hook) {
       let authUserId: string | undefined = undefined;
       try {
@@ -137,7 +137,7 @@ export async function configureFastifyPlugins(
         requestId: requestId || `req-${request.id}`,
         userId: authUserId || "guest",
       });
-      requestHooks.delete(request.id);
+      requestHooks.delete(request);
     }
   });
 

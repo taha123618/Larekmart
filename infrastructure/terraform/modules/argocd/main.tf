@@ -20,7 +20,7 @@ resource "helm_release" "argocd" {
 
   set {
     name  = "configs.params.server\\.insecure"
-    value = "true"
+    value = "false"
   }
 
   depends_on = [kubernetes_namespace.argocd]

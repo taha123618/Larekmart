@@ -274,12 +274,8 @@
           "name": "review_media_review_id_reviews_id_fk",
           "tableFrom": "review_media",
           "tableTo": "reviews",
-          "columnsFrom": [
-            "review_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["review_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -355,12 +351,8 @@
           "name": "review_moderation_actions_review_id_reviews_id_fk",
           "tableFrom": "review_moderation_actions",
           "tableTo": "reviews",
-          "columnsFrom": [
-            "review_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["review_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -552,12 +544,8 @@
           "name": "review_reports_review_id_reviews_id_fk",
           "tableFrom": "review_reports",
           "tableTo": "reviews",
-          "columnsFrom": [
-            "review_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["review_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -648,12 +636,8 @@
           "name": "review_votes_review_id_reviews_id_fk",
           "tableFrom": "review_votes",
           "tableTo": "reviews",
-          "columnsFrom": [
-            "review_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["review_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -994,12 +978,8 @@
           "name": "seller_responses_review_id_reviews_id_fk",
           "tableFrom": "seller_responses",
           "tableTo": "reviews",
-          "columnsFrom": [
-            "review_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["review_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1009,9 +989,7 @@
         "seller_responses_review_id_unique": {
           "name": "seller_responses_review_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "review_id"
-          ]
+          "columns": ["review_id"]
         }
       },
       "policies": {},

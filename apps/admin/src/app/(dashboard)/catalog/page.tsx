@@ -31,7 +31,7 @@ import {
   type CatalogBrand,
   type CatalogCollection,
   type CatalogProductCard,
-} from "@/lib/catalog.service";
+} from "@/services/catalog.service";
 import {
   CheckCircle,
   AlertCircle,
@@ -51,7 +51,7 @@ export const dynamic = "force-dynamic";
 async function getCatalogHealth(): Promise<{ ok: boolean; status?: string }> {
   try {
     const base = getApiGatewayUrl();
-    const res = await fetch(`${base}/ready`, {
+    const res = await fetch(`${base}/health/ready`, {
       cache: "no-store",
       signal: AbortSignal.timeout(3000),
     });
@@ -213,24 +213,36 @@ const CatalogPage = async () => {
         <div>
           <div className="flex items-center gap-2">
             <LayoutGrid className="w-6 h-6 text-primary" />
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Catalog Read-Model</h1>
-            <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+              Catalog Read-Model
+            </h1>
+            <Badge
+              variant="outline"
+              className="bg-primary/10 text-primary border-primary/20"
+            >
               CQRS Projection
             </Badge>
           </div>
           <p className="text-sm text-muted-foreground mt-1">
-            Real-time projection served by <code>catalog-service</code> (:8010), synchronized
-            asynchronously with <code>product-service</code> via Kafka event streams.
+            Real-time projection served by <code>catalog-service</code> (:8010),
+            synchronized asynchronously with <code>product-service</code> via
+            Kafka event streams.
           </p>
         </div>
         <div className="flex items-center gap-2 text-sm">
           {healthData.ok ? (
-            <Badge variant="outline" className="flex items-center gap-1.5 border-emerald-500/30 text-emerald-600 bg-emerald-500/10 py-1 px-3">
+            <Badge
+              variant="outline"
+              className="flex items-center gap-1.5 border-emerald-500/30 text-emerald-600 bg-emerald-500/10 py-1 px-3"
+            >
               <CheckCircle className="w-4 h-4 text-emerald-500" />
               Service Ready
             </Badge>
           ) : (
-            <Badge variant="destructive" className="flex items-center gap-1.5 py-1 px-3">
+            <Badge
+              variant="destructive"
+              className="flex items-center gap-1.5 py-1 px-3"
+            >
               <AlertCircle className="w-4 h-4" />
               Service Unavailable
             </Badge>

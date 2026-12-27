@@ -1,0 +1,31 @@
+# CloudWatch exporter configuration for Larekmart security telemetry.
+#
+# Exports AWS WAF v2 request metrics from CloudWatch so the security-posture
+# Grafana dashboard panel "WAF Blocked Malicious Requests (by Rule)" is backed
+# by a real exporter instead of a placeholder. Metric naming follows
+# prom/cloudwatch_exporter conventions:
+#   AWS/WAFV2 BlockedRequests Sum -> aws_wafv2_blocked_requests_sum
+#   AWS/WAFV2 AllowedRequests Sum -> aws_wafv2_allowed_requests_sum
+# Dimension labels are snake_cased (web_acl, rule, region).
+#
+# `region` is intentionally omitted: the exporter resolves it from the AWS
+# default region provider chain (AWS_REGION env in Compose / Deployment).
+#
+# CloudWatch converges up to ~10 minutes late, so the scraper delays reads by
+# `delay_seconds` (120s = minimum practical) and stamps samples with the source
+# CloudWatch timestamp. Use range queries / offset when graphing.
+metrics:
+  - aws_namespace: AWS/WAFV2
+    aws_metric_name: BlockedRequests
+    aws_dimensions: [WebACL, Rule, Region]
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 120
+    delay_seconds: 120
+  - aws_namespace: AWS/WAFV2
+    aws_metric_name: AllowedRequests
+    aws_dimensions: [WebACL, Rule, Region]
+    aws_statistics: [Sum]
+    period_seconds: 60
+    range_seconds: 120
+    delay_seconds: 120

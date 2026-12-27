@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Opt-in progressive delivery bundle. Apply only on clusters with Argo
+# Rollouts CRDs (`infrastructure/argocd/applications/argo-rollouts.yaml`) and
+# after migrating the target Deployment out of the base overlay.
+namespace: larekmart
+
+resources:
+  - analysis-templates.yaml
+  - rollout-api-gateway.yaml

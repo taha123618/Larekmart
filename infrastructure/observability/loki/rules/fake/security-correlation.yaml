@@ -1,0 +1,127 @@
+# =============================================================================
+# Loki ruler alerting rules — centralized SIEM correlation (LogQL)
+#
+# Single source of truth for the security correlation rules documented in
+# docs/SECURITY-OPERATIONS-SIEM.md § 3.3. The same file is:
+#   - mounted into the Compose Loki container at
+#     /etc/loki/rules/fake/security-correlation.yaml (auth_enabled: false uses
+#     the `fake` tenant directory layout), and
+#   - embedded verbatim in the Kubernetes ConfigMap `loki-rules`
+#     (infrastructure/kubernetes/observability/logging/loki-rules.yaml).
+# scripts/verify-enterprise-security.mjs fails CI if the two drift.
+#
+# Alerts carry `tier: security` so Alertmanager routes them to the existing
+# secops-incident-channel (#larekmart-secops) receiver, and critical severity
+# pages PagerDuty via the existing routes.
+#
+# Label provenance (see promtail.yaml pipeline stages):
+#   - `service`, `level`: extracted from the @repo/monitoring JSON log line.
+#   - `app`: Kubernetes pod label app.kubernetes.io/name (falco pods).
+#   - `namespace`: source Kubernetes namespace.
+# =============================================================================
+groups:
+  - name: security-correlation
+    interval: 1m
+    rules:
+      # Scenario 1: credential stuffing -> account takeover.
+      # Complementary to the metric alert BruteForceAuthenticationDetected
+      # (401 rate); this rule keeps the raw warn lines searchable in context.
+      - alert: CredentialStuffingAuthFailuresInLogs
+        expr: |
+          sum(count_over_time({service="api-gateway", level="warn"} |= "Authentication failed: Missing or invalid token" [5m])) > 100
+        for: 2m
+        labels:
+          severity: warning
+          tier: security
+          source: loki
+          correlation: credential-stuffing
+        annotations:
+          summary: "Elevated API Gateway authentication failures in logs"
+          description: "More than 100 'Authentication failed' warn entries in 5m. Correlate with BruteForceAuthenticationDetected and WAF blocked-request metrics; block the source at WAF and revoke Clerk sessions if a takeover is confirmed."
+          runbook: "docs/DEVSECOPS-RUNBOOKS.md#auth-failure-runbook"
+
+      # Scenario 1b: targeted probing of admin APIs without a valid token.
+      - alert: AdminRouteAuthenticationFailureSpike
+        expr: |
+          sum(count_over_time({service="api-gateway", level="warn"} |= "Authentication failed" |= "/api/v1/admin" [5m])) > 10
+        for: 2m
+        labels:
+          severity: critical
+          tier: security
+          source: loki
+          correlation: privilege-escalation
+        annotations:
+          summary: "Repeated unauthenticated probes against admin API routes"
+          description: "Unauthenticated requests are hitting /api/v1/admin endpoints. Confirm the gateway stripped client identity headers, review the source IP against WAF logs, and verify no admin route succeeded."
+          runbook: "docs/DEVSECOPS-RUNBOOKS.md#auth-failure-runbook"
+
+      # Scenario 1c: broken access control probes (e.g. non-seller hitting seller routes).
+      - alert: AuthorizationDeniedSpikeInLogs
+        expr: |
+          sum(count_over_time({service="api-gateway", level="warn"} |= "Authorization failed" [5m])) > 25
+        for: 2m
+        labels:
+          severity: warning
+          tier: security
+          source: loki
+          correlation: broken-access-control
+        annotations:
+          summary: "Spike in authorization denials in API Gateway logs"
+          description: "More than 25 'Authorization failed' warn entries in 5m. Correlate with AuthorizationBypassSpike (403 metric) and inspect the userId/url metadata in the matched log lines."
+          runbook: "docs/DEVSECOPS-RUNBOOKS.md#auth-failure-runbook"
+
+      # Scenario 2: exploit -> shell persistence (Falco CRITICAL shell spawn).
+      - alert: FalcoRuntimeShellSpawnLog
+        expr: |
+          sum(count_over_time({app="falco"} |= "CRITICAL:" |= "Terminal shell spawned in container" [5m])) > 0
+        labels:
+          severity: critical
+          tier: security
+          source: loki
+          correlation: exploit-persistence
+        annotations:
+          summary: "Falco logged an interactive shell in a production container"
+          description: "A shell was spawned inside a larekmart workload container. Correlate with FalcoCriticalSecurityEvent and WAF blocks on the same route, isolate the pod, and follow the digital forensics runbook."
+          runbook: "docs/runbooks/digital-forensics.md"
+
+      # Scenario 3: SSRF -> IMDS credential access (Falco CRITICAL metadata rule).
+      - alert: FalcoMetadataServiceAccessLog
+        expr: |
+          sum(count_over_time({app="falco"} |= "CRITICAL:" |= "Outbound connection to cloud metadata service attempted" [5m])) > 0
+        labels:
+          severity: critical
+          tier: security
+          source: loki
+          correlation: ssrf-imds
+        annotations:
+          summary: "Falco logged an outbound connection to the cloud metadata service"
+          description: "An SSRF/IMDS access attempt was detected. Correlate with VPC Flow Logs, GuardDuty credential-access findings, and rotate IRSA/instance credentials immediately."
+          runbook: "docs/DEVSECOPS-RUNBOOKS.md#ssrf-metadata-access-attempt"
+
+      # Scenario 4: supply-chain compromise — admission policy denial.
+      - alert: KyvernoAdmissionDeniedLog
+        expr: |
+          sum(count_over_time({namespace="kyverno"} |= "admission webhook" |= "denied" [5m])) > 0
+        labels:
+          severity: warning
+          tier: security
+          source: loki
+          correlation: supply-chain
+        annotations:
+          summary: "Kyverno denied a workload admission"
+          description: "An admission request was denied (unsigned image, privileged pod, missing resource limits). Identify the workload, block the deployment, and rebuild from a verified commit."
+          runbook: "docs/THREAT-MODEL.md"
+
+      # Scenario 5: ransomware precursor — binary-dir or /etc writes (Falco WARNING).
+      - alert: FalcoRansomwarePrecursorFileWritesLog
+        expr: |
+          sum(count_over_time({app="falco"} |= "WARNING:" |~ "File write below binary directory in container|File integrity violation" [5m])) > 0
+        labels:
+          severity: critical
+          tier: security
+          source: loki
+          correlation: ransomware-precursor
+        annotations:
+          summary: "Falco logged file-integrity writes in a production container"
+          description: "Writes below /bin, /sbin, /usr/bin, /usr/sbin or under /etc were observed. Correlate with GuardDuty malware findings and backup changes; follow the ransomware recovery runbook."
+          runbook: "docs/runbooks/ransomware-recovery.md"

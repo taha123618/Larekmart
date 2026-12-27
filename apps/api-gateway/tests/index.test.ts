@@ -4,6 +4,7 @@ import { runCircuitBreakerDynamicTests } from "./unit/circuit-breaker-dynamic.te
 import { runSlidingWindowMetricsTests } from "./unit/sliding-window-metrics.test.js";
 import { runRetryTests } from "./unit/retry.test.js";
 import { runSingleFlightTests } from "./unit/singleflight.test.js";
+import { runRouteLabelAndRywTests } from "./unit/route-label-and-ryw.test.js";
 import { runAuthTests } from "./auth/auth.test.js";
 import { runSecurityTests } from "./security/security.test.js";
 import { runHealthIntegrationTests } from "./integration/health.test.js";
@@ -11,7 +12,11 @@ import { runInventoryEdgeTests } from "./integration/inventory-edge.test.js";
 import { runChaosGuardrailsTests } from "./resilience/chaos-guardrails.test.js";
 import { runFeatureFlagsAdminTests } from "./integration/feature-flags-admin.test.js";
 import { runCanaryAdminTests } from "./integration/canary-admin.test.js";
+import { runClientErrorsTelemetryTests } from "./integration/client-errors.test.js";
 import { runDastSecurityTests } from "./security/dast.test.js";
+import { runHomeAggregationAndReadinessTests } from "./resilience/home-aggregation-and-readiness.test.js";
+import { runCellRouterTests } from "./unit/cell-router.test.js";
+import { runRegionRoutingTests } from "./unit/region-routing.test.js";
 
 async function main() {
   console.log("=================================================");
@@ -27,6 +32,7 @@ async function main() {
     await runSlidingWindowMetricsTests();
     await runRetryTests();
     await runSingleFlightTests();
+    await runRouteLabelAndRywTests();
     await runAuthTests();
     await runSecurityTests();
     await runHealthIntegrationTests();
@@ -34,7 +40,11 @@ async function main() {
     await runChaosGuardrailsTests();
     await runFeatureFlagsAdminTests();
     await runCanaryAdminTests();
+    await runClientErrorsTelemetryTests();
     await runDastSecurityTests();
+    await runHomeAggregationAndReadinessTests();
+    await runCellRouterTests();
+    await runRegionRoutingTests();
 
     const elapsed = Date.now() - start;
     console.log("\n=================================================");

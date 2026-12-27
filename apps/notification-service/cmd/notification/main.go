@@ -12,6 +12,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/redis/go-redis/v9"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/channels/email"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/channels/inapp"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/channels/push"
@@ -23,14 +25,13 @@ import (
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/middleware"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/models"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/observability"
+	"github.com/taha123618/Larekmart/apps/notification-service/internal/outbox"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/repositories"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/services"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/templates"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/websocket"
 	"github.com/taha123618/Larekmart/apps/notification-service/internal/workers"
 	"github.com/taha123618/Larekmart/apps/notification-service/migrations"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"github.com/redis/go-redis/v9"
 )
 
 func main() {
@@ -114,6 +115,7 @@ func main() {
 	templateRepo := repositories.NewTemplateRepository(dbPool)
 	deviceRepo := repositories.NewDeviceRepository(dbPool)
 	eventRepo := repositories.NewEventRepository(dbPool, redisClient, cfg.RedisKeyPrefix, cfg.IdempotencyTTL)
+	erasureRepo := repositories.NewErasureRepository(dbPool)
 
 	// 8. Template Engine
 	templateEngine := templates.NewEngine()
@@ -125,7 +127,36 @@ func main() {
 	go wsHub.Run(wsCtx)
 
 	// 10. Channel Implementations
-	emailChan := email.NewEmailChannel(cfg.KafkaBrokers, "email.dispatch", cfg.EmailServiceEnabled, logger)
+	// Transactional outbox relay for notification-service Kafka producers.
+	outboxPublisher := outbox.NewKafkaPublisher(cfg.KafkaBrokers)
+	defer func() { _ = outboxPublisher.Close() }()
+	outboxRelay := outbox.NewRelay(outbox.RelayOptions{
+		ServiceName: "notification-service",
+		Store:       outbox.NewPostgresStore(dbPool),
+		Publisher:   outboxPublisher,
+		Logger:      logger,
+	})
+	outboxRelayCtx, outboxRelayCancel := context.WithCancel(context.Background())
+	outboxRelay.Start(outboxRelayCtx)
+	defer func() {
+		outboxRelayCancel()
+		outboxRelay.Stop()
+	}()
+
+	emailChan := email.NewEmailChannel(
+		cfg.KafkaBrokers,
+		"email.dispatch",
+		cfg.EmailServiceEnabled,
+		logger,
+		email.WithOutboxEnqueuer(func(enqueueCtx context.Context, input outbox.EventInput) (string, error) {
+			id, err := outbox.Enqueue(enqueueCtx, dbPool, input)
+			if err != nil {
+				return "", err
+			}
+			outboxRelay.Trigger()
+			return id, nil
+		}),
+	)
 	defer func() { _ = emailChan.Close() }()
 
 	var smsProvider sms.Provider
@@ -203,6 +234,7 @@ func main() {
 	// 13. Kafka Consumers & Domain Events
 	domainEventHandler := consumers.NewDomainEventHandler(notificationSvc, templateSvc, eventRepo, logger, metrics)
 	domainEventHandler.SetWebSocketHub(wsHub)
+	domainEventHandler.SetErasureRepository(erasureRepo)
 	consumerManager := consumers.NewConsumerManager(cfg.KafkaBrokers, cfg.KafkaGroupID, cfg.KafkaConsumerTopics, domainEventHandler, logger)
 	consumerManager.Start(ctx)
 	defer func() { _ = consumerManager.Close() }()

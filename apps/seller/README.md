@@ -70,11 +70,13 @@ apps/seller/
 ### Local Development
 
 1. Ensure dependencies are installed in the monorepo root:
+
    ```bash
    pnpm install
    ```
 
 2. Copy environment file:
+
    ```bash
    cp .env.example .env
    ```
@@ -89,31 +91,34 @@ apps/seller/
 
 ## 4. Environment Variables
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `PORT` | Listening port for Nuxt application | `3004` |
-| `HOST` | Binding address | `0.0.0.0` |
-| `NUXT_API_GATEWAY_URL` | Server-side internal API Gateway URL | `http://localhost:8090` |
-| `NUXT_PUBLIC_API_GATEWAY_URL` | Client-side public API Gateway URL | `http://localhost:8080` |
-| `NUXT_PUBLIC_WS_URL` | Client-side WebSocket / Socket.IO URL | `http://localhost:8080` |
-| `NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk Authentication Publishable Key | `pk_test_...` |
-| `CLERK_SECRET_KEY` | Clerk Server-Side Secret Key | `sk_test_...` |
+| Variable                            | Description                           | Default                 |
+| ----------------------------------- | ------------------------------------- | ----------------------- |
+| `PORT`                              | Listening port for Nuxt application   | `3004`                  |
+| `HOST`                              | Binding address                       | `0.0.0.0`               |
+| `NUXT_API_GATEWAY_URL`              | Server-side internal API Gateway URL  | `http://localhost:8090` |
+| `NUXT_PUBLIC_API_GATEWAY_URL`       | Client-side public API Gateway URL    | `http://localhost:8080` |
+| `NUXT_PUBLIC_WS_URL`                | Client-side WebSocket / Socket.IO URL | `http://localhost:8080` |
+| `NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk Authentication Publishable Key  | `pk_test_...`           |
+| `CLERK_SECRET_KEY`                  | Clerk Server-Side Secret Key          | `sk_test_...`           |
 
 ---
 
 ## 5. Testing & Quality Gates
 
 Run the test suite (19 test suites, 82 tests, 100% pass rate):
+
 ```bash
 pnpm --filter seller test
 ```
 
 Type-check:
+
 ```bash
 pnpm --filter seller check-types
 ```
 
 Production build:
+
 ```bash
 pnpm --filter seller build
 ```
@@ -123,14 +128,17 @@ pnpm --filter seller build
 ## 6. Docker Container
 
 Build the container image locally:
+
 ```bash
 docker build -f apps/seller/Dockerfile -t larekmart/seller:latest .
 ```
 
 Run container:
+
 ```bash
 docker run -p 3004:3004 --env-file apps/seller/.env larekmart/seller:latest
 ```
 
 Healthcheck endpoint:
+
 - `GET /api/health` returns `{ status: "ok", service: "seller", timestamp }` (wired into `Dockerfile` `HEALTHCHECK`).

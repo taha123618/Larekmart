@@ -53,6 +53,12 @@ export async function startKafkaConsumers(): Promise<void> {
           if (msg.value) await handleUserDeleted(msg.value);
         },
       },
+      {
+        topicName: "user.deletion_requested",
+        topicHandler: async (msg) => {
+          if (msg.value) await handleUserDeleted(msg.value);
+        },
+      },
     ]);
     logger.info(
       "wishlist-service Kafka consumers successfully connected and subscribed.",
@@ -60,4 +66,8 @@ export async function startKafkaConsumers(): Promise<void> {
   } catch (err) {
     logger.warn("Kafka consumer connection deferred / offline:", { err });
   }
+}
+
+export async function stopKafkaConsumers(): Promise<void> {
+  await consumer.disconnect().catch(() => { });
 }

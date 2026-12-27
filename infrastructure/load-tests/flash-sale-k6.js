@@ -19,13 +19,18 @@ const HOT_PRODUCT_ID = parseInt(__ENV.HOT_PRODUCT_ID || "1", 10);
 const HOT_VARIANT_ID = __ENV.HOT_VARIANT_ID || "var_flash_sale_hot_sku";
 const WAREHOUSE_ID = __ENV.WAREHOUSE_ID || "wh_central_01";
 const ALLOCATED_STOCK = parseInt(__ENV.ALLOCATED_STOCK || "100", 10);
-const HMAC_SECRET = __ENV.CLERK_JWT_HMAC_KEY || "larekmart_seller_hmac_secret_dev_key";
+const HMAC_SECRET =
+  __ENV.CLERK_JWT_HMAC_KEY || "larekmart_seller_hmac_secret_dev_key";
 
 // Custom SLO & Performance Metrics
 const claimsAcceptedCounter = new Counter("flash_sale_claims_accepted");
 const fastRejectsCounter = new Counter("flash_sale_fast_rejects_409");
 const oversellViolationsCounter = new Counter("flash_sale_oversell_violations");
-const duplicateOrderViolationsCounter = new Counter("flash_sale_duplicate_order_violations");
+// Per-VU tracking of order ids to detect duplicate order creation within a VU.
+const seenOrderIds = new Set();
+const duplicateOrderViolationsCounter = new Counter(
+  "flash_sale_duplicate_order_violations",
+);
 
 const pricingQuoteLatency = new Trend("flash_sale_pricing_quote_ms", true);
 const inventoryClaimLatency = new Trend("flash_sale_inventory_claim_ms", true);
@@ -40,22 +45,22 @@ export const options = {
       executor: "ramping-vus",
       startVUs: 10,
       stages: [
-        { duration: "10s", target: 200 },   // Warm-up caches & connection pools
-        { duration: "20s", target: 1500 },  // Midnight Drop: Massive sudden spike
-        { duration: "30s", target: 3000 },  // Peak contention & stock exhaustion
-        { duration: "20s", target: 1000 },  // Depleted contention hammering gatekeeper
-        { duration: "10s", target: 0 },     // Ramp-down
+        { duration: "10s", target: 200 }, // Warm-up caches & connection pools
+        { duration: "20s", target: 1500 }, // Midnight Drop: Massive sudden spike
+        { duration: "30s", target: 3000 }, // Peak contention & stock exhaustion
+        { duration: "20s", target: 1000 }, // Depleted contention hammering gatekeeper
+        { duration: "10s", target: 0 }, // Ramp-down
       ],
       gracefulRampDown: "5s",
     },
   },
   thresholds: {
     // Core SLOs
-    "flash_sale_fast_reject_p99_ms": ["p(99)<10"], // Redis gatekeeper fast-reject must be < 10ms
-    "flash_sale_pricing_quote_ms": ["p(95)<35"],   // Pricing quote generation < 35ms
-    "flash_sale_order_commit_ms": ["p(95)<150"],   // Order placement + outbox commit < 150ms
-    "flash_sale_oversell_violations": ["count==0"], // Zero overselling invariant (MANDATORY)
-    "flash_sale_duplicate_order_violations": ["count==0"], // Zero duplicate orders under retry
+    flash_sale_fast_reject_p99_ms: ["p(99)<10"], // Redis gatekeeper fast-reject must be < 10ms
+    flash_sale_pricing_quote_ms: ["p(95)<35"], // Pricing quote generation < 35ms
+    flash_sale_order_commit_ms: ["p(95)<150"], // Order placement + outbox commit < 150ms
+    flash_sale_oversell_violations: ["count==0"], // Zero overselling invariant (MANDATORY)
+    flash_sale_duplicate_order_violations: ["count==0"], // Zero duplicate orders under retry
     "http_req_failed{status_not_409:true}": ["rate<0.02"], // Failure rate < 2% excluding 409
   },
 };
@@ -111,10 +116,14 @@ export default function () {
     currency: "USD",
   });
 
-  const quoteRes = http.post(`${GATEWAY_URL}/api/v1/prices/quote`, quotePayload, {
-    headers: authHeaders,
-    tags: { name: "PricingQuote" },
-  });
+  const quoteRes = http.post(
+    `${GATEWAY_URL}/api/v1/prices/quote`,
+    quotePayload,
+    {
+      headers: authHeaders,
+      tags: { name: "PricingQuote" },
+    },
+  );
 
   pricingQuoteLatency.add(Date.now() - quoteStart);
 
@@ -123,7 +132,9 @@ export default function () {
     "Quote has signedQuoteToken": (r) => {
       try {
         const body = JSON.parse(r.body);
-        return Boolean(body.signedQuoteToken || (body.data && body.data.signedQuoteToken));
+        return Boolean(
+          body.signedQuoteToken || (body.data && body.data.signedQuoteToken),
+        );
       } catch (_) {
         return false;
       }
@@ -136,8 +147,13 @@ export default function () {
   }
 
   const quoteData = JSON.parse(quoteRes.body);
-  const signedQuoteToken = quoteData.signedQuoteToken || (quoteData.data && quoteData.data.signedQuoteToken);
-  const quoteAmount = quoteData.totalAmountPaisa || (quoteData.data && quoteData.data.totalAmountPaisa) || 299900;
+  const signedQuoteToken =
+    quoteData.signedQuoteToken ||
+    (quoteData.data && quoteData.data.signedQuoteToken);
+  const quoteAmount =
+    quoteData.totalAmountPaisa ||
+    (quoteData.data && quoteData.data.totalAmountPaisa) ||
+    299900;
 
   // --------------------------------------------------------------------------
   // STEP 2: Stock Fast-Claim via Redis Gatekeeper (inventory-service)
@@ -176,7 +192,8 @@ export default function () {
   }
 
   const reservationOk = check(reservationRes, {
-    "Reservation accepted (201 or 202)": (r) => r.status === 201 || r.status === 202,
+    "Reservation accepted (201 or 202)": (r) =>
+      r.status === 201 || r.status === 202,
   });
 
   if (!reservationOk) {
@@ -191,7 +208,11 @@ export default function () {
   let reservationId = reservationRef;
   try {
     const resBody = JSON.parse(reservationRes.body);
-    reservationId = resBody.id || resBody.reservationId || (resBody.data && resBody.data.id) || reservationRef;
+    reservationId =
+      resBody.id ||
+      resBody.reservationId ||
+      (resBody.data && resBody.data.id) ||
+      reservationRef;
   } catch (_) {}
 
   // --------------------------------------------------------------------------
@@ -225,7 +246,7 @@ export default function () {
   });
 
   const orderHeaders = Object.assign({}, authHeaders, {
-    "x-idempotency-key": idempotencyKey,
+    "Idempotency-Key": idempotencyKey,
   });
 
   const orderRes = http.post(`${GATEWAY_URL}/api/v1/orders/cod`, orderPayload, {
@@ -236,7 +257,8 @@ export default function () {
   orderCommitLatency.add(Date.now() - orderStart);
 
   const orderOk = check(orderRes, {
-    "Order creation status is 201 or 200": (r) => r.status === 201 || r.status === 200,
+    "Order creation status is 201 or 200": (r) =>
+      r.status === 201 || r.status === 200,
     "Order returns valid orderId": (r) => {
       try {
         const body = JSON.parse(r.body);
@@ -252,20 +274,96 @@ export default function () {
     return;
   }
 
+  // Detect duplicate order creation within this VU (cross-VU detection requires
+  // backend reconciliation; see teardown()).
+  let createdOrderId = null;
+  try {
+    const orderBody = JSON.parse(orderRes.body);
+    const orderId =
+      orderBody._id || orderBody.id || (orderBody.data && orderBody.data.id);
+    if (orderId) {
+      createdOrderId = orderId;
+      if (seenOrderIds.has(orderId)) {
+        duplicateOrderViolationsCounter.add(1);
+      } else {
+        seenOrderIds.add(orderId);
+      }
+    }
+  } catch (_) {}
+
   // --------------------------------------------------------------------------
   // STEP 4: Idempotency Replay Verification
   // Re-submitting identical payload with identical x-idempotency-key must return
   // the exact cached response in <5ms without creating duplicate order documents.
   // --------------------------------------------------------------------------
-  const replayRes = http.post(`${GATEWAY_URL}/api/v1/orders/cod`, orderPayload, {
-    headers: orderHeaders,
-    tags: { name: "OrderCreateCOD_IdempotentReplay" },
-  });
+  const replayRes = http.post(
+    `${GATEWAY_URL}/api/v1/orders/cod`,
+    orderPayload,
+    {
+      headers: orderHeaders,
+      tags: { name: "OrderCreateCOD_IdempotentReplay" },
+    },
+  );
+
+  const replayStatusOk = replayRes.status === 200 || replayRes.status === 201;
+  const replayHeaderOk =
+    (replayRes.headers["Idempotent-Replayed"] ||
+      replayRes.headers["idempotent-replayed"]) === "true";
+  let replayOrderId = null;
+  try {
+    const replayBody = JSON.parse(replayRes.body);
+    replayOrderId =
+      replayBody._id ||
+      replayBody.id ||
+      (replayBody.data && replayBody.data.id) ||
+      null;
+  } catch (_) {}
+  const replaySameOrder =
+    Boolean(createdOrderId) && replayOrderId === createdOrderId;
 
   check(replayRes, {
-    "Idempotent replay returns 200 or 201": (r) => r.status === 200 || r.status === 201,
+    "Idempotent replay returns 200 or 201": () => replayStatusOk,
+    "Idempotent replay header is set": () => replayHeaderOk,
+    "Idempotent replay returns the same order id": () => replaySameOrder,
   });
+
+  if (!replayStatusOk || !replayHeaderOk || !replaySameOrder) {
+    duplicateOrderViolationsCounter.add(1);
+  }
 
   successRate.add(true);
   sleep(0.05); // Tiny throttle between iterations per VU
+}
+
+// ============================================================================
+// Teardown: best-effort reconciliation against durable data.
+// Cross-VU duplicate/order and oversell detection cannot be done inside the VU
+// scope, so this runs once at the end. It queries the inventory availability
+// endpoint and increments the violation counters if stock went negative.
+// ============================================================================
+export function teardown(data) {
+  try {
+    const res = http.get(
+      `${GATEWAY_URL}/api/v1/inventory/${HOT_PRODUCT_ID}/availability?warehouseId=${WAREHOUSE_ID}`,
+    );
+    if (res.status === 200) {
+      const body = JSON.parse(res.body);
+      const data =
+        body && typeof body.data === "object" && body.data !== null
+          ? body.data
+          : body;
+      const rawAvailable =
+        data.availableQuantity !== undefined
+          ? data.availableQuantity
+          : data.available !== undefined
+            ? data.available
+            : data.stock;
+      const available = Number(rawAvailable ?? 0);
+      if (available < 0) {
+        oversellViolationsCounter.add(1);
+      }
+    }
+  } catch (_) {
+    // Reconciliation is best-effort; a failure here does not invalidate the run.
+  }
 }

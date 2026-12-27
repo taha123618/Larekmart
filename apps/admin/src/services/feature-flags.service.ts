@@ -3,6 +3,7 @@
  * canary rollouts, attribute targeting, and runtime evaluations via API Gateway.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import { getApiGatewayUrl } from "./gateway.service";
 
 const getAdminFeatureFlagsBase = (): string => {
@@ -90,7 +91,7 @@ export async function fetchAdminFeatureFlags(
   getToken: () => Promise<string | null>,
 ): Promise<FeatureFlagDefinition[]> {
   const token = await getToken();
-  const res = await fetch(getAdminFeatureFlagsBase(), {
+  const res = await fetchWithTimeout(getAdminFeatureFlagsBase(), {
     headers: getHeaders(token),
   });
 
@@ -113,7 +114,7 @@ export async function fetchAdminFeatureFlag(
   getToken: () => Promise<string | null>,
 ): Promise<FeatureFlagDefinition> {
   const token = await getToken();
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${getAdminFeatureFlagsBase()}/${encodeURIComponent(key)}`,
     {
       headers: getHeaders(token),
@@ -140,7 +141,7 @@ export async function saveAdminFeatureFlag(
   getToken: () => Promise<string | null>,
 ): Promise<FeatureFlagDefinition> {
   const token = await getToken();
-  const res = await fetch(getAdminFeatureFlagsBase(), {
+  const res = await fetchWithTimeout(getAdminFeatureFlagsBase(), {
     method: "POST",
     headers: getHeaders(token),
     body: JSON.stringify(flag),
@@ -166,7 +167,7 @@ export async function toggleAdminFeatureFlag(
   getToken: () => Promise<string | null>,
 ): Promise<boolean> {
   const token = await getToken();
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${getAdminFeatureFlagsBase()}/${encodeURIComponent(key)}/toggle`,
     {
       method: "PATCH",
@@ -194,7 +195,7 @@ export async function updateAdminFeatureFlagRollout(
   getToken: () => Promise<string | null>,
 ): Promise<boolean> {
   const token = await getToken();
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${getAdminFeatureFlagsBase()}/${encodeURIComponent(key)}/rollout`,
     {
       method: "PATCH",
@@ -222,7 +223,7 @@ export async function deleteAdminFeatureFlag(
   getToken: () => Promise<string | null>,
 ): Promise<boolean> {
   const token = await getToken();
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${getAdminFeatureFlagsBase()}/${encodeURIComponent(key)}`,
     {
       method: "DELETE",
@@ -250,7 +251,7 @@ export async function evaluateAdminFeatureFlag(
   getToken: () => Promise<string | null>,
 ): Promise<EvaluationResult> {
   const token = await getToken();
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${getAdminFeatureFlagsBase()}/${encodeURIComponent(key)}/evaluate`,
     {
       method: "POST",

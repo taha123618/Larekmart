@@ -17,7 +17,7 @@ The **Promotion Service** is the centralized promotional campaign and discount e
 
 - **Runtime**: Node.js 22 LTS
 - **Framework**: Hono 4 (`@hono/node-server`, `@hono/clerk-auth`)
-- **Database**: PostgreSQL (`larekmart_promotion_db`) via Drizzle ORM
+- **Database**: PostgreSQL (`promotion_db`) via Drizzle ORM
 - **Cache**: Redis (`@repo/redis`)
 - **Events**: Apache Kafka (`@repo/kafka`)
 - **Validation**: Zod (`@repo/types`)
@@ -38,3 +38,7 @@ pnpm --filter promotion-service test
 # Type-check
 pnpm --filter promotion-service check-types
 ```
+
+## Environment Variables
+
+See `.env.example` for defaults. New/updated key: `REDIS_KEY_PREFIX` (`promotion:v1:`) for versioned Redis namespacing.

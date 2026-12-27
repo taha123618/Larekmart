@@ -10,6 +10,7 @@ import { resolveCorsOrigins } from "@repo/types";
 import { AppModule } from "./app.module.js";
 import { env } from "./config/env.js";
 import { runMigrations } from "./db/migrate.js";
+import { closeDatabase } from "./db/connection.js";
 
 async function bootstrap() {
   const logger = new Logger("PayoutService");
@@ -78,6 +79,20 @@ async function bootstrap() {
   logger.log(
     `Payout Service running on port ${env.PORT} in ${env.NODE_ENV} mode`,
   );
+
+  const shutdown = async (signal: string) => {
+    logger.log(`Received ${signal}, shutting down payout-service...`);
+    try {
+      await app.close();
+      await closeDatabase();
+      process.exit(0);
+    } catch (err) {
+      logger.error(`Error during payout-service shutdown: ${String(err)}`);
+      process.exit(1);
+    }
+  };
+  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  process.on("SIGINT", () => void shutdown("SIGINT"));
 }
 
 bootstrap().catch((err) => {

@@ -1,0 +1,43 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: larekmart-cell-a
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  labels:
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: cell
+    larekmart.io/cell: cell-a
+    larekmart.io/region: us-east-1
+spec:
+  project: larekmart
+  source:
+    repoURL: "https://github.com/taha123618/Larekmart.git"
+    targetRevision: HEAD
+    path: infrastructure/kubernetes/cells/overlays/cell-a
+    kustomize:
+      buildOptions: "--load-restrictor=LoadRestrictionsNone"
+  destination:
+    server: "https://kubernetes.default.svc"
+    namespace: larekmart-cell-a
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+      allowEmpty: false
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas

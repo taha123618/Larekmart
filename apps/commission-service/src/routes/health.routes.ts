@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { checkDatabaseHealth } from "../db/connection.js";
+import { metrics, refreshProcessMetrics } from "../observability/metrics.js";
 
 export async function healthRoutes(fastify: FastifyInstance) {
   fastify.get("/health", async (_request, reply) => {
@@ -27,10 +28,10 @@ export async function healthRoutes(fastify: FastifyInstance) {
   });
 
   fastify.get("/metrics", async (_request, reply) => {
-    return reply.status(200).send({
-      service: "commission-service",
-      uptimeSeconds: Math.floor(process.uptime()),
-      memoryUsage: process.memoryUsage(),
-    });
+    refreshProcessMetrics();
+    return reply
+      .status(200)
+      .header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+      .send(metrics.toPrometheus());
   });
 }

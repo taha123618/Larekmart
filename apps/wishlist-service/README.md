@@ -101,3 +101,7 @@ pnpm --filter wishlist-service test
 # Database migrations
 pnpm --filter wishlist-service db:migrate
 ```
+
+## Environment Variables
+
+See `.env.example` for defaults. New/updated keys: `CORS_ORIGIN` (optional `ALLOWED_ORIGINS` alias, commented) and `AUTO_MIGRATE` (default `false`).

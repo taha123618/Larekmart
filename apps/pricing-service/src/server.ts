@@ -2,9 +2,10 @@ import { buildApp } from "./app.js";
 import { env } from "./config/env.js";
 import { runMigrations } from "./db/migrate.js";
 import { closeDatabase } from "./db/connection.js";
-import { startKafkaConsumers } from "./kafka/consumer.js";
+import { startKafkaConsumers, stopKafkaConsumers } from "./kafka/consumer.js";
 import { pricingEventProducer } from "./kafka/producer.js";
 import { startPricingOutboxRelay } from "./workers/outbox-relay.js";
+import { redis, stateRedis } from "./utils/redis.js";
 
 export { buildApp };
 
@@ -54,7 +55,12 @@ export async function startServer() {
       try {
         stopOutboxRelay();
         await app.close();
+        await Promise.allSettled([
+          stopKafkaConsumers(),
+          pricingEventProducer.disconnect(),
+        ]);
         await closeDatabase();
+        await Promise.allSettled([redis.close(), stateRedis.close()]);
         console.log("[pricing-service] Graceful shutdown complete.");
         process.exit(0);
       } catch (err) {

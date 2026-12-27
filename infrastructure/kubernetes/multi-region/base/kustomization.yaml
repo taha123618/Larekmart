@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Shared multi-region routing configuration. Overlays compose this on top of a
+# cell overlay so the gateway receives both cell and region routing tables.
+# The gateway Deployment is owned by the cell overlay, so overlays apply
+# region-gateway-patch.yaml with an explicit Deployment target.
+resources:
+  - region-routing-table.yaml
+  - region-consistency-policy.yaml
+
+labels:
+  - pairs:
+      larekmart.io/component: multi-region

@@ -47,6 +47,7 @@ export const paymentTopicHandlers = [
           "[PaymentConsumer] Error handling payment.successful message:",
           error,
         );
+        throw error;
       }
     },
   },

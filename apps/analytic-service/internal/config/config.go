@@ -1,6 +1,8 @@
 package config
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"strconv"
@@ -10,26 +12,27 @@ import (
 
 // Config encapsulates runtime configuration parameters for analytic-service.
 type Config struct {
-	Port                  string
-	DatabaseURL           string
-	ClickHouseURL         string
-	ClickHouseEnabled     bool
-	RedisURL              string
-	RedisKeyPrefix        string
-	ChartCacheTTL         time.Duration
-	EventsCacheTTL        time.Duration
-	KafkaBrokers          []string
-	KafkaGroupID          string
-	KafkaNumPartitions    int
-	ClientURL             string
-	AdminURL              string
-	InternalServiceSecret string
-	ClerkSecretKey        string
-	AppEnv                string
-	BatchSize             int
-	FlushInterval         time.Duration
-	QueueCapacity         int
-	WorkerCount           int
+	Port                     string
+	DatabaseURL              string
+	ClickHouseURL            string
+	ClickHouseEnabled        bool
+	RedisURL                 string
+	RedisKeyPrefix           string
+	ChartCacheTTL            time.Duration
+	EventsCacheTTL           time.Duration
+	KafkaBrokers             []string
+	KafkaGroupID             string
+	KafkaNumPartitions       int
+	ClientURL                string
+	AdminURL                 string
+	InternalServiceSecret    string
+	ClerkSecretKey           string
+	AppEnv                   string
+	AnalyticsPseudonymSecret string
+	BatchSize                int
+	FlushInterval            time.Duration
+	QueueCapacity            int
+	WorkerCount              int
 }
 
 // Load reads and parses configuration from environment variables with sensible defaults.
@@ -63,27 +66,63 @@ func Load() *Config {
 	internalSecret := getEnv("INTERNAL_SERVICE_SECRET", "dev-shared-internal-secret-larekmart")
 	ValidateInternalServiceSecret(internalSecret, appEnv, "analytic-service")
 
+	// Keyed HMAC pseudonymization secret. Explicit values must be high-entropy in
+	// production; when unset we derive a stable key from the internal secret so
+	// existing deployments keep working without a new mandatory env var.
+	pseudonymSecret := strings.TrimSpace(getEnv("ANALYTICS_PSEUDONYM_SECRET", ""))
+	if pseudonymSecret == "" {
+		pseudonymSecret = deriveAnalyticsPseudonymSecret(internalSecret)
+	} else {
+		ValidateAnalyticsPseudonymSecret(pseudonymSecret, appEnv, "analytic-service")
+	}
+
 	return &Config{
-		Port:                  port,
-		DatabaseURL:           dbURL,
-		ClickHouseURL:         clickhouseURL,
-		ClickHouseEnabled:     clickhouseEnabled,
-		RedisURL:              redisURL,
-		RedisKeyPrefix:        redisPrefix,
-		ChartCacheTTL:         time.Duration(chartTTLSec) * time.Second,
-		EventsCacheTTL:        time.Duration(eventsTTLSec) * time.Second,
-		KafkaBrokers:          kafkaBrokers,
-		KafkaGroupID:          kafkaGroupID,
-		KafkaNumPartitions:    kafkaNumPartitions,
-		ClientURL:             getEnv("CLIENT_URL", "http://localhost:3002"),
-		AdminURL:              getEnv("ADMIN_URL", "http://localhost:3003"),
-		InternalServiceSecret: internalSecret,
-		ClerkSecretKey:        getEnv("CLERK_SECRET_KEY", ""),
-		AppEnv:                appEnv,
-		BatchSize:             batchSize,
-		FlushInterval:         time.Duration(flushIntervalMs) * time.Millisecond,
-		QueueCapacity:         queueCapacity,
-		WorkerCount:           workerCount,
+		Port:                     port,
+		DatabaseURL:              dbURL,
+		ClickHouseURL:            clickhouseURL,
+		ClickHouseEnabled:        clickhouseEnabled,
+		RedisURL:                 redisURL,
+		RedisKeyPrefix:           redisPrefix,
+		ChartCacheTTL:            time.Duration(chartTTLSec) * time.Second,
+		EventsCacheTTL:           time.Duration(eventsTTLSec) * time.Second,
+		KafkaBrokers:             kafkaBrokers,
+		KafkaGroupID:             kafkaGroupID,
+		KafkaNumPartitions:       kafkaNumPartitions,
+		ClientURL:                getEnv("CLIENT_URL", "http://localhost:3002"),
+		AdminURL:                 getEnv("ADMIN_URL", "http://localhost:3003"),
+		InternalServiceSecret:    internalSecret,
+		ClerkSecretKey:           getEnv("CLERK_SECRET_KEY", ""),
+		AppEnv:                   appEnv,
+		AnalyticsPseudonymSecret: pseudonymSecret,
+		BatchSize:                batchSize,
+		FlushInterval:            time.Duration(flushIntervalMs) * time.Millisecond,
+		QueueCapacity:            queueCapacity,
+		WorkerCount:              workerCount,
+	}
+}
+
+func deriveAnalyticsPseudonymSecret(internalSecret string) string {
+	sum := sha256.Sum256([]byte("larekmart:analytics-pseudonym:" + internalSecret))
+	return hex.EncodeToString(sum[:])
+}
+
+// ValidateAnalyticsPseudonymSecret refuses weak or placeholder values in production.
+func ValidateAnalyticsPseudonymSecret(secret, envName, serviceName string) {
+	if envName != "production" {
+		return
+	}
+	trimmed := strings.TrimSpace(secret)
+	lower := strings.ToLower(trimmed)
+	if len(trimmed) < 16 ||
+		lower == "dev-analytics-pseudonym-secret-larekmart" ||
+		strings.Contains(lower, "placeholder") ||
+		strings.Contains(lower, "change-me") ||
+		strings.Contains(lower, "example") ||
+		strings.Contains(lower, "dummy") {
+		panic(fmt.Sprintf(
+			"[%s] FATAL: Production deployment requires a secure, high-entropy ANALYTICS_PSEUDONYM_SECRET (min 16 chars). Refusing to boot with placeholder.",
+			serviceName,
+		))
 	}
 }
 

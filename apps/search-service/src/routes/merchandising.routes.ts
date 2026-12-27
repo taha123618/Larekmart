@@ -21,18 +21,24 @@ export const merchandisingRoutes: FastifyPluginAsync = async (app) => {
 
   app.get("/merchandising/rules", async (request, reply) => {
     const { query } = request.query as { query?: string };
-    if (!query) return reply.status(400).send({ message: "query parameter is required" });
+    if (!query)
+      return reply.status(400).send({ message: "query parameter is required" });
     return reply.send({ rule: resolveMerchandisingForQuery(query) });
   });
 
   app.post("/analytics/zero-results", async (request, reply) => {
     const body = (request.body ?? {}) as { query?: string };
-    if (!body.query) return reply.status(400).send({ message: "query is required" });
-    return reply.status(201).send({ record: recordZeroResultQuery(body.query) });
+    if (!body.query)
+      return reply.status(400).send({ message: "query is required" });
+    return reply
+      .status(201)
+      .send({ record: recordZeroResultQuery(body.query) });
   });
 
   app.get("/analytics/zero-results", async (request, reply) => {
     const { limit } = request.query as { limit?: string };
-    return reply.send({ queries: getTopZeroResultQueries(Number(limit) || 20) });
+    return reply.send({
+      queries: getTopZeroResultQueries(Number(limit) || 20),
+    });
   });
 };

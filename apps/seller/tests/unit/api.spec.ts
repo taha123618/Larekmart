@@ -9,9 +9,17 @@ interface NormalizedApiError {
 function normalizeApiError(err: unknown): NormalizedApiError {
   if (typeof err === "object" && err !== null) {
     const obj = err as Record<string, unknown>;
-    const statusCode = typeof obj.status === "number" ? obj.status : typeof obj.statusCode === "number" ? obj.statusCode : 500;
+    const statusCode =
+      typeof obj.status === "number"
+        ? obj.status
+        : typeof obj.statusCode === "number"
+          ? obj.statusCode
+          : 500;
     const data = obj.data as Record<string, unknown> | undefined;
-    const message = (typeof data?.message === "string" && data.message) || (typeof obj.message === "string" && obj.message) || "An unexpected error occurred";
+    const message =
+      (typeof data?.message === "string" && data.message) ||
+      (typeof obj.message === "string" && obj.message) ||
+      "An unexpected error occurred";
     return {
       message,
       statusCode,
@@ -37,7 +45,10 @@ describe("API Error Normalization Helper", () => {
     const normalized = normalizeApiError(mockHttpError);
     expect(normalized.statusCode).toBe(409);
     expect(normalized.message).toBe("Store slug is already in use");
-    expect(normalized.details).toEqual({ field: "slug", conflict: "tech-gear" });
+    expect(normalized.details).toEqual({
+      field: "slug",
+      conflict: "tech-gear",
+    });
   });
 
   it("handles 401 unauthenticated errors cleanly", () => {

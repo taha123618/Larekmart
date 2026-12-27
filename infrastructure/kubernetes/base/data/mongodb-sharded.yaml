@@ -1,0 +1,884 @@
+# =============================================================================
+# MongoDB Sharded Cluster (2 shards x 3 members + 3 config servers + 2 mongos)
+#
+# Topology:
+#   - Config server replica set: rs-config (3 members, mongodb-config-0..2)
+#   - Shard replica sets:        rs-shard-0 (3 members), rs-shard-1 (3 members)
+#   - Query routers:             mongos (2 replicas, Deployment mongodb-router)
+#   - Logical shard key targets are applied by data/mongodb-sharding-init.yaml:
+#       orders                    -> { userId: "hashed" }
+#       seller_order_projections  -> { sellerId: "hashed" }
+#       order_idempotencies       -> { key: "hashed" }
+#       outbox_events             -> { createdAt: 1 } (range, time-ordered)
+#       saga_early_acks           -> { _id: "hashed" }
+#
+# Credentials: the `mongodb-sharded-auth` Secret must contain:
+#   keyfile       = 6-1024 char base64-safe key used by mongod/mongos
+#   rootUsername  = root
+#   rootPassword  = strong password injected by External Secrets in-cluster
+# The placeholders below mirror secrets/secret-templates.yaml and MUST be
+# replaced by ExternalSecret / sealed secret before deployment.
+# =============================================================================
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mongodb-sharded-auth
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: mongodb-sharded
+    app.kubernetes.io/part-of: larekmart
+type: Opaque
+stringData:
+  keyfile: "__REQUIRED_EXTERNAL_SECRET__"
+  rootUsername: "root"
+  rootPassword: "__REQUIRED_EXTERNAL_SECRET__"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mongodb-sharded-scripts
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: mongodb-sharded
+    app.kubernetes.io/part-of: larekmart
+data:
+  # Runs in each mongod pod as a postStart hook: creates the root user through
+  # the localhost exception when the replica set has no users yet.
+  ensure-root-user.js: |
+    const deadline = Date.now() + 120000;
+    let ready = false;
+    while (Date.now() < deadline) {
+      try {
+        const ping = db.adminCommand({ ping: 1 });
+        if (ping && ping.ok) { ready = true; break; }
+      } catch (e) {}
+      sleep(1000);
+    }
+    if (!ready) { print("mongod not reachable"); quit(0); }
+    try {
+      const admin = db.getSiblingDB("admin");
+      const users = admin.getUsers().users;
+      if (users.length === 0) {
+        admin.createUser({
+          user: process.env.MONGO_ROOT_USERNAME || "root",
+          pwd: process.env.MONGO_ROOT_PASSWORD,
+          roles: [{ role: "root", db: "admin" }],
+        });
+        print("created root user via localhost exception");
+      }
+    } catch (e) {
+      print("ensure-root-user skipped: " + e.message);
+    }
+  ping.js: |
+    const r = db.adminCommand({ ping: 1 });
+    if (!r.ok) { quit(1); }
+    print("ok");
+---
+# -----------------------------------------------------------------------------
+# Config Server Replica Set
+# -----------------------------------------------------------------------------
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongodb-config
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: mongodb-config
+    app.kubernetes.io/component: mongodb-config-server
+    app.kubernetes.io/part-of: larekmart
+spec:
+  serviceName: mongodb-config-headless
+  replicas: 3
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mongodb-config
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mongodb-config
+        app.kubernetes.io/component: mongodb-config-server
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      terminationGracePeriodSeconds: 60
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: mongodb-config
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: mongodb-config
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mongod
+          image: mongo:7.0.14
+          args:
+            - "--configsvr"
+            - "--replSet"
+            - "rs-config"
+            - "--port"
+            - "27017"
+            - "--bind_ip_all"
+            - "--auth"
+            - "--keyFile"
+            - "/etc/mongodb/keyfile"
+            - "--dbpath"
+            - "/data/db"
+          ports:
+            - name: mongodb
+              containerPort: 27017
+          env:
+            - name: MONGO_ROOT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-sharded-auth
+                  key: rootUsername
+            - name: MONGO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-sharded-auth
+                  key: rootPassword
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                  - mongosh
+                  - --quiet
+                  - --port
+                  - "27017"
+                  - --file
+                  - /scripts/ensure-root-user.js
+          readinessProbe:
+            exec:
+              command:
+                - mongosh
+                - --quiet
+                - --port
+                - "27017"
+                - -u
+                - root
+                - -p
+                - "$(MONGO_ROOT_PASSWORD)"
+                - --authenticationDatabase
+                - admin
+                - --eval
+                - "db.adminCommand({ ping: 1 }).ok"
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            exec:
+              command:
+                - mongosh
+                - --quiet
+                - --port
+                - "27017"
+                - -u
+                - root
+                - -p
+                - "$(MONGO_ROOT_PASSWORD)"
+                - --authenticationDatabase
+                - admin
+                - --eval
+                - "db.adminCommand({ ping: 1 }).ok"
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          securityContext:
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: auth
+              mountPath: /etc/mongodb
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: scripts
+          configMap:
+            name: mongodb-sharded-scripts
+        - name: auth
+          secret:
+            secretName: mongodb-sharded-auth
+            defaultMode: 0400
+            items:
+              - key: keyfile
+                path: keyfile
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 10Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb-config-headless
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: mongodb-config
+    app.kubernetes.io/part-of: larekmart
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  ports:
+    - name: mongodb
+      port: 27017
+      targetPort: 27017
+  selector:
+    app.kubernetes.io/name: mongodb-config
+---
+# -----------------------------------------------------------------------------
+# Shard Replica Set 0
+# -----------------------------------------------------------------------------
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongodb-shard-0
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: mongodb-shard-0
+    app.kubernetes.io/component: mongodb-shard
+    app.kubernetes.io/part-of: larekmart
+spec:
+  serviceName: mongodb-shard-0-headless
+  replicas: 3
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mongodb-shard-0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mongodb-shard-0
+        app.kubernetes.io/component: mongodb-shard
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      terminationGracePeriodSeconds: 60
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: mongodb-shard-0
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: mongodb-shard-0
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mongod
+          image: mongo:7.0.14
+          args:
+            - "--shardsvr"
+            - "--replSet"
+            - "rs-shard-0"
+            - "--port"
+            - "27017"
+            - "--bind_ip_all"
+            - "--auth"
+            - "--keyFile"
+            - "/etc/mongodb/keyfile"
+            - "--dbpath"
+            - "/data/db"
+          ports:
+            - name: mongodb
+              containerPort: 27017
+          env:
+            - name: MONGO_ROOT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-sharded-auth
+                  key: rootUsername
+            - name: MONGO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-sharded-auth
+                  key: rootPassword
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                  - mongosh
+                  - --quiet
+                  - --port
+                  - "27017"
+                  - --file
+                  - /scripts/ensure-root-user.js
+          readinessProbe:
+            exec:
+              command:
+                - mongosh
+                - --quiet
+                - --port
+                - "27017"
+                - -u
+                - root
+                - -p
+                - "$(MONGO_ROOT_PASSWORD)"
+                - --authenticationDatabase
+                - admin
+                - --eval
+                - "db.adminCommand({ ping: 1 }).ok"
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            exec:
+              command:
+                - mongosh
+                - --quiet
+                - --port
+                - "27017"
+                - -u
+                - root
+                - -p
+                - "$(MONGO_ROOT_PASSWORD)"
+                - --authenticationDatabase
+                - admin
+                - --eval
+                - "db.adminCommand({ ping: 1 }).ok"
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          securityContext:
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: auth
+              mountPath: /etc/mongodb
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: scripts
+          configMap:
+            name: mongodb-sharded-scripts
+        - name: auth
+          secret:
+            secretName: mongodb-sharded-auth
+            defaultMode: 0400
+            items:
+              - key: keyfile
+                path: keyfile
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 100Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb-shard-0-headless
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: mongodb-shard-0
+    app.kubernetes.io/part-of: larekmart
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  ports:
+    - name: mongodb
+      port: 27017
+      targetPort: 27017
+  selector:
+    app.kubernetes.io/name: mongodb-shard-0
+---
+# -----------------------------------------------------------------------------
+# Shard Replica Set 1
+# -----------------------------------------------------------------------------
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongodb-shard-1
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: mongodb-shard-1
+    app.kubernetes.io/component: mongodb-shard
+    app.kubernetes.io/part-of: larekmart
+spec:
+  serviceName: mongodb-shard-1-headless
+  replicas: 3
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mongodb-shard-1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mongodb-shard-1
+        app.kubernetes.io/component: mongodb-shard
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      terminationGracePeriodSeconds: 60
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: mongodb-shard-1
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: mongodb-shard-1
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mongod
+          image: mongo:7.0.14
+          args:
+            - "--shardsvr"
+            - "--replSet"
+            - "rs-shard-1"
+            - "--port"
+            - "27017"
+            - "--bind_ip_all"
+            - "--auth"
+            - "--keyFile"
+            - "/etc/mongodb/keyfile"
+            - "--dbpath"
+            - "/data/db"
+          ports:
+            - name: mongodb
+              containerPort: 27017
+          env:
+            - name: MONGO_ROOT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-sharded-auth
+                  key: rootUsername
+            - name: MONGO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-sharded-auth
+                  key: rootPassword
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                  - mongosh
+                  - --quiet
+                  - --port
+                  - "27017"
+                  - --file
+                  - /scripts/ensure-root-user.js
+          readinessProbe:
+            exec:
+              command:
+                - mongosh
+                - --quiet
+                - --port
+                - "27017"
+                - -u
+                - root
+                - -p
+                - "$(MONGO_ROOT_PASSWORD)"
+                - --authenticationDatabase
+                - admin
+                - --eval
+                - "db.adminCommand({ ping: 1 }).ok"
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            exec:
+              command:
+                - mongosh
+                - --quiet
+                - --port
+                - "27017"
+                - -u
+                - root
+                - -p
+                - "$(MONGO_ROOT_PASSWORD)"
+                - --authenticationDatabase
+                - admin
+                - --eval
+                - "db.adminCommand({ ping: 1 }).ok"
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          securityContext:
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: auth
+              mountPath: /etc/mongodb
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: scripts
+          configMap:
+            name: mongodb-sharded-scripts
+        - name: auth
+          secret:
+            secretName: mongodb-sharded-auth
+            defaultMode: 0400
+            items:
+              - key: keyfile
+                path: keyfile
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 100Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb-shard-1-headless
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: mongodb-shard-1
+    app.kubernetes.io/part-of: larekmart
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  ports:
+    - name: mongodb
+      port: 27017
+      targetPort: 27017
+  selector:
+    app.kubernetes.io/name: mongodb-shard-1
+---
+# -----------------------------------------------------------------------------
+# mongos Query Routers
+# -----------------------------------------------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mongodb-router
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: mongodb-router
+    app.kubernetes.io/component: mongodb-mongos
+    app.kubernetes.io/part-of: larekmart
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mongodb-router
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mongodb-router
+        app.kubernetes.io/component: mongodb-mongos
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: mongodb-router
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mongos
+          image: mongo:7.0.14
+          command: ["mongos"]
+          args:
+            - "--configdb"
+            - "rs-config/mongodb-config-0.mongodb-config-headless.larekmart.svc.cluster.local:27017,mongodb-config-1.mongodb-config-headless.larekmart.svc.cluster.local:27017,mongodb-config-2.mongodb-config-headless.larekmart.svc.cluster.local:27017"
+            - "--port"
+            - "27017"
+            - "--bind_ip_all"
+            - "--keyFile"
+            - "/etc/mongodb/keyfile"
+          ports:
+            - name: mongodb
+              containerPort: 27017
+          env:
+            - name: MONGO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-sharded-auth
+                  key: rootPassword
+          readinessProbe:
+            exec:
+              command:
+                - mongosh
+                - --quiet
+                - --port
+                - "27017"
+                - -u
+                - root
+                - -p
+                - "$(MONGO_ROOT_PASSWORD)"
+                - --authenticationDatabase
+                - admin
+                - --eval
+                - "db.adminCommand({ ping: 1 }).ok"
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            exec:
+              command:
+                - mongosh
+                - --quiet
+                - --port
+                - "27017"
+                - -u
+                - root
+                - -p
+                - "$(MONGO_ROOT_PASSWORD)"
+                - --authenticationDatabase
+                - admin
+                - --eval
+                - "db.adminCommand({ ping: 1 }).ok"
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          securityContext:
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          volumeMounts:
+            - name: auth
+              mountPath: /etc/mongodb
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: auth
+          secret:
+            secretName: mongodb-sharded-auth
+            defaultMode: 0400
+            items:
+              - key: keyfile
+                path: keyfile
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb-router
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: mongodb-router
+    app.kubernetes.io/part-of: larekmart
+spec:
+  type: ClusterIP
+  ports:
+    - name: mongodb
+      port: 27017
+      targetPort: 27017
+  selector:
+    app.kubernetes.io/name: mongodb-router
+---
+# Stable in-cluster alias consumed by MONGODB_HOST in common-config.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb-service
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: mongodb-router
+    app.kubernetes.io/part-of: larekmart
+spec:
+  type: ClusterIP
+  ports:
+    - name: mongodb
+      port: 27017
+      targetPort: 27017
+  selector:
+    app.kubernetes.io/name: mongodb-router
+---
+# -----------------------------------------------------------------------------
+# Disruption Budgets
+# -----------------------------------------------------------------------------
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: mongodb-config-pdb
+  namespace: larekmart
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mongodb-config
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: mongodb-shard-0-pdb
+  namespace: larekmart
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mongodb-shard-0
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: mongodb-shard-1-pdb
+  namespace: larekmart
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mongodb-shard-1
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: mongodb-router-pdb
+  namespace: larekmart
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mongodb-router
+---
+# Isolate data-plane traffic to mongos/mongod only (no arbitrary pod access).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mongodb-sharded-network-policy
+  namespace: larekmart
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [mongodb-config-server, mongodb-shard, mongodb-mongos]
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: larekmart
+      ports:
+        - protocol: TCP
+          port: 27017

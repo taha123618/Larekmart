@@ -5,7 +5,7 @@ import { withClusterLock } from "@repo/redis";
 import { db } from "../db/connection.js";
 import { reviewOutbox, type ReviewOutboxEvent } from "../db/schema.js";
 import { producer } from "../utils/kafka.js";
-import { redis } from "../utils/redis.js";
+import { stateRedis } from "../utils/redis.js";
 
 export const REVIEW_OUTBOX_WORKER_ID = `${process.env.HOSTNAME || os.hostname() || "review-worker"}:${process.pid}:${randomUUID().slice(0, 8)}`;
 export const REVIEW_OUTBOX_CLUSTER_LEADER_KEY = "review:outbox:sweeper:leader";
@@ -23,7 +23,9 @@ const RETENTION_DAYS = 7;
  * @param batchSize - Maximum number of pending records to fetch per sweep
  * @returns Number of successfully published events
  */
-export async function processReviewOutboxBatch(batchSize = 50): Promise<number> {
+export async function processReviewOutboxBatch(
+  batchSize = 50,
+): Promise<number> {
   const events = await db
     .select()
     .from(reviewOutbox)
@@ -41,15 +43,19 @@ export async function processReviewOutboxBatch(batchSize = 50): Promise<number> 
     try {
       const payload = event.payload as Record<string, unknown>;
       const partitionKey =
-        payload?.productId ||
-        payload?.reviewId ||
-        payload?.id ||
-        event.id;
+        payload?.productId || payload?.reviewId || payload?.id || event.id;
 
       await producer.send(
         event.topic,
         { value: event.payload },
-        partitionKey ? { key: String(partitionKey) } : undefined,
+        {
+          ...(partitionKey ? { key: String(partitionKey) } : {}),
+          headers: {
+            "x-event-id": String(event.id),
+            "x-outbox-mechanism": "polling",
+            "x-outbox-service": "review-service",
+          },
+        },
       );
 
       await db
@@ -136,7 +142,7 @@ export function startReviewOutboxRelay(
     isSweeping = true;
     try {
       await withClusterLock(
-        redis.client,
+        stateRedis.client,
         REVIEW_OUTBOX_CLUSTER_LEADER_KEY,
         REVIEW_OUTBOX_WORKER_ID,
         async () => {

@@ -6,7 +6,8 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../../database/prisma.service.js";
-import { KafkaService } from "../../kafka/kafka.service.js";
+import { VendorOutboxService } from "../../outbox/vendor-outbox.service.js";
+import { enqueueVendorOutboxEvent } from "../../outbox/vendor-outbox.enqueue.js";
 import {
   EscrowStatus,
   PayoutStatus,
@@ -24,9 +25,9 @@ export class SettlementsService {
   constructor(
     @Inject(PrismaService)
     private readonly prisma: PrismaService,
-    @Inject(KafkaService)
-    private readonly kafka: KafkaService,
-  ) {}
+    @Inject(VendorOutboxService)
+    private readonly outbox: VendorOutboxService,
+  ) { }
 
   /**
    * Authoritative balance retrieval or initialization for a vendor.
@@ -282,23 +283,27 @@ export class SettlementsService {
         },
       });
 
+      await enqueueVendorOutboxEvent(tx, {
+        topic: "vendor.escrow.credited",
+        eventId: `escrow_${ledger.id}`,
+        payload: {
+          eventId: `escrow_${ledger.id}`,
+          eventType: "vendor.escrow.credited",
+          vendorId,
+          orderId,
+          grossAmount: grossDec.toNumber(),
+          commissionRate: rateDec.toNumber(),
+          commissionAmount: commissionDec.toNumber(),
+          netAmount: netDec.toNumber(),
+          currency,
+          timestamp: new Date().toISOString(),
+        },
+      });
+
       return ledger;
     });
 
-    // 3. Emit Kafka event
-    await this.kafka.emitEvent("vendor.escrow.credited", {
-      eventId: `escrow_${result.id}`,
-      eventType: "vendor.escrow.credited",
-      vendorId,
-      orderId,
-      grossAmount: grossDec.toNumber(),
-      commissionRate: rateDec.toNumber(),
-      commissionAmount: commissionDec.toNumber(),
-      netAmount: netDec.toNumber(),
-      currency,
-      timestamp: new Date().toISOString(),
-    });
-
+    this.outbox.trigger();
     return result;
   }
 
@@ -367,16 +372,23 @@ export class SettlementsService {
 
     let releasedTotal = 0;
 
+    let releasedCount = 0;
+
     for (const item of matured) {
+      let claimed = false;
       await this.prisma.$transaction(async (tx) => {
-        // Mark as released
-        await tx.vendorEscrowLedger.update({
-          where: { id: item.id },
+        // Atomic conditional state transition prevents concurrent pods from double-releasing escrow
+        const updated = await tx.vendorEscrowLedger.updateMany({
+          where: { id: item.id, status: "HELD_IN_ESCROW" },
           data: {
             status: "RELEASED",
             releasedAt: now,
           },
         });
+        if (updated.count === 0) {
+          return;
+        }
+        claimed = true;
 
         // Debit escrow, credit available balance & lifetime earnings
         await tx.vendorBalance.update({
@@ -387,26 +399,36 @@ export class SettlementsService {
             lifetimeEarnings: { increment: item.netAmount },
           },
         });
+
+        await enqueueVendorOutboxEvent(tx, {
+          topic: "vendor.escrow.released",
+          eventId: `rel_${item.id}`,
+          payload: {
+            eventId: `rel_${item.id}`,
+            eventType: "vendor.escrow.released",
+            vendorId: item.vendorId,
+            orderId: item.orderId,
+            releasedAmount: item.netAmount.toNumber(),
+            currency: item.currency,
+            releasedAt: now.toISOString(),
+          },
+        });
       });
 
+      if (!claimed) continue;
+      releasedCount++;
       releasedTotal += item.netAmount.toNumber();
+    }
 
-      await this.kafka.emitEvent("vendor.escrow.released", {
-        eventId: `rel_${item.id}`,
-        eventType: "vendor.escrow.released",
-        vendorId: item.vendorId,
-        orderId: item.orderId,
-        releasedAmount: item.netAmount.toNumber(),
-        currency: item.currency,
-        releasedAt: now.toISOString(),
-      });
+    if (releasedCount > 0) {
+      this.outbox.trigger();
     }
 
     this.logger.log(
-      `Released ${matured.length} escrow items totaling PKR ${releasedTotal.toLocaleString()}`,
+      `Released ${releasedCount} escrow items totaling PKR ${releasedTotal.toLocaleString()}`,
     );
 
-    return { count: matured.length, releasedTotal };
+    return { count: releasedCount, releasedTotal };
   }
 
   /**
@@ -422,13 +444,14 @@ export class SettlementsService {
 
     for (const item of items) {
       await this.prisma.$transaction(async (tx) => {
-        await tx.vendorEscrowLedger.update({
-          where: { id: item.id },
+        const reversed = await tx.vendorEscrowLedger.updateMany({
+          where: { id: item.id, status: "HELD_IN_ESCROW" },
           data: {
             status: "REFUNDED_RETURN",
             disputeReason: reason || "Customer Return Approved",
           },
         });
+        if (reversed.count === 0) return;
 
         await tx.vendorBalance.update({
           where: { vendorId: item.vendorId },
@@ -459,23 +482,25 @@ export class SettlementsService {
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
-      const balance = await tx.vendorBalance.findUnique({
-        where: { vendorId },
-      });
-
-      if (!balance || balance.availableBalance.lessThan(amountDec)) {
-        throw new BadRequestException(
-          `Insufficient available balance. Requested: ${amountDec.toNumber()}, Available: ${balance ? balance.availableBalance.toNumber() : 0}`,
-        );
-      }
-
-      // 2. Atomically reserve funds from available balance
-      await tx.vendorBalance.update({
-        where: { vendorId },
+      // Atomic conditional debit prevents TOCTOU negative-balance overdraws across concurrent requests
+      const debited = await tx.vendorBalance.updateMany({
+        where: {
+          vendorId,
+          availableBalance: { gte: amountDec },
+        },
         data: {
           availableBalance: { decrement: amountDec },
         },
       });
+
+      if (debited.count === 0) {
+        const balance = await tx.vendorBalance.findUnique({
+          where: { vendorId },
+        });
+        throw new BadRequestException(
+          `Insufficient available balance. Requested: ${amountDec.toNumber()}, Available: ${balance ? balance.availableBalance.toNumber() : 0}`,
+        );
+      }
 
       // 3. Create Payout Request record
       const payoutReq = await tx.vendorPayoutRequest.create({
@@ -492,73 +517,66 @@ export class SettlementsService {
         },
       });
 
+      await enqueueVendorOutboxEvent(tx, {
+        topic: "vendor.payout.requested",
+        eventId: `payout_req_${payoutReq.id}`,
+        payload: {
+          eventId: `payout_req_${payoutReq.id}`,
+          eventType: "vendor.payout.requested",
+          payoutRequestId: payoutReq.id,
+          vendorId,
+          amount: amountDec.toNumber(),
+          currency: payoutReq.currency,
+          requestedAt: payoutReq.requestedAt.toISOString(),
+        },
+      });
+
       return payoutReq;
     });
 
-    await this.kafka.emitEvent("vendor.payout.requested", {
-      eventId: `payout_req_${result.id}`,
-      eventType: "vendor.payout.requested",
-      payoutRequestId: result.id,
-      vendorId,
-      amount: amountDec.toNumber(),
-      currency: input.currency || "PKR",
-      requestedAt: result.requestedAt.toISOString(),
-    });
-
+    this.outbox.trigger();
     return result;
   }
 
   /**
-   * Aggregates platform settlement overview metrics for admin operations.
+   * Aggregates platform settlement overview metrics for admin operations via SQL aggregates.
    */
   async getPlatformSettlementOverview(): Promise<VendorSettlementOverview> {
-    const balances = await this.prisma.vendorBalance.findMany();
-    const pendingRequests = await this.prisma.vendorPayoutRequest.findMany({
-      where: { status: "PENDING_APPROVAL" },
-    });
-    const frozenEscrow = await this.prisma.vendorEscrowLedger.findMany({
-      where: { status: "DISPUTE_FROZEN" },
-    });
-    const releasedItems = await this.prisma.vendorEscrowLedger.findMany({
-      where: { status: "RELEASED" },
-      select: { commissionAmount: true },
-    });
-
-    const totalPlatformEscrow = balances.reduce(
-      (sum, b) => sum + b.escrowBalance.toNumber(),
-      0,
-    );
-    const totalAvailablePayoutLiabilities = balances.reduce(
-      (sum, b) => sum + b.availableBalance.toNumber(),
-      0,
-    );
-    const totalDisbursedLifetime = balances.reduce(
-      (sum, b) => sum + b.lifetimePaid.toNumber(),
-      0,
-    );
-    const totalCommissionCollectedLifetime = releasedItems.reduce(
-      (sum, r) => sum + r.commissionAmount.toNumber(),
-      0,
-    );
-
-    const pendingPayoutRequestsAmount = pendingRequests.reduce(
-      (sum, p) => sum + p.amount.toNumber(),
-      0,
-    );
-    const activeDisputedEscrowAmount = frozenEscrow.reduce(
-      (sum, f) => sum + f.netAmount.toNumber(),
-      0,
-    );
+    const [balanceAgg, pendingAgg, frozenAgg, releasedAgg] = await Promise.all([
+      this.prisma.vendorBalance.aggregate({
+        _sum: {
+          escrowBalance: true,
+          availableBalance: true,
+          lifetimePaid: true,
+        },
+      }),
+      this.prisma.vendorPayoutRequest.aggregate({
+        where: { status: "PENDING_APPROVAL" },
+        _count: { _all: true },
+        _sum: { amount: true },
+      }),
+      this.prisma.vendorEscrowLedger.aggregate({
+        where: { status: "DISPUTE_FROZEN" },
+        _count: { _all: true },
+        _sum: { netAmount: true },
+      }),
+      this.prisma.vendorEscrowLedger.aggregate({
+        where: { status: "RELEASED" },
+        _sum: { commissionAmount: true },
+      }),
+    ]);
 
     return {
-      totalPlatformEscrow,
-      totalAvailablePayoutLiabilities,
-      totalDisbursedLifetime,
-      totalCommissionCollectedLifetime,
-      pendingPayoutRequestsCount: pendingRequests.length,
-      pendingPayoutRequestsAmount,
-      activeDisputedEscrowCount: frozenEscrow.length,
-      activeDisputedEscrowAmount,
+      totalPlatformEscrow: balanceAgg._sum.escrowBalance?.toNumber() ?? 0,
+      totalAvailablePayoutLiabilities:
+        balanceAgg._sum.availableBalance?.toNumber() ?? 0,
+      totalDisbursedLifetime: balanceAgg._sum.lifetimePaid?.toNumber() ?? 0,
+      totalCommissionCollectedLifetime:
+        releasedAgg._sum.commissionAmount?.toNumber() ?? 0,
+      pendingPayoutRequestsCount: pendingAgg._count._all,
+      pendingPayoutRequestsAmount: pendingAgg._sum.amount?.toNumber() ?? 0,
+      activeDisputedEscrowCount: frozenAgg._count._all,
+      activeDisputedEscrowAmount: frozenAgg._sum.netAmount?.toNumber() ?? 0,
     };
   }
 
@@ -665,22 +683,25 @@ export class SettlementsService {
             lastPayoutAt: now,
           },
         });
+
+        await enqueueVendorOutboxEvent(tx, {
+          topic: "vendor.payout.completed",
+          eventId: `payout_done_${req.id}`,
+          payload: {
+            eventId: `payout_done_${req.id}`,
+            eventType: "vendor.payout.completed",
+            payoutRequestId: req.id,
+            vendorId: req.vendorId,
+            amount: req.amount.toNumber(),
+            currency: req.currency,
+            referenceNumber: ref,
+            completedAt: now.toISOString(),
+          },
+        });
       }
     });
 
-    // 3. Emit Kafka completion events
-    for (const req of batch.payoutRequests) {
-      await this.kafka.emitEvent("vendor.payout.completed", {
-        eventId: `payout_done_${req.id}`,
-        eventType: "vendor.payout.completed",
-        payoutRequestId: req.id,
-        vendorId: req.vendorId,
-        amount: req.amount.toNumber(),
-        currency: req.currency,
-        referenceNumber: ref,
-        completedAt: now.toISOString(),
-      });
-    }
+    this.outbox.trigger();
 
     return {
       success: true,

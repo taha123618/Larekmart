@@ -16,19 +16,62 @@ data:
 
   # Kafka Message Bus
   KAFKA_BROKERS: "kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092"
+  KAFKA_BROKER: "kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092"
+  KAFKA_BOOTSTRAP_SERVERS: "kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092"
   KAFKA_CLIENT_ID: "larekmart-production"
 
-  # Redis Cache & Queues
+  # Redis Dual-Plane Architecture:
+  # - REDIS_URL / REDIS_CACHE_URL: volatile LRU/LFU cache plane (port 6379)
+  # - REDIS_STATE_URL: isolated noeviction + AOF state plane for locks, idempotency,
+  #   leader election, fraud replay guards, and durable outbox buffers (port 6380)
+  REDIS_HOST: "redis-master.larekmart.svc.cluster.local"
+  REDIS_PORT: "6379"
   REDIS_URL: "redis://redis-master.larekmart.svc.cluster.local:6379"
+  REDIS_CACHE_URL: "redis://redis-master.larekmart.svc.cluster.local:6379"
+  REDIS_STATE_URL: "redis://redis-state.larekmart.svc.cluster.local:6380"
+  # @repo/redis supports Redis Cluster, but REDIS_CLUSTER_NODES is NOT published
+  # here on purpose: it is a per-deployment opt-in, because multi-key commands
+  # without a shared {hashTag} fail with CROSSSLOT. Cluster workload:
+  # base/data/redis-cluster.yaml. See docs/HYPERSCALE-READINESS-GAPS.md.
+  #
+  # Physically sharded stock gatekeeper (inventory-service): comma-separated
+  # Redis URLs of INDEPENDENT primaries. Empty keeps the single-counter path.
+  REDIS_STOCK_SHARD_URLS: ""
+  REDIS_STOCK_SHARD_WEIGHTS: ""
+  # State Redis Sentinel HA: comma-separated sentinel addresses + master group.
+  # @repo/redis client uses these for automatic primary discovery/failover.
+  REDIS_STATE_SENTINELS: "redis-state-0.redis-state-headless.larekmart.svc.cluster.local:26379,redis-state-1.redis-state-headless.larekmart.svc.cluster.local:26379,redis-state-2.redis-state-headless.larekmart.svc.cluster.local:26379"
+  REDIS_STATE_SENTINEL_NAME: "mymaster"
+
+  # MySQL Host (tax-service & return-service)
+  MYSQL_HOST: "mysql.larekmart.svc.cluster.local"
+  MYSQL_PORT: "3306"
 
   # OpenSearch
   OPENSEARCH_NODE: "http://opensearch.larekmart.svc.cluster.local:9200"
 
-  # PostgreSQL Host (Cloud SQL / RDS / In-cluster Operator)
+  # MinIO object storage (S3-compatible endpoint for media-service)
+  MINIO_ENDPOINT: "http://minio.larekmart.svc.cluster.local:9000"
+
+  # ClickHouse columnar analytics store (analytic-service)
+  CLICKHOUSE_HOST: "clickhouse.larekmart.svc.cluster.local"
+  CLICKHOUSE_PORT: "8123"
+
+  # PostgreSQL Host & PgBouncer Transaction Poolers
+  # Read path: pgbouncer-read (:6433) -> postgres-read headless (=2 replicas)
   POSTGRES_HOST: "postgres-cluster.larekmart.svc.cluster.local"
   POSTGRES_READ_REPLICA_HOST: "postgres-replica.larekmart.svc.cluster.local"
+  POSTGRES_READ_HOST: "postgres-read.larekmart.svc.cluster.local"
   POSTGRES_PORT: "5432"
+  PGBOUNCER_HOST: "pgbouncer.larekmart.svc.cluster.local"
+  PGBOUNCER_PORT: "6432"
+  PGBOUNCER_READ_HOST: "pgbouncer-read.larekmart.svc.cluster.local"
+  PGBOUNCER_READ_PORT: "6433"
   POSTGRES_USER: "postgres"
+
+  # Per-pod DB connection pool ceilings (see larekmart-workload-connection-budgets)
+  DB_POOL_MAX: "10"
+  DB_POOL_TIMEOUT_MS: "5000"
 
   # MongoDB Host (Atlas / MongoDB Community Operator)
   MONGODB_HOST: "mongodb-service.larekmart.svc.cluster.local"

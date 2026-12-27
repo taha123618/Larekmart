@@ -3,7 +3,6 @@ from unittest.mock import AsyncMock, MagicMock
 from httpx import ASGITransport, AsyncClient
 
 from app.api.dependencies import get_cache, get_db
-from app.db.models.user_interaction import UserInteraction
 from app.main import app
 
 

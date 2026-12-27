@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: larekmart
+
+resources:
+  - schedule-gateway-pod-kill.yaml
+  - schedule-inventory-db-latency.yaml
+  - schedule-order-mongo-partition.yaml
+  - schedule-kafka-broker-kill.yaml
+  - schedule-redis-state-failover.yaml
+  - schedule-product-cpu-stress.yaml

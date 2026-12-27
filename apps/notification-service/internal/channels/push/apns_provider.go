@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/sideshow/apns2"
 	"github.com/sideshow/apns2/payload"
@@ -105,6 +106,9 @@ func (a *APNSProvider) initClient(ctx context.Context) error {
 	}
 
 	client := apns2.NewTokenClient(tokenSource)
+	if client.HTTPClient != nil {
+		client.HTTPClient.Timeout = 10 * time.Second
+	}
 	if a.cfg.IsProd {
 		client.Production()
 	} else {

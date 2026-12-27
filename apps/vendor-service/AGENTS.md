@@ -19,7 +19,8 @@ authorized representative access, and lifecycle state management (DRAFT, PENDING
 - `src/main.ts` — NestJS bootstrap running FastifyAdapter on port 8020 with CORS and graceful shutdown.
 - `src/config/env.ts` — Zod validated configuration (`PORT=8020`, `DATABASE_URL`, `REDIS_URL`, `KAFKA_BROKERS`, `GATEWAY_INTERNAL_SECRET`).
 - `src/database/` — Global `DatabaseModule` with lifecycle-managed `PrismaService` backed by `@repo/vendor-db`.
-- `src/kafka/` — `KafkaModule` and `KafkaService` publishing typed events using the `{ value: payload }` envelope.
+- `src/kafka/` — `KafkaModule` and `KafkaService` publishing typed events using the `{ value: payload }` envelope (lazy connect; `send()` fails loudly and rethrows publish errors).
+- `src/outbox/` — Transactional outbox: `enqueueVendorOutboxEvent` writes `outbox_events` inside the active Prisma `$transaction`; `VendorOutboxService` (`@Global`, relay disabled under `NODE_ENV=test`) drains rows via the shared `@repo/kafka` `createOutboxRelay` with `FOR UPDATE SKIP LOCKED` leases. All domain events must be enqueued through the outbox rather than sent directly.
 - `src/redis/` — `RedisModule` and `RedisService` caching vendor data via `@repo/redis`.
 - `src/common/` —
   - `guards/`: `AuthGuard` (`x-user-id` validated against trusted gateway in production), `AdminGuard` (`role === "admin" / "super_admin"` or `isSuper` with timing-safe gateway check), `ManageAdminGuard` (`manage_sellers` delegation or Super Admin), `VendorMemberGuard` (membership or owner).

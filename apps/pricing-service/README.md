@@ -29,3 +29,7 @@ Authoritative merchandise pricing microservice for Larekmart. Built with Fastify
   - `GET /ready`
   - `GET /api/v1/prices/health`
   - `GET /metrics`
+
+## Environment Variables
+
+See `.env.example` for defaults. New/updated keys: `HOST`, `CORS_ORIGIN` (optional `ALLOWED_ORIGINS` alias, commented), `AUTO_MIGRATE` (default `false`), `PRICING_OUTBOX_POLL_INTERVAL_MS`, and `REDIS_KEY_PREFIX` (`pricing:v1:`).

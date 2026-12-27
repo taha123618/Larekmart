@@ -71,7 +71,7 @@ Node.js (TypeScript strict) + Fastify 5 tax calculation microservice: jurisdicti
   - Cache invalidation: `handleTaxRulesUpdatedEvent` evicts `tax:v1:rules:*` keys across Redis cluster.
 - **Thundering-Herd Protection (`SingleFlight`)**: High-velocity tax quote requests (`POST /api/v1/tax/quote`) coalesce in-flight executions for identical address and line-item signatures (`inFlightQuotes`), shielding MySQL from connection pool exhaustion.
 - **Batch Category Resolution**: `taxCategoryRepository.findByCodes(codes)` resolves all requested categories in a single database query via `inArray`, eliminating N+1 sequential queries.
-- **Distributed Idempotency Engine**: Authoritative calculations (`POST /api/v1/tax/calculate`, `/quote`, `/returns/quote`) enforce atomic `Idempotency-Key` leases via `@repo/redis` (`executeWithIdempotency`):
+- **Distributed Idempotency Engine**: Authoritative calculations (`POST /api/v1/tax/calculate`, `/quote`, `/returns/quote`) enforce atomic `Idempotency-Key` leases via `@repo/redis` (`executeWithIdempotency`). The key is bound to the request payload via `computeRequestHash()`; replaying a key with a different body is rejected as a conflict:
   - Returns 409 Conflict if mutation is currently in-flight.
   - Replays cached calculation responses with `Idempotent-Replayed: true` and identical body.
 - **Database Composite Indexing**:

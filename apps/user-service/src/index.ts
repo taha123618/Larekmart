@@ -4,6 +4,7 @@ import { buildServer } from "./server.js";
 import { redis } from "./utils/redis.js";
 import { producer, consumer } from "./utils/kafka.js";
 import { initProducer } from "./publishers/user.publisher.js";
+import { startUserOutboxRelay, stopUserOutboxRelay } from "./outbox/outbox.js";
 import { startKafkaConsumers } from "./consumers/index.js";
 import { disconnectPrisma } from "@repo/user-db";
 
@@ -26,6 +27,7 @@ async function main() {
   }
 
   await startKafkaConsumers();
+  startUserOutboxRelay();
 
   // 2. Start HTTP server
   try {
@@ -45,6 +47,8 @@ async function main() {
     try {
       await app.close();
       logger.info("Fastify server closed");
+
+      await stopUserOutboxRelay();
 
       try {
         await consumer.disconnect();

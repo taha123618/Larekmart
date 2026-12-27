@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Larekmart pre-commit hook.
+# Enforces: protected-branch guard, sensitive-file/secret block, Prettier check.
+# Installed via `pnpm hooks:install` (sets core.hooksPath=.githooks).
+# Emergency bypass: git commit --no-verify
+
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+
+# --- Protected branch guard -------------------------------------------------
+branch="$(git symbolic-ref -q --short HEAD || true)"
+if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
+  if [ "${ALLOW_MAIN_COMMIT:-0}" != "1" ]; then
+    echo "[pre-commit] Direct commits to '$branch' are blocked." >&2
+    echo "[pre-commit] Create a feature branch (see CONTRIBUTING.md) or set ALLOW_MAIN_COMMIT=1 to override." >&2
+    exit 1
+  fi
+fi
+
+# Collect staged files (added, copied, modified, renamed; deleted files skipped).
+staged=()
+while IFS= read -r -d '' f; do
+  staged+=("$f")
+done < <(git diff --cached --name-only --diff-filter=ACMR -z 2>/dev/null)
+
+if [ ${#staged[@]} -eq 0 ]; then
+  exit 0
+fi
+
+# --- 1. Block sensitive files ----------------------------------------------
+blocked=0
+for f in "${staged[@]}"; do
+  base="$(basename -- "$f")"
+  case "$base" in
+    .env.example | .env.sample) ;;
+    .env | .env.* | *.pem | *.key | *.p12 | *.pfx | *.jks | id_rsa | id_rsa.* | id_dsa | id_ecdsa | id_ed25519 | id_ed25519.* | credentials.json | service-account*.json)
+      echo "[pre-commit] Refusing to stage sensitive file: $f" >&2
+      echo "[pre-commit] Use .env.example with placeholders instead." >&2
+      blocked=1
+      ;;
+  esac
+done
+if [ "$blocked" -ne 0 ]; then
+  exit 1
+fi
+
+# --- 2. Scan added lines in code/config for high-confidence secrets --------
+# Markdown/docs are skipped because they intentionally show placeholder examples.
+secret_hits=0
+for f in "${staged[@]}"; do
+  case "$f" in
+    *.md | *.mdx | docs/*) continue ;;
+  esac
+  [ -f "$f" ] || continue
+  added="$(git diff --cached -U0 -- "$f" | grep -E '^\+' | grep -v '^\+\+\+' || true)"
+  [ -n "$added" ] || continue
+  if printf '%s\n' "$added" | grep -Eq '-----BEGIN ([A-Z0-9 ]+ )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}|sk_live_[0-9A-Za-z]{20,}|ghp_[0-9A-Za-z]{36}|xox[baprs]-[0-9A-Za-z-]{10,}'; then
+    echo "[pre-commit] Possible private key or live credential in staged diff: $f" >&2
+    secret_hits=1
+  fi
+done
+if [ "$secret_hits" -ne 0 ]; then
+  echo "[pre-commit] Remove the secret (use env vars / placeholders) or bypass with --no-verify in an emergency." >&2
+  exit 1
+fi
+
+# --- 3. Prettier formatting check on staged files --------------------------
+prettier="$root/node_modules/.bin/prettier"
+if [ ! -x "$prettier" ]; then
+  echo "[pre-commit] Prettier not installed; skipping format check (run pnpm install)." >&2
+  exit 0
+fi
+
+files_to_check=()
+for f in "${staged[@]}"; do
+  [ -f "$f" ] || continue
+  case "$f" in
+    *.ts | *.tsx | *.cts | *.mts | *.js | *.jsx | *.cjs | *.mjs | *.json | *.md | *.mdx | *.yml | *.yaml | *.css | *.scss | *.html)
+      files_to_check+=("$f")
+      ;;
+  esac
+done
+
+if [ ${#files_to_check[@]} -eq 0 ]; then
+  exit 0
+fi
+
+if ! "$prettier" --check --ignore-unknown -- "${files_to_check[@]}" >/dev/null 2>&1; then
+  echo "[pre-commit] Prettier formatting issues in staged files:" >&2
+  "$prettier" --check --ignore-unknown -- "${files_to_check[@]}" >&2 || true
+  echo "" >&2
+  echo "[pre-commit] Fix with: pnpm exec prettier --write <files>, then re-stage." >&2
+  exit 1
+fi

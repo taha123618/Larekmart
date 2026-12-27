@@ -2,6 +2,7 @@
  * vendor.service.ts — Client service for vendor registration & KYB management via API Gateway (:8090).
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   CreateVendorInput,
   VendorBusinessProfile,
@@ -10,9 +11,7 @@ import type {
 
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-
-const VENDORS_BASE = `${API_BASE}/api/v1/vendors`;
+const VENDORS_BASE = `${getApiGatewayUrl()}/api/v1/vendors`;
 
 export interface ClientVendor {
   id: string;
@@ -52,7 +51,7 @@ export async function registerVendor(
   input: CreateVendorInput,
   authToken?: string,
 ): Promise<ClientVendor> {
-  const res = await fetch(VENDORS_BASE, {
+  const res = await fetchWithTimeout(VENDORS_BASE, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -75,7 +74,7 @@ export async function getMyVendor(
   authToken?: string,
 ): Promise<ClientVendor | null> {
   try {
-    const res = await fetch(`${VENDORS_BASE}/me`, {
+    const res = await fetchWithTimeout(`${VENDORS_BASE}/me`, {
       headers: getHeaders(authToken),
       cache: "no-store",
     });
@@ -104,11 +103,14 @@ export async function updateVendorProfile(
   profile: Partial<VendorBusinessProfile>,
   authToken?: string,
 ): Promise<VendorBusinessProfile> {
-  const res = await fetch(`${VENDORS_BASE}/${vendorId}/business-profile`, {
-    method: "PUT",
-    headers: getHeaders(authToken),
-    body: JSON.stringify(profile),
-  });
+  const res = await fetchWithTimeout(
+    `${VENDORS_BASE}/${vendorId}/business-profile`,
+    {
+      method: "PUT",
+      headers: getHeaders(authToken),
+      body: JSON.stringify(profile),
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -128,11 +130,14 @@ export async function submitVendorVerification(
   input: { workflowType?: string; notes?: string },
   authToken?: string,
 ): Promise<{ id: string; status: string }> {
-  const res = await fetch(`${VENDORS_BASE}/${vendorId}/verifications`, {
-    method: "POST",
-    headers: getHeaders(authToken),
-    body: JSON.stringify(input),
-  });
+  const res = await fetchWithTimeout(
+    `${VENDORS_BASE}/${vendorId}/verifications`,
+    {
+      method: "POST",
+      headers: getHeaders(authToken),
+      body: JSON.stringify(input),
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));

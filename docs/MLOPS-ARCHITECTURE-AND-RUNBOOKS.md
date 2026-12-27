@@ -21,6 +21,7 @@ This document defines the production **MLOps Architecture, Continuous Training (
 ```
 
 ### ML Services Inventory
+
 1. **`apps/fraud-service` (Port 8024)**:
    - **Algorithm**: `IsolationForest` behavioral anomaly detector augmenting deterministic rules.
    - **Features**: `[amount, velocity, failed_attempts, hour]` (online velocity computed via Redis sliding-window).
@@ -52,6 +53,7 @@ docker compose -f docker-compose.mlops.yml up -d
 ## 3. Reproducible Training, Validation & Continuous Training (CT)
 
 ### Dataset Validation & Quality Gates
+
 - **Fraud Detection (`apps/fraud-service/app/mlops/validator.py`)**:
   - `validate_training_dataset` rejects datasets with `< 10` samples, wrong feature dimensions, `NaN`/`Inf` values, negative amounts/velocities, or out-of-range hours.
   - `evaluate_model_quality_gate` verifies that the trained `IsolationForest` achieves at least `min_separation_margin >= 0.02` between benign baseline traffic and canonical adversarial outliers before promotion.
@@ -59,10 +61,13 @@ docker compose -f docker-compose.mlops.yml up -d
   - `evaluate_ranking_quality` computes `Precision@K`, `Recall@K`, `NDCG@K`, and `Catalog Coverage` and enforces `NDCG@K >= min_ndcg`.
 
 ### DVC Reproducible Pipelines
+
 Versioned hyperparameters and thresholds live in `infrastructure/mlops/params.yaml` and pipeline stages in `infrastructure/mlops/dvc.yaml`.
 
 ### GitHub Actions CI/CD & CT Workflow
+
 `.github/workflows/mlops-ct-pipeline.yml` runs automatically on ML code PRs, main/staging pushes, and weekly Sunday `01:00 UTC` schedules:
+
 1. Python linting (`ruff`) and `pytest` unit/integration suites.
 2. Dataset validation, retraining, and quality gate enforcement.
 3. Artifact persistence with SHA-256 checksum manifests.
@@ -98,6 +103,7 @@ Versioned hyperparameters and thresholds live in `infrastructure/mlops/params.ya
 ## 6. Model Rollback & Disaster Recovery Runbook
 
 ### Immediate Model Rollback
+
 1. **Fraud Service**: Every promoted model writes a `<model_name>_<model_id>.joblib` and `.manifest.json` with SHA-256 verification. To roll back, invoke `POST /api/v1/admin/fraud/models/retrain` with the last known good `n_estimators`/`contamination` from `params.yaml`, or restart pods to revert to the verified baseline artifact.
 2. **Recommendation Service**: In `recommendation_db`, toggle `is_active = false` on the degraded `RecommendationModel` row and set `is_active = true` on the previous verified `version` tag, then flush Redis recommendation cache keys.
 3. **Audit Verification**: Run `pnpm audit:mlops` after any rollback to verify all ML tests, Kustomize manifests, and quality gates pass.

@@ -68,5 +68,6 @@ export async function handleInventoryChanged(
       "Error processing inventory change event in wishlist-service:",
       { error },
     );
+    throw error;
   }
 }

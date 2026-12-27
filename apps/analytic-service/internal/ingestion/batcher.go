@@ -88,6 +88,38 @@ func (b *EventBatcher) QueueLength() int {
 	return len(b.queue)
 }
 
+// AnonymizeUserEvents scrubs persisted analytics rows for the supplied
+// identifiers (pseudonymized tokens and legacy raw IDs) across every active
+// store so GDPR erasure covers both current and pre-hardening data.
+func (b *EventBatcher) AnonymizeUserEvents(ctx context.Context, identifiers []string) error {
+	if b == nil || len(identifiers) == 0 {
+		return nil
+	}
+
+	var firstErr error
+	if b.ch != nil {
+		if err := b.ch.AnonymizeUserEvents(ctx, identifiers); err != nil {
+			log.Warn("ClickHouse anonymization failed for erased user", map[string]interface{}{
+				"identifierCount": len(identifiers),
+				"error":           err.Error(),
+			})
+			firstErr = err
+		}
+	}
+	if b.db != nil {
+		if err := b.db.AnonymizeUserEvents(ctx, identifiers); err != nil {
+			log.Warn("PostgreSQL anonymization failed for erased user", map[string]interface{}{
+				"identifierCount": len(identifiers),
+				"error":           err.Error(),
+			})
+			if firstErr == nil {
+				firstErr = err
+			}
+		}
+	}
+	return firstErr
+}
+
 func (b *EventBatcher) flushLoop() {
 	defer b.wg.Done()
 

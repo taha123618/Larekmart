@@ -1,0 +1,21 @@
+# Explicit consistency policy for multi-region data ownership.
+# Active-active is opt-in per domain only with a declared consistency model;
+# strong-consistency financial/order/inventory domains stay single-writer.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: region-consistency-policy
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: multi-region
+data:
+  policy.json: |
+    {
+      "defaultMode": "active-passive",
+      "activeActiveEligibleDomains": ["catalog", "search", "media"],
+      "singleWriterDomains": ["orders", "payments", "inventory", "users", "finance"],
+      "allowedActiveActiveConsistencyModels": ["eventual-crdt", "saga-compensation"],
+      "requireRegionAssignmentsFor": ["catalog"],
+      "notes": "Active-active requires mode=active-active, a table-level consistencyModel, and per-domain activeActive=true. Any domain without activeActive=true keeps single-writer ownership."
+    }

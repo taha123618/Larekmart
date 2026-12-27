@@ -470,7 +470,11 @@ const ProductInteraction = ({
         isOpen={isChatOpen}
         onClose={() => setIsChatOpen(false)}
         initialType="DIRECT_BUYER_SELLER"
-        initialSellerId={product.sellerName ? `seller_${product.sellerName.toLowerCase().replace(/[^a-z0-9]/g, "_")}` : "seller_merchant_001"}
+        initialSellerId={
+          product.sellerName
+            ? `seller_${product.sellerName.toLowerCase().replace(/[^a-z0-9]/g, "_")}`
+            : "seller_merchant_001"
+        }
         title={`Chat with ${product.sellerName || "Seller"}`}
       />
     </div>

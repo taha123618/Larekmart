@@ -1,9 +1,8 @@
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 from app.messaging.consumers.event_consumer import (
     _generate_event_id,
-    handle_product_event,
     handle_user_interaction_event,
     register_all_consumers,
 )
@@ -56,7 +55,6 @@ def test_register_all_consumers() -> None:
 async def test_kafka_consumer_concurrent_batch_processing() -> None:
     from app.messaging.kafka import KafkaConsumerManager
     import asyncio
-    from unittest.mock import MagicMock
 
     mgr = KafkaConsumerManager()
     mgr._running = True

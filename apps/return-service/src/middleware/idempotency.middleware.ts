@@ -3,9 +3,11 @@ import {
   acquireIdempotencyLock,
   commitIdempotencyResponse,
   releaseIdempotencyLock,
+  computeRequestHash,
+  isRedisClientUsable,
   type IdempotentResponse,
 } from "@repo/redis";
-import { redis } from "../utils/redis.js";
+import { stateRedis } from "../utils/redis.js";
 
 export interface IdempotencyMiddlewareOptions {
   prefix?: string;
@@ -36,24 +38,26 @@ export function idempotencyMiddleware(
       return;
     }
 
-    // Gracefully bypass if Redis is not operational
-    if (redis.client.status !== "ready" && redis.client.status !== "connect") {
+    // Gracefully bypass if State Redis is not operational
+    if (!isRedisClientUsable(stateRedis.client)) {
       await next();
       return;
     }
 
     const identity = (ctx.state.userId as string) || "anonymous";
     const prefix = options.prefix ?? "return:idemp:";
-    const idempotencyKey = redis.keys.simple(
+    const idempotencyKey = stateRedis.keys.simple(
       `${prefix}${identity}:${rawKey.trim()}`,
     );
+    const requestHash = computeRequestHash(ctx.request?.body ?? {});
 
     const lockResult = await acquireIdempotencyLock(
-      redis.client,
+      stateRedis.client,
       idempotencyKey,
       {
         lockTtlMs: options.lockTtlMs ?? 10000,
         retentionTtlSec: options.retentionTtlSec ?? 86400,
+        requestHash,
       },
     );
 
@@ -68,7 +72,7 @@ export function idempotencyMiddleware(
     if (lockResult.status === "conflict") {
       ctx.status = 409;
       ctx.body = {
-        message: "A mutation with this Idempotency-Key is currently in-flight",
+        message: lockResult.message,
         statusCode: 409,
         idempotencyKey: rawKey,
       };
@@ -81,6 +85,7 @@ export function idempotencyMiddleware(
       return;
     }
 
+    const ownerToken = lockResult.ownerToken;
     try {
       await next();
 
@@ -91,18 +96,24 @@ export function idempotencyMiddleware(
         };
 
         await commitIdempotencyResponse(
-          redis.client,
+          stateRedis.client,
           idempotencyKey,
           responsePayload,
           {
             retentionTtlSec: options.retentionTtlSec ?? 86400,
+            ownerToken,
+            requestHash,
           },
         );
       } else {
-        await releaseIdempotencyLock(redis.client, idempotencyKey);
+        await releaseIdempotencyLock(stateRedis.client, idempotencyKey, {
+          ownerToken,
+        });
       }
     } catch (error) {
-      await releaseIdempotencyLock(redis.client, idempotencyKey);
+      await releaseIdempotencyLock(stateRedis.client, idempotencyKey, {
+        ownerToken,
+      });
       throw error;
     }
   };

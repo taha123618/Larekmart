@@ -28,7 +28,10 @@ function unwrapPayload(message: unknown): Record<string, unknown> {
   return msgObj;
 }
 
-function isSyntheticEvent(payload: Record<string, unknown>, message?: unknown): boolean {
+function isSyntheticEvent(
+  payload: Record<string, unknown>,
+  message?: unknown,
+): boolean {
   if (
     payload.userId === "usr_synthetic_canary_daemon" ||
     payload.customerId === "usr_synthetic_canary_daemon" ||
@@ -40,7 +43,11 @@ function isSyntheticEvent(payload: Record<string, unknown>, message?: unknown): 
   }
   if (message && typeof message === "object" && "headers" in message) {
     const headers = (message as { headers?: Record<string, unknown> }).headers;
-    if (headers && (headers["x-synthetic-probe"] === "true" || String(headers["x-synthetic-probe"]) === "true")) {
+    if (
+      headers &&
+      (headers["x-synthetic-probe"] === "true" ||
+        String(headers["x-synthetic-probe"]) === "true")
+    ) {
       return true;
     }
   }
@@ -83,7 +90,15 @@ export class PayoutConsumerService implements OnModuleInit, OnModuleDestroy {
             const payload = unwrapPayload(
               message,
             ) as unknown as CommissionAccruedEvent;
-            if (!payload || !payload.calculationId || isSyntheticEvent(payload as unknown as Record<string, unknown>, message)) return;
+            if (
+              !payload ||
+              !payload.calculationId ||
+              isSyntheticEvent(
+                payload as unknown as Record<string, unknown>,
+                message,
+              )
+            )
+              return;
             await this.handleCommissionAccrued(payload);
           },
         },
@@ -93,7 +108,15 @@ export class PayoutConsumerService implements OnModuleInit, OnModuleDestroy {
             const payload = unwrapPayload(
               message,
             ) as unknown as CommissionAdjustedEvent;
-            if (!payload || !payload.adjustmentId || isSyntheticEvent(payload as unknown as Record<string, unknown>, message)) return;
+            if (
+              !payload ||
+              !payload.adjustmentId ||
+              isSyntheticEvent(
+                payload as unknown as Record<string, unknown>,
+                message,
+              )
+            )
+              return;
             await this.handleCommissionAdjusted(payload);
           },
         },
@@ -103,7 +126,15 @@ export class PayoutConsumerService implements OnModuleInit, OnModuleDestroy {
             const payload = unwrapPayload(
               message,
             ) as unknown as CommissionReversedEvent;
-            if (!payload || !payload.orderId || isSyntheticEvent(payload as unknown as Record<string, unknown>, message)) return;
+            if (
+              !payload ||
+              !payload.orderId ||
+              isSyntheticEvent(
+                payload as unknown as Record<string, unknown>,
+                message,
+              )
+            )
+              return;
             await this.handleCommissionReversed(payload);
           },
         },
@@ -192,8 +223,23 @@ export class PayoutConsumerService implements OnModuleInit, OnModuleDestroy {
     );
 
     const currency = payload.currency || "PKR";
-    const commissionAmount = payload.totalCommission || 0;
-    const sellerId = `seller_order_${payload.orderId}`;
+    const rawPayload = payload as unknown as Record<string, unknown>;
+    const sellerId =
+      (typeof rawPayload.sellerId === "string" && rawPayload.sellerId.trim()) ||
+      `seller_order_${payload.orderId}`;
+    // Credit the seller's net payout (never the platform's commission fee)
+    const netSellerPayout = Number(
+      rawPayload.netSellerPayout ??
+        rawPayload.netVendorPayout ??
+        payload.totalCommission ??
+        0,
+    );
+    if (!Number.isFinite(netSellerPayout) || netSellerPayout <= 0) {
+      this.logger.warn(
+        `Skipping zero/invalid netSellerPayout accrual for order ${payload.orderId} seller ${sellerId}`,
+      );
+      return;
+    }
 
     try {
       const escrowAccountId = await this.ledgerService.getOrCreateAccount(
@@ -212,28 +258,29 @@ export class PayoutConsumerService implements OnModuleInit, OnModuleDestroy {
           {
             accountId: escrowAccountId,
             entryType: "CREDIT",
-            amount: commissionAmount,
+            amount: netSellerPayout,
             currency,
             referenceType: "ORDER_COMMISSION_ACCRUAL",
             referenceId: payload.orderId,
-            description: `Order ${payload.orderId} earnings settlement`,
+            description: `Order ${payload.orderId} net seller earnings settlement`,
           },
           {
             accountId: commissionAccountId,
             entryType: "DEBIT",
-            amount: commissionAmount,
+            amount: netSellerPayout,
             currency,
             referenceType: "ORDER_COMMISSION_ACCRUAL",
             referenceId: payload.orderId,
-            description: `Order ${payload.orderId} platform commission fee`,
+            description: `Order ${payload.orderId} settlement clearing debit`,
           },
         ],
-        `txn_accrual_${payload.orderId}`,
+        `txn_accrual_${payload.orderId}_${sellerId}`,
       );
     } catch (err) {
       this.logger.error(
         `Failed to post ledger accrual for order ${payload.orderId}: ${err}`,
       );
+      throw err;
     }
   }
 
@@ -277,6 +324,7 @@ export class PayoutConsumerService implements OnModuleInit, OnModuleDestroy {
       this.logger.error(
         `Failed to update payout accounts hold for seller ${sellerId}: ${err}`,
       );
+      throw err;
     }
   }
 
@@ -291,6 +339,7 @@ export class PayoutConsumerService implements OnModuleInit, OnModuleDestroy {
       this.logger.error(
         `Failed to release payout accounts hold for seller ${sellerId}: ${err}`,
       );
+      throw err;
     }
   }
 

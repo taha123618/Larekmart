@@ -102,7 +102,9 @@ async function runCodPricingTests() {
   console.log("✓ floor-at-zero holds");
 
   // 5. Zero-DB Cryptographic Signed Quote Fast Path
-  console.log("5. Signed pricing quote token resolves authoritative prices with 0 DB hops...");
+  console.log(
+    "5. Signed pricing quote token resolves authoritative prices with 0 DB hops...",
+  );
   const signedPayload: SignedPriceQuotePayload = {
     quoteId: "quote_cod_flash_999",
     currency: "PKR",
@@ -141,7 +143,9 @@ async function runCodPricingTests() {
       349900 + 2 * 150000 + 20000 + 3000,
       "Order total verified from signed quote without querying PostgreSQL",
     );
-    console.log("✓ Signed quote token prices verified authoritatively with 0 DB queries");
+    console.log(
+      "✓ Signed quote token prices verified authoritatively with 0 DB queries",
+    );
   }
 
   // 6. Expired token rejection

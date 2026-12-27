@@ -46,7 +46,9 @@ export const createCategory = async (req: Request, res: Response) => {
         await tx.outboxEvent.create({
           data: {
             topic: "category.created",
-            payload: toCategoryEventPayload(created) as unknown as Prisma.InputJsonValue,
+            payload: toCategoryEventPayload(
+              created,
+            ) as unknown as Prisma.InputJsonValue,
           },
         });
         return created;
@@ -86,7 +88,9 @@ export const updateCategory = async (req: Request, res: Response) => {
         await tx.outboxEvent.create({
           data: {
             topic: "category.updated",
-            payload: toCategoryEventPayload(updated) as unknown as Prisma.InputJsonValue,
+            payload: toCategoryEventPayload(
+              updated,
+            ) as unknown as Prisma.InputJsonValue,
           },
         });
         return updated;

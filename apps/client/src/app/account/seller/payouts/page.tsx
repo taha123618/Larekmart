@@ -424,8 +424,12 @@ export default function MerchantPayoutsPage(): React.JSX.Element {
         <div className="flex items-center gap-3">
           <Store className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
           <p className="text-xs">
-            Merchant settlements, ledger balances, and automated payout requests have moved to the dedicated{" "}
-            <span className="font-semibold text-indigo-700 dark:text-indigo-300">Seller Central Portal</span>.
+            Merchant settlements, ledger balances, and automated payout requests
+            have moved to the dedicated{" "}
+            <span className="font-semibold text-indigo-700 dark:text-indigo-300">
+              Seller Central Portal
+            </span>
+            .
           </p>
         </div>
         <a

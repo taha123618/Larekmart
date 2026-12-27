@@ -233,7 +233,9 @@ export default function DisputesDashboardPage(): React.JSX.Element {
           <div className="text-2xl font-bold">
             {formatCurrency(overview?.totalDisputedAmount || 0)}
           </div>
-          <p className="text-[11px] text-muted-foreground mt-1">Frozen liabilities</p>
+          <p className="text-[11px] text-muted-foreground mt-1">
+            Frozen liabilities
+          </p>
         </div>
       </div>
 

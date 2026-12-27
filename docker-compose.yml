@@ -8,6 +8,7 @@ name: larekmart
 #   - Traefik: Edge Routing, Ingress Proxy & Automated Let's Encrypt TLS
 #   - Dozzle: Live Real-Time Container Log Viewer & Nginx Reverse Proxy
 #   - Caddy: HTTP/2 & HTTP/3 Reverse Proxy with Compression
+#   - MLOps: MLflow Tracking Server, Postgres Metadata Store & MinIO Artifacts
 # Binds all infrastructure, security, observability, routing, and analytics
 # into the primary Larekmart runtime via the unified `larekmart-network`.
 # ============================================================================
@@ -21,6 +22,7 @@ include:
   - path: docker-compose.cdc.yml
   - path: docker-compose.schema-registry.yml
   - path: docker-compose.tier1-db.yml
+  - path: docker-compose.mlops.yml
 
 # ============================================================================
 # Reusable Deploy Resource Profiles (Anti-Starvation Limits & Reservations)
@@ -97,7 +99,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password123}
       POSTGRES_DB: ${POSTGRES_DB:-product_db}
-      POSTGRES_MULTIPLE_DATABASES: ${POSTGRES_MULTIPLE_DATABASES:-product_db,catalog_db,shipping_db,notification_db,recommendation_db,user_db,media_db,review_db,wishlist_db,promotion_db,vendor_db,seller_db,commission_db,fraud_db,support_db,chat_db}
+      POSTGRES_MULTIPLE_DATABASES: ${POSTGRES_MULTIPLE_DATABASES:-product_db,catalog_db,shipping_db,notification_db,recommendation_db,user_db,media_db,review_db,wishlist_db,promotion_db,vendor_db,seller_db,commission_db,payment_db,fraud_db,support_db,chat_db}
     command:
       - "postgres"
       - "-c"
@@ -604,6 +606,9 @@ services:
       - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8000:8000"
     env_file:
       - ./apps/product-service/.env
+    environment:
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
     healthcheck:
       test:
         [
@@ -618,6 +623,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -657,6 +664,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      redis-state:
+        condition: service_healthy
       kafka:
         condition: service_healthy
     networks:
@@ -675,6 +684,10 @@ services:
       - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8002:8002"
     env_file:
       - ./apps/payment-service/.env
+    environment:
+      - "DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/payment_db"
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
     healthcheck:
       test:
         [
@@ -686,6 +699,10 @@ services:
       retries: 3
       start_period: 15s
     depends_on:
+      pgbouncer:
+        condition: service_healthy
+      redis-state:
+        condition: service_healthy
       kafka:
         condition: service_healthy
     networks:
@@ -748,6 +765,7 @@ services:
       - "CLIENT_URL=${CLIENT_URL:-http://localhost:3002}"
       - "ADMIN_URL=${ADMIN_URL:-http://localhost:3003}"
       - "INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-dev-shared-internal-secret-larekmart}"
+      - "ANALYTICS_PSEUDONYM_SECRET=${ANALYTICS_PSEUDONYM_SECRET:-}"
       - "CLICKHOUSE_URL=http://${CLICKHOUSE_USER:-default}:${CLICKHOUSE_PASSWORD:-clickhouse123}@clickhouse:8123/analytics_db"
       - "CLICKHOUSE_ENABLED=true"
     env_file:
@@ -768,6 +786,8 @@ services:
       clickhouse:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -862,6 +882,7 @@ services:
       - "DIRECT_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password123}@postgres-inventory:5432/inventory_db?schema=public"
       - "REDIS_URL=redis://redis:6379"
       - "REDIS_STATE_URL=redis://redis-state:6380"
+      - "KAFKA_BROKERS=kafka-broker-1:9092,kafka-broker-2:9092,kafka-broker-3:9092"
     healthcheck:
       test:
         [
@@ -876,6 +897,8 @@ services:
       postgres-inventory:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -949,6 +972,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      redis-state:
+        condition: service_healthy
       kafka:
         condition: service_healthy
     networks:
@@ -971,7 +996,7 @@ services:
       - "REDIS_URL=redis://redis:6379"
       - "REDIS_STATE_URL=redis://redis-state:6380"
       - "REDIS_KEY_PREFIX=catalog:v1:"
-      - "KAFKA_BROKERS=kafka-broker-1:9092,kafka-broker-2:9092,kafka-broker-3:9092"
+      - "KAFKA_BROKERS=kafka:9092,kafka-broker-2:9092,kafka-broker-3:9092"
       - "INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-dev-shared-internal-secret-larekmart}"
     env_file:
       - ./apps/catalog-service/.env
@@ -989,6 +1014,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -1008,6 +1035,9 @@ services:
       - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8011:8011"
     env_file:
       - ./apps/shipping-service/.env
+    environment:
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
     healthcheck:
       test:
         [
@@ -1022,6 +1052,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -1158,6 +1190,9 @@ services:
       - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8014:8014"
     env_file:
       - ./apps/review-service/.env
+    environment:
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
     healthcheck:
       test:
         [
@@ -1172,6 +1207,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -1242,6 +1279,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      redis-state:
+        condition: service_healthy
       kafka:
         condition: service_healthy
     networks:
@@ -1260,6 +1299,9 @@ services:
       - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:8017:8017"
     env_file:
       - ./apps/tax-service/.env
+    environment:
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
     healthcheck:
       test:
         [
@@ -1274,6 +1316,8 @@ services:
       mysql:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -1295,6 +1339,8 @@ services:
       - MYSQL_HOST=mysql-returns
       - MYSQL_PORT=3306
       - DATABASE_URL=mysql://root:${MYSQL_RETURNS_ROOT_PASSWORD:-mysql_root_password_123}@mysql-returns:3306/return_db
+      - REDIS_URL=redis://redis:6379
+      - REDIS_STATE_URL=redis://redis-state:6380
     env_file:
       - ./apps/return-service/.env
     healthcheck:
@@ -1311,6 +1357,8 @@ services:
       mysql-returns:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -1335,6 +1383,7 @@ services:
       - "DIRECT_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password123}@postgres-pricing:5432/pricing_db?schema=public"
       - "REDIS_URL=redis://redis:6379"
       - "REDIS_STATE_URL=redis://redis-state:6380"
+      - "KAFKA_BROKERS=kafka-broker-1:9092,kafka-broker-2:9092,kafka-broker-3:9092"
     healthcheck:
       test:
         [
@@ -1349,6 +1398,8 @@ services:
       postgres-pricing:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -1434,6 +1485,9 @@ services:
       - "${INTERNAL_SERVICE_BIND_IP:-127.0.0.1}:${COMMISSION_SERVICE_PORT:-8022}:8022"
     env_file:
       - ./apps/commission-service/.env
+    environment:
+      - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
     healthcheck:
       test:
         [
@@ -1448,6 +1502,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -1473,6 +1529,7 @@ services:
       - "DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/payout_db?schema=public"
       - "DIRECT_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@postgres-payout:5432/payout_db?schema=public"
       - "REDIS_URL=redis://redis:6379"
+      - "REDIS_STATE_URL=redis://redis-state:6380"
       - "KAFKA_BROKERS=kafka:9092,kafka-broker-2:9092,kafka-broker-3:9092"
       - "INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-dev-shared-internal-secret-larekmart}"
     healthcheck:
@@ -1492,6 +1549,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      redis-state:
+        condition: service_healthy
       kafka:
         condition: service_healthy
     networks:
@@ -1499,8 +1558,8 @@ services:
 
   fraud-service:
     build:
-      context: .
-      dockerfile: apps/fraud-service/Dockerfile
+      context: ./apps/fraud-service
+      dockerfile: Dockerfile
     container_name: larekmart-fraud-service
     deploy: *microservice-deploy
     restart: unless-stopped
@@ -1513,6 +1572,7 @@ services:
     environment:
       - "DATABASE_URL=postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/fraud_db"
       - "REDIS_URL=redis://redis:6379/4"
+      - "REDIS_STATE_URL=redis://redis-state:6380/4"
       - "KAFKA_BOOTSTRAP_SERVERS=kafka:9092,kafka-broker-2:9092,kafka-broker-3:9092"
       - "INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-dev-shared-internal-secret-larekmart}"
       - "MLFLOW_TRACKING_URI=${MLFLOW_TRACKING_URI:-http://mlflow-server:5000}"
@@ -1533,6 +1593,8 @@ services:
       pgbouncer:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -1577,6 +1639,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      redis-state:
+        condition: service_healthy
       kafka:
         condition: service_healthy
     networks:
@@ -1618,6 +1682,8 @@ services:
       pgbouncer:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redis-state:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -1685,6 +1751,8 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      redis-state:
+        condition: service_healthy
     networks:
       - larekmart-network
     labels:
@@ -1736,8 +1804,9 @@ services:
     env_file:
       - ./apps/client/.env
     environment:
-      CLIENT_API_GATEWAY_URL: ${CLIENT_API_GATEWAY_URL:-http://api-gateway:8090}
-      CLIENT_WS_URL: ${CLIENT_WS_URL:-ws://api-gateway:8090/ws}
+      INTERNAL_API_GATEWAY_URL: http://api-gateway:8090
+      CLIENT_API_GATEWAY_URL: ${CLIENT_API_GATEWAY_URL:-}
+      CLIENT_WS_URL: ${CLIENT_WS_URL:-ws://localhost:${API_GATEWAY_PORT:-8090}/ws}
     healthcheck:
       test:
         [
@@ -1779,8 +1848,9 @@ services:
     env_file:
       - ./apps/admin/.env
     environment:
-      ADMIN_API_GATEWAY_URL: ${ADMIN_API_GATEWAY_URL:-http://api-gateway:8090}
-      ADMIN_WS_URL: ${ADMIN_WS_URL:-ws://api-gateway:8090/ws}
+      INTERNAL_API_GATEWAY_URL: http://api-gateway:8090
+      ADMIN_API_GATEWAY_URL: ${ADMIN_API_GATEWAY_URL:-}
+      ADMIN_WS_URL: ${ADMIN_WS_URL:-ws://localhost:${API_GATEWAY_PORT:-8090}/ws}
     healthcheck:
       test:
         [

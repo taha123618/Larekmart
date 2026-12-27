@@ -13,16 +13,16 @@
 
 ## 2. Bounded Contexts & Data Ownership
 
-| Bounded Context                 | Owning Microservice       | Storage Engine                         | Access Layer                       | Data Lifecycle                                                  |
-| :------------------------------ | :------------------------ | :------------------------------------- | :--------------------------------- | :-------------------------------------------------------------- |
-| **Catalog & Products**          | `apps/product-service`    | PostgreSQL                             | `@repo/product-db` (Prisma)        | CRUD with transactional ACID guarantees                         |
-| **Orders & Sales**              | `apps/order-service`      | MongoDB                                | `@repo/order-db` (Mongoose)        | Append-mostly with high write throughput                        |
-| **Checkout & Billing**          | `apps/payment-service`    | Stripe Vault                           | `stripe` Node SDK                  | Tokenized sessions with PCI-DSS compliance                      |
-| **User Identity**               | `apps/auth-service`       | Clerk Identity                         | `@clerk/express` SDK               | Managed user store with JWT session claims                      |
-| **Transactional Mail**          | `apps/email-service`      | Ephemeral                              | Nodemailer / OAuth2                | In-memory message consumption                                   |
-| **Platform Analytics**          | `apps/analytic-service`   | PostgreSQL / Mem                       | `pgxpool` (`jackc/pgx/v5`)         | Partitioned binary COPY audit logs + atomic in-memory KPI store |
-| **Marketplace Commissions**     | `apps/commission-service` | PostgreSQL (`larekmart_commission_db`) | Drizzle ORM (`drizzle-orm` + `pg`) | Dynamic commission plans, rule version snapshots, and quotes    |
-| **Seller Settlements & Ledger** | `apps/payout-service`     | PostgreSQL (`larekmart_payout_db`)     | Drizzle ORM (`drizzle-orm` + `pg`) | Append-only balanced double-entry ledger & disbursement batches |
+| Bounded Context                 | Owning Microservice       | Storage Engine                           | Access Layer                       | Data Lifecycle                                                   |
+| :------------------------------ | :------------------------ | :--------------------------------------- | :--------------------------------- | :--------------------------------------------------------------- |
+| **Catalog & Products**          | `apps/product-service`    | PostgreSQL                               | `@repo/product-db` (Prisma)        | CRUD with transactional ACID guarantees                          |
+| **Orders & Sales**              | `apps/order-service`      | MongoDB                                  | `@repo/order-db` (Mongoose)        | Append-mostly with high write throughput                         |
+| **Checkout & Billing**          | `apps/payment-service`    | Stripe Vault + PostgreSQL (`payment_db`) | `stripe` Node SDK + `pg`           | Tokenized sessions (PCI-DSS) + durable COD/reconciliation ledger |
+| **User Identity**               | `apps/auth-service`       | Clerk Identity                           | `@clerk/express` SDK               | Managed user store with JWT session claims                       |
+| **Transactional Mail**          | `apps/email-service`      | Ephemeral                                | Nodemailer / OAuth2                | In-memory message consumption                                    |
+| **Platform Analytics**          | `apps/analytic-service`   | PostgreSQL / Mem                         | `pgxpool` (`jackc/pgx/v5`)         | Partitioned binary COPY audit logs + atomic in-memory KPI store  |
+| **Marketplace Commissions**     | `apps/commission-service` | PostgreSQL (`commission_db`)             | Drizzle ORM (`drizzle-orm` + `pg`) | Dynamic commission plans, rule version snapshots, and quotes     |
+| **Seller Settlements & Ledger** | `apps/payout-service`     | PostgreSQL (`payout_db`)                 | Drizzle ORM (`drizzle-orm` + `pg`) | Append-only balanced double-entry ledger & disbursement batches  |
 
 ---
 
@@ -39,7 +39,7 @@
 
 - **Serialization**: JSON-encoded payload enveloped under `{ value: <data> }`.
 - **Partitioning & Ordering**: Topic-level ordering guaranteed per key.
-- **Consumer Offsets**: Managed via Kafka Consumer Groups (`fromBeginning: true` for state recovery).
+- **Consumer Offsets**: Managed via Kafka Consumer Groups (`fromBeginning: false` by default for side-effecting consumers; explicit `fromBeginning: true` opt-in for replay/backfill).
 - **At-Least-Once Delivery**: Handlers must be idempotent to tolerate duplicate event consumption or historical replays.
 
 ---
@@ -164,3 +164,12 @@ $$\text{Available Balance} = \sum \text{Credits} - \sum \text{Debits}$$
 ### 3. Immutable Commission Rule Version Snapshots
 
 In `commission-service`, when commission rules are modified, existing versions are never updated in-place. An immutable entry in `commission_rule_versions` preserves historical parameters (`rate_percentage`, `fixed_fee`, `min_fee`, `max_fee`), and order line-item calculation quotes pin the specific version snapshot. This guarantees retroactive adjustments or audit disputes never corrupt historical settlements.
+
+## Data-Plane Scaling (M1–M2)
+
+- **PostgreSQL read replicas & pool budgets**: read-heavy paths can use `DATABASE_READ_REPLICA_URL` (see `packages/catalog-db/.env.example`); every Prisma-backed package exposes `PRISMA_CONNECTION_LIMIT` and `PRISMA_POOL_TIMEOUT` and coordinates with PgBouncer connection budgets (`docs/DATA-PLANE-SCALING.md`).
+- **Table partitioning**: high-volume inventory tables are partitioned to keep index and vacuum costs bounded.
+- **MongoDB sharding & projections**: high-volume collections are sharded; `order-service` writes a seller-order projection (`ORDER_SELLER_PROJECTION_ENABLED`) backed by tuned `MONGO_MAX_POOL_SIZE`/`MONGO_MIN_POOL_SIZE` and `MONGO_SYNC_INDEXES`.
+- **Redis planes**: the cache plane, the state plane (`REDIS_STATE_URL`, optional Sentinel via `REDIS_STATE_SENTINELS`/`REDIS_STATE_SENTINEL_NAME`/`REDIS_STATE_SENTINEL_PASSWORD`), and the sharded stock gatekeeper (`REDIS_STOCK_SHARD_URLS`, `REDIS_STOCK_SHARD_WEIGHTS`) are separated so cache churn cannot starve critical inventory or session state. Service caches use versioned key prefixes (`REDIS_KEY_PREFIX`).
+- **Kafka tiered retention**: long-retention topics are sized via `KAFKA_*_RETENTION_MS` so replay capacity is explicit rather than accidental.
+- **Durable outbox/inbox tables**: order and payment flows persist outbox/inbox state in their primary databases for exactly-once processing across retries and restarts.

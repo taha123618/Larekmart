@@ -1,0 +1,27 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Schedule
+metadata:
+  name: weekly-product-cpu-stress
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: larekmart
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: chaos-automation
+spec:
+  schedule: "0 3 * * 6"
+  timezone: "UTC"
+  concurrencyPolicy: Forbid
+  historyLimit: 5
+  type: StressChaos
+  stressChaos:
+    mode: one
+    duration: "5m"
+    selector:
+      namespaces:
+        - larekmart
+      labelSelectors:
+        app.kubernetes.io/name: product-service
+    stressors:
+      cpu:
+        workers: 1
+        load: 70

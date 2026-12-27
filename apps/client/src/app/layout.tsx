@@ -18,6 +18,14 @@ import ClientWrapper from "@/wrapper/client-wrapper";
 import ScrollToTop from "@/components/common/ScrollToTop";
 import PwaRegister from "@/components/common/PwaRegister";
 import SupportChatWidget from "@/components/support/SupportChatWidget";
+import {
+  getSiteUrl,
+  SITE_DESCRIPTION,
+  SITE_KEYWORDS,
+  SITE_NAME,
+  SITE_OG_IMAGE,
+  SITE_TITLE,
+} from "@/lib/site-config";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -30,14 +38,50 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Larekmart — Modern Global Marketplace",
-  description:
-    "Shop millions of trending products with buyer protection, fast delivery, and secure payments.",
+  metadataBase: new URL(getSiteUrl()),
+  title: {
+    default: SITE_TITLE,
+    template: `%s | ${SITE_NAME}`,
+  },
+  description: SITE_DESCRIPTION,
+  keywords: SITE_KEYWORDS,
+  applicationName: SITE_NAME,
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    url: "/",
+    locale: "en_US",
+    images: [
+      {
+        url: SITE_OG_IMAGE,
+        alt: `${SITE_NAME} marketplace storefront`,
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: [SITE_OG_IMAGE],
+  },
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Larekmart",
+    title: SITE_NAME,
   },
   icons: {
     icon: "/icon.png",
@@ -73,6 +117,12 @@ export default function RootLayout({
                 disableTransitionOnChange
               >
                 <ClientWrapper>
+                  <a
+                    href="#main-content"
+                    className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-indigo-600 focus:text-white focus:text-sm focus:font-semibold"
+                  >
+                    Skip to main content
+                  </a>
                   <PwaRegister />
                   <CartStoreHydration />
                   <CartDrawer />
@@ -83,7 +133,10 @@ export default function RootLayout({
                   <Navbar />
 
                   {/* MAIN CONTENT CONTAINER */}
-                  <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                  <main
+                    id="main-content"
+                    className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
+                  >
                     {children}
                   </main>
 

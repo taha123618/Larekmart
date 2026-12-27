@@ -189,11 +189,14 @@ export const adminFeatureFlagsRoutes: FastifyPluginAsync = async (fastify) => {
           });
         }
 
-        logger.info(`Admin toggled feature flag ${key} to ${parseResult.data.enabled}`, {
-          adminUserId: request.authUserId,
-          flagKey: key,
-          enabled: parseResult.data.enabled,
-        });
+        logger.info(
+          `Admin toggled feature flag ${key} to ${parseResult.data.enabled}`,
+          {
+            adminUserId: request.authUserId,
+            flagKey: key,
+            enabled: parseResult.data.enabled,
+          },
+        );
 
         return reply.send({
           success: true,

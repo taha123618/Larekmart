@@ -4,7 +4,7 @@ import { prisma } from "@repo/product-db";
 import { withClusterLock } from "@repo/redis";
 import { logger, outboxMetrics } from "../observability/metrics.js";
 import { producer } from "../utils/kafka.js";
-import { redis } from "../utils/redis.js";
+import { stateRedis } from "../utils/redis.js";
 
 export const OUTBOX_WORKER_ID = `${process.env.HOSTNAME || os.hostname() || "product-worker"}:${process.pid}:${randomUUID().slice(0, 8)}`;
 export const OUTBOX_CLUSTER_LEADER_KEY = "product:outbox:sweeper:leader";
@@ -44,15 +44,19 @@ export async function processOutboxBatch(batchSize = 50): Promise<number> {
     try {
       const payload = event.payload as Record<string, unknown>;
       const partitionKey =
-        payload?.id ||
-        payload?.productId ||
-        payload?.slug ||
-        event.id;
+        payload?.id || payload?.productId || payload?.slug || event.id;
 
       await producer.send(
         event.topic,
         { value: event.payload },
-        partitionKey ? { key: String(partitionKey) } : undefined,
+        {
+          ...(partitionKey ? { key: String(partitionKey) } : {}),
+          headers: {
+            "x-event-id": String(event.id),
+            "x-outbox-mechanism": "polling",
+            "x-outbox-service": "product-service",
+          },
+        },
       );
 
       await prisma.outboxEvent.update({
@@ -143,7 +147,7 @@ export function startOutboxRelay(
     isSweeping = true;
     try {
       await withClusterLock(
-        redis.client,
+        stateRedis.client,
         OUTBOX_CLUSTER_LEADER_KEY,
         OUTBOX_WORKER_ID,
         async () => {

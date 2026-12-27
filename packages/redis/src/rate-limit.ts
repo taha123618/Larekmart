@@ -1,4 +1,4 @@
-import type { Redis } from "ioredis";
+import type { RedisClient } from "./types.js";
 import type { RateLimitOptions, RateLimitResult } from "./types.js";
 
 /**
@@ -23,7 +23,7 @@ import type { RateLimitOptions, RateLimitResult } from "./types.js";
  *                   endpoints must stay available should fail open by catching.
  */
 export async function checkRateLimit(
-  client: Redis,
+  client: RedisClient,
   options: RateLimitOptions,
 ): Promise<RateLimitResult> {
   const { key, maxRequests, windowSeconds } = options;

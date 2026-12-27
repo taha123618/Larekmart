@@ -203,16 +203,34 @@ export class IndexingService {
       const response = await client.bulk({ body, refresh: false });
       let successful = 0;
       let failed = 0;
+      let retryableFailures = 0;
 
       const items = response.body?.items || (response as any).items;
       if (Array.isArray(items)) {
         for (const item of items) {
           const actionKey = Object.keys(item)[0] as string;
-          const status = item[actionKey]?.status;
-          if (typeof status === "number" && status >= 200 && status < 300) {
+          const result = item[actionKey];
+          const status = result?.status;
+          // 404 on delete is idempotent (document already absent)
+          if (
+            (typeof status === "number" && status >= 200 && status < 300) ||
+            (actionKey === "delete" && status === 404)
+          ) {
             successful++;
           } else {
             failed++;
+            if (
+              typeof status === "number" &&
+              (status === 429 || status >= 500)
+            ) {
+              retryableFailures++;
+            }
+            logger.warn("OpenSearch bulk item failed", {
+              action: actionKey,
+              id: result?._id,
+              status,
+              error: result?.error,
+            });
           }
         }
       } else {
@@ -231,8 +249,14 @@ export class IndexingService {
       }
       searchMetrics.opensearchRequestsTotal.inc({
         operation: "bulk_ops",
-        status: "success",
+        status: retryableFailures > 0 ? "error" : "success",
       });
+
+      if (retryableFailures > 0) {
+        throw new Error(
+          `OpenSearch bulk encountered ${retryableFailures} retryable item failure(s) out of ${operations.length}`,
+        );
+      }
 
       // Single cache invalidation for the entire micro-batch
       await invalidateSearchCacheNamespace();

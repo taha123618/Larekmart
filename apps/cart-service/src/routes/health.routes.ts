@@ -48,6 +48,15 @@ router.get("/health", async (req: Request, res: Response) => {
   res.status(statusCode).json(report);
 });
 
+router.get("/health/ready", async (req: Request, res: Response) => {
+  const report = await health.runChecks();
+  const ready = report.status !== "unhealthy";
+  res.status(ready ? 200 : 503).json({
+    ...report,
+    status: ready ? "ready" : "not_ready",
+  });
+});
+
 router.get("/metrics", (req: Request, res: Response) => {
   res.setHeader("Content-Type", "text/plain; version=0.0.4");
   res.send(metrics.toPrometheus());

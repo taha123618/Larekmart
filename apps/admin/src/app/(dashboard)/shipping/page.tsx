@@ -2,7 +2,7 @@ import {
   fetchShipments,
   fetchShippingMethods,
   type ShipmentListResponse,
-} from "@/lib/shipping.service";
+} from "@/services/shipping.service";
 import {
   Truck,
   CheckCircle,
@@ -36,7 +36,7 @@ import {
 async function getShippingHealth(): Promise<{ ok: boolean; status?: string }> {
   try {
     const base = getApiGatewayUrl();
-    const res = await fetch(`${base}/api/v1/health/ready`, {
+    const res = await fetch(`${base}/health/ready`, {
       cache: "no-store",
     });
     if (res.ok) {
@@ -267,9 +267,12 @@ const ShippingPage = async ({ searchParams }: ShippingPageProps) => {
             <Truck className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="font-bold text-xl tracking-tight">Logistics & Shipments</h1>
+            <h1 className="font-bold text-xl tracking-tight">
+              Logistics & Shipments
+            </h1>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Multi-carrier lifecycle management (TCS, Leopards, DHL, FedEx) and Cash on Delivery settlements.
+              Multi-carrier lifecycle management (TCS, Leopards, DHL, FedEx) and
+              Cash on Delivery settlements.
             </p>
           </div>
         </div>

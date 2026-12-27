@@ -1,5 +1,6 @@
 # ==============================================================================
 # Larekmart - Versioned ML Hyperparameters & Evaluation Quality Gate Thresholds
+# Managed by DVC (infrastructure/mlops/dvc.yaml). Never hardcode in training code.
 # ==============================================================================
 
 fraud:
@@ -11,11 +12,20 @@ fraud:
   min_separation_margin: 0.02
   drift_psi_warning: 0.10
   drift_psi_critical: 0.25
+  n_estimators_grid: [50, 100]
+  contamination_grid: [0.03, 0.05, 0.08]
 
 recommendation:
   model_name: "collaborative_item_knn"
   algorithm: "item_based_cosine"
   min_interactions: 1
   top_k: 10
-  min_ndcg_at_k: 0.05
+  min_ndcg_at_k: 0.30
+  min_precision_at_k: 0.15
+  min_catalog_coverage: 0.10
   retention_days: 180
+  top_k_grid: [5, 10, 20]
+  popularity_weight_grid: [0.0, 0.1, 0.25]
+  random_state: 42
+  drift_psi_warning: 0.10
+  drift_psi_critical: 0.25

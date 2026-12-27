@@ -4,7 +4,7 @@ import {
   shouldBeSeller,
   shouldBeUser,
 } from "../middleware/authMiddleware";
-import { Order, mongoose } from "@repo/order-db";
+import { Order, createOutboxEvent, mongoose } from "@repo/order-db";
 import { startOfMonth, subMonths } from "date-fns";
 import {
   OrderChartType,
@@ -20,6 +20,14 @@ import {
 import { fetchSellerOrdersCoalesced } from "../cache/seller-orders-cache.js";
 import { dispatchViaOutbox } from "../outbox/outbox-relay.js";
 import { executeWithIdempotency } from "../middleware/idempotency.js";
+import {
+  getReconciliationStatusSnapshot,
+  runFinancialReconciliationSweep,
+} from "../utils/reconciliation.js";
+import {
+  readSellerOrdersWithProjection,
+  syncSellerOrderProjection,
+} from "../projections/seller-order-projection.js";
 
 /**
  * Resolves server-authoritative unit prices (in paisa) for COD line items.
@@ -62,10 +70,10 @@ export const computeCodOrderTotalPaisa = (
   return Math.max(
     0,
     itemsTotal +
-      (body.shippingRateAmount ?? 0) +
-      (body.codFee ?? 0) -
-      body.discountTotal +
-      body.taxTotal,
+    (body.shippingRateAmount ?? 0) +
+    (body.codFee ?? 0) -
+    body.discountTotal +
+    body.taxTotal,
   );
 };
 
@@ -76,12 +84,29 @@ export const orderRoute = async (fastify: FastifyInstance) => {
     "/user-orders",
     { preHandler: shouldBeUser },
     async (request, reply) => {
+      const { limit: rawLimit, page: rawPage } = (request.query || {}) as {
+        limit?: string | number;
+        page?: string | number;
+      };
+      const parsedLimit = Number(rawLimit);
+      const limit =
+        Number.isFinite(parsedLimit) && parsedLimit > 0
+          ? Math.min(Math.floor(parsedLimit), 200)
+          : 50;
+      const parsedPage = Number(rawPage);
+      const page =
+        Number.isFinite(parsedPage) && parsedPage > 0
+          ? Math.floor(parsedPage)
+          : 1;
+      const skip = (page - 1) * limit;
+
       const { result: orders } = await measureAsync(
         "db.order.findUserOrders",
         async () => {
-          return await Order.find({ userId: request.userId }).sort({
-            createdAt: -1,
-          });
+          return await Order.find({ userId: request.userId })
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(limit);
         },
       );
       return reply.send(orders);
@@ -127,15 +152,23 @@ export const orderRoute = async (fastify: FastifyInstance) => {
         effectiveSellerId || "all",
         safeLimit,
         async () => {
-          const { result } = await measureAsync(
-            "db.order.findSellerOrders",
-            async () => {
-              return await Order.find(query)
-                .limit(safeLimit)
-                .sort({ createdAt: -1 });
-            },
+          const authoritativeFetch = async () => {
+            const { result } = await measureAsync(
+              "db.order.findSellerOrders",
+              async () => {
+                return await Order.find(query)
+                  .limit(safeLimit)
+                  .sort({ createdAt: -1 });
+              },
+            );
+            return result;
+          };
+          if (!effectiveSellerId) return authoritativeFetch();
+          return readSellerOrdersWithProjection(
+            effectiveSellerId,
+            safeLimit,
+            authoritativeFetch,
           );
-          return result;
         },
       );
       return reply.send(orders);
@@ -155,7 +188,8 @@ export const orderRoute = async (fastify: FastifyInstance) => {
       const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
 
       if (isSeller) {
-        const effectiveSellerId = sellerId && isAdmin ? sellerId : request.userId;
+        const effectiveSellerId =
+          sellerId && isAdmin ? sellerId : request.userId;
         const query: Record<string, unknown> = {};
         if (effectiveSellerId) {
           query.$or = [
@@ -167,15 +201,23 @@ export const orderRoute = async (fastify: FastifyInstance) => {
           effectiveSellerId || "all",
           safeLimit,
           async () => {
-            const { result } = await measureAsync(
-              "db.order.findSellerOrders",
-              async () => {
-                return await Order.find(query)
-                  .limit(safeLimit)
-                  .sort({ createdAt: -1 });
-              },
+            const authoritativeFetch = async () => {
+              const { result } = await measureAsync(
+                "db.order.findSellerOrders",
+                async () => {
+                  return await Order.find(query)
+                    .limit(safeLimit)
+                    .sort({ createdAt: -1 });
+                },
+              );
+              return result;
+            };
+            if (!effectiveSellerId) return authoritativeFetch();
+            return readSellerOrdersWithProjection(
+              effectiveSellerId,
+              safeLimit,
+              authoritativeFetch,
             );
-            return result;
           },
         );
         return reply.send(orders);
@@ -184,10 +226,7 @@ export const orderRoute = async (fastify: FastifyInstance) => {
       if (isAdmin) {
         const query: Record<string, unknown> = {};
         if (sellerId) {
-          query.$or = [
-            { sellerId },
-            { "products.sellerId": sellerId },
-          ];
+          query.$or = [{ sellerId }, { "products.sellerId": sellerId }];
         }
         const orders = await Order.find(query)
           .limit(safeLimit)
@@ -328,38 +367,79 @@ export const orderRoute = async (fastify: FastifyInstance) => {
             })),
           });
 
-          const saved = await newOrder.save();
-          logger.info(`COD Order created with ID: ${saved._id}`);
-
-          // Dispatch order.created via Transactional Outbox
-          await dispatchViaOutbox("order.created", {
-            orderId: saved._id.toString(),
-            userId: saved.userId,
+          const buildOutboxPayload = (savedDoc: typeof newOrder) => ({
+            orderId: savedDoc._id.toString(),
+            userId: savedDoc.userId,
             reservationId: body.reservationId || null,
             couponCode: body.couponCode || null,
             taxCalculationId: body.taxCalculationId || null,
             taxAmount: body.taxTotal ?? 0,
-            email: saved.email,
+            email: savedDoc.email,
             deviceFingerprint:
               body.deviceFingerprint ||
               (request.headers["x-device-fingerprint"] as string) ||
               null,
-            amount: saved.amount,
-            status: saved.status,
+            amount: savedDoc.amount,
+            status: savedDoc.status,
             paymentMethod: "cod",
             isCod: true,
-            codAmount: saved.amount,
+            codAmount: savedDoc.amount,
             codFee: body.codFee ?? 0,
             carrier: body.carrier || "custom",
             serviceType: body.serviceType || "standard",
             shippingRateAmount: body.shippingRateAmount ?? 0,
             shippingAddress: body.shippingAddress,
-            products: saved.products,
+            products: savedDoc.products,
           });
+
+          // Persist COD order + outbox event atomically when MongoDB replica-set sessions are available
+          let saved = newOrder;
+          let persistedInTx = false;
+          if (typeof mongoose.startSession === "function") {
+            const session = await mongoose.startSession();
+            try {
+              await session.withTransaction(async () => {
+                saved = await newOrder.save({ session });
+                await createOutboxEvent(
+                  "order.created",
+                  buildOutboxPayload(saved),
+                  { session },
+                );
+              });
+              persistedInTx = true;
+            } catch (txErr: any) {
+              const msg = String(txErr?.message ?? "");
+              const isStandaloneMongo =
+                txErr?.code === 20 ||
+                msg.includes("Transaction numbers are only allowed") ||
+                msg.includes("replica set");
+              if (!isStandaloneMongo) {
+                throw txErr;
+              }
+            } finally {
+              await session.endSession().catch(() => { });
+            }
+          }
+
+          if (!persistedInTx) {
+            if (process.env.NODE_ENV === "production") {
+              const err = new Error(
+                "Transactional order persistence requires a MongoDB replica set",
+              );
+              (err as any).statusCode = 503;
+              throw err;
+            }
+            saved = await newOrder.save();
+            await dispatchViaOutbox("order.created", buildOutboxPayload(saved));
+          }
+
+          await syncSellerOrderProjection(saved);
+
+          logger.info(`COD Order created with ID: ${saved._id}`);
 
           return { statusCode: 201, data: saved };
         },
-        { prefix: "order:cod:" },
+        { prefix: "order:cod:", requireKey: true },
       );
     },
   );
@@ -386,7 +466,8 @@ export const orderRoute = async (fastify: FastifyInstance) => {
 
       if (!isAdmin && !isAssignedSeller) {
         return reply.status(403).send({
-          message: "Access forbidden: you cannot update an order you do not own",
+          message:
+            "Access forbidden: you cannot update an order you do not own",
         });
       }
 
@@ -421,6 +502,7 @@ export const orderRoute = async (fastify: FastifyInstance) => {
       }
 
       await order.save();
+      await syncSellerOrderProjection(order);
 
       // Dispatch order.status.updated via transactional outbox
       await dispatchViaOutbox("order.status.updated", {
@@ -524,6 +606,25 @@ export const orderRoute = async (fastify: FastifyInstance) => {
 
       logger.debug("Order chart generated successfully");
       return reply.send(results);
+    },
+  );
+
+  // Admin-only financial & checkout saga reconciliation status and on-demand sweep
+  fastify.get(
+    "/reconciliation/status",
+    { preHandler: shouldBeAdmin },
+    async (_request, reply) => {
+      const snapshot = await getReconciliationStatusSnapshot();
+      return reply.status(200).send(snapshot);
+    },
+  );
+
+  fastify.post(
+    "/reconciliation/sweep",
+    { preHandler: shouldBeAdmin },
+    async (_request, reply) => {
+      const report = await runFinancialReconciliationSweep();
+      return reply.status(200).send(report);
     },
   );
 };

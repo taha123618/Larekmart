@@ -16,8 +16,12 @@ import {
 } from "@repo/monitoring";
 import { checkOpenSearchConnection } from "./search/client.js";
 import { logger, metrics } from "./observability/metrics.js";
-import { redis } from "./utils/redis.js";
+import { redis, stateRedis } from "./utils/redis.js";
 import { startOutboxRelay } from "./outbox/outbox-relay.js";
+import {
+  startProductBloomSync,
+  stopProductBloomSync,
+} from "./cache/catalog-cache.js";
 
 const httpMonitor = createHttpMonitor(logger, metrics);
 const health = createHealthRegistry("product-service", "1.0.0");
@@ -120,7 +124,11 @@ app.use(clerkMiddleware());
 
 // HTTP Request Monitoring Middleware
 app.use((req: Request, res: Response, next: NextFunction) => {
-  if (req.path === "/health" || req.path === "/metrics") {
+  if (
+    req.path === "/health" ||
+    req.path === "/health/ready" ||
+    req.path === "/metrics"
+  ) {
     return next();
   }
   const hook = httpMonitor.onRequestStart({
@@ -133,11 +141,20 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
-// Health check endpoint
+// Health & Readiness check endpoints
 app.get("/health", async (req: Request, res: Response) => {
   const report = await health.runChecks();
   const statusCode = report.status === "unhealthy" ? 503 : 200;
   return res.status(statusCode).json(report);
+});
+
+app.get("/health/ready", async (req: Request, res: Response) => {
+  const report = await health.runChecks();
+  const ready = report.status !== "unhealthy";
+  return res.status(ready ? 200 : 503).json({
+    ...report,
+    status: ready ? "ready" : "not_ready",
+  });
 });
 
 // Prometheus Metrics endpoint
@@ -171,7 +188,11 @@ const start = async () => {
       process.env.NODE_ENV,
       "product-service",
     );
-    await Promise.all([producer.connect(), consumer.connect()]);
+    await Promise.all([
+      producer.connect(),
+      consumer.connect(),
+      startProductBloomSync(),
+    ]);
     const stopOutboxRelay = startOutboxRelay();
 
     const server = app.listen(8000, () => {
@@ -188,7 +209,9 @@ const start = async () => {
           await Promise.all([
             producer.disconnect(),
             consumer.disconnect(),
+            stopProductBloomSync(),
             redis.close(),
+            stateRedis.close(),
             disconnectPrisma(),
           ]);
           logger.info("Product service shut down cleanly.");

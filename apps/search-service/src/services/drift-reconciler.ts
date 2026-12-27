@@ -5,6 +5,7 @@ import {
   deleteProductDocument,
   type Client,
 } from "@repo/opensearch";
+import { BoundedStateMap } from "@repo/redis";
 import { getOpenSearchClient } from "../opensearch/client.js";
 import { logger, searchMetrics } from "../observability/metrics.js";
 
@@ -29,7 +30,10 @@ export class DriftReconciler {
    */
   public registerTarget(targetIndex: string): void {
     if (!this.activeTargets.has(targetIndex)) {
-      this.activeTargets.set(targetIndex, new Map());
+      this.activeTargets.set(
+        targetIndex,
+        new BoundedStateMap<string, DriftEntry>({ maxEntries: 50_000 }),
+      );
       this.reconciledCounts.set(targetIndex, 0);
       logger.info(
         `DriftReconciler: Registered active target index [${targetIndex}]`,

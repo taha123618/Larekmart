@@ -1,8 +1,6 @@
 import pytest
 from unittest.mock import patch
 from app.core.config import get_settings
-from app.schemas.fraud import AssessRiskRequest, ReviewFraudCaseRequest
-from app.services.fraud_service import fraud_service
 from app.redis.velocity import velocity_tracker
 
 
@@ -134,7 +132,7 @@ async def test_e2e_payout_dispute_freeze_and_release(async_client):
         },
     }
 
-    with patch("app.services.fraud_service.emit_fraud_event") as mock_emit:
+    with patch("app.services.fraud_service.emit_fraud_event"):
         resp = await async_client.post(
             "/api/v1/internal/fraud/assess",
             json=payout_req,

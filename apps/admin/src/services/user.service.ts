@@ -1,9 +1,8 @@
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type { UserDetailResponse } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const USER_BASE = getApiGatewayUrl();
-
-const BASE = `${USER_BASE}/api/v1/users/admin/users`;
+const BASE = `${getApiGatewayUrl()}/api/v1/users/admin/users`;
 
 export interface AdminUserListItem {
   id: string;
@@ -51,7 +50,7 @@ export async function fetchAdminUsers(
     params.set("isSeller", String(query.isSeller));
 
   try {
-    const res = await fetch(`${BASE}?${params.toString()}`, {
+    const res = await fetchWithTimeout(`${BASE}?${params.toString()}`, {
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
@@ -71,7 +70,7 @@ export async function fetchAdminUserDetail(
   id: string,
 ): Promise<UserDetailResponse | null> {
   try {
-    const res = await fetch(`${BASE}/${id}`, {
+    const res = await fetchWithTimeout(`${BASE}/${id}`, {
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
@@ -105,7 +104,7 @@ export async function updateAdminUserStatus(
 ): Promise<boolean> {
   const payload = typeof data === "string" ? { status: data } : data;
   try {
-    const res = await fetch(`${BASE}/${id}/status`, {
+    const res = await fetchWithTimeout(`${BASE}/${id}/status`, {
       method: "PATCH",
       headers: {
         Authorization: `Bearer ${token}`,

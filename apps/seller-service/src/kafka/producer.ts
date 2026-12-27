@@ -1,4 +1,12 @@
-import { createKafkaClient, createProducer } from "@repo/kafka";
+import {
+  createKafkaClient,
+  createOutboxRelay,
+  createPgOutboxExecutor,
+  createPostgresOutboxStore,
+  createProducer,
+  enqueuePostgresOutboxEvent,
+  type OutboxRelay,
+} from "@repo/kafka";
 import {
   SELLER_TOPICS,
   type SellerCreatedEvent,
@@ -10,10 +18,32 @@ import {
   type AdminDelegationEvent,
 } from "@repo/types";
 import { env } from "../config/env.js";
+import { pool } from "../db/connection.js";
 
 const brokers = env.KAFKA_BROKERS.split(",").map((b) => b.trim());
 const kafkaClient = createKafkaClient("seller-service", brokers);
 export const kafkaProducer = createProducer(kafkaClient);
+
+const outboxExecutor = createPgOutboxExecutor(pool);
+
+export const sellerOutboxRelay: OutboxRelay = createOutboxRelay({
+  serviceName: "seller-service",
+  store: createPostgresOutboxStore(outboxExecutor),
+  producer: kafkaProducer,
+  intervalMs: Number(process.env.SELLER_OUTBOX_INTERVAL_MS ?? 2_000),
+  batchSize: Number(process.env.SELLER_OUTBOX_BATCH_SIZE ?? 50),
+  leaseMs: Number(process.env.SELLER_OUTBOX_LEASE_MS ?? 30_000),
+  retryDelayMs: Number(process.env.SELLER_OUTBOX_RETRY_DELAY_MS ?? 5_000),
+});
+
+export function startSellerOutboxRelay(): void {
+  if (process.env.NODE_ENV === "test") return;
+  sellerOutboxRelay.start();
+}
+
+export function stopSellerOutboxRelay(): Promise<void> {
+  return sellerOutboxRelay.stop();
+}
 
 export class SellerEventProducer {
   private connected = false;
@@ -29,16 +59,33 @@ export class SellerEventProducer {
   }
 
   private async send(topic: string, payload: object): Promise<void> {
-    if (!this.connected) {
-      return;
-    }
     try {
-      await kafkaProducer.send(topic, { value: payload });
+      await enqueuePostgresOutboxEvent(outboxExecutor, {
+        topic,
+        payload: payload as Record<string, unknown>,
+      });
+      if (process.env.NODE_ENV !== "test") sellerOutboxRelay.trigger();
     } catch (err) {
+      if (process.env.NODE_ENV === "production") {
+        throw err;
+      }
+      // Non-production degradation when the DB/outbox is unavailable: keep the
+      // legacy best-effort direct send so offline/dev flows still work.
       console.warn(
-        `[Kafka] Warning: Failed to publish event to topic '${topic}':`,
+        `[Kafka] Outbox unavailable for topic '${topic}'; sending directly:`,
         err,
       );
+      if (!this.connected) {
+        return;
+      }
+      try {
+        await kafkaProducer.send(topic, { value: payload });
+      } catch (sendErr) {
+        console.warn(
+          `[Kafka] Warning: Failed to publish event to topic '${topic}':`,
+          sendErr,
+        );
+      }
     }
   }
 

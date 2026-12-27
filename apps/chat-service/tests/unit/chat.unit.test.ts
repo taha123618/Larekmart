@@ -24,13 +24,34 @@ function assert(condition: boolean, msg: string) {
 
 // [1. Constant-Time Timing-Safe Comparison]
 console.log("[1. Constant-Time Timing Safe Compare]");
-assert(safeTimingCompare("secret123", "secret123"), "Identical strings must return true");
-assert(!safeTimingCompare("secret123", "secret124"), "Different strings of same length must return false");
-assert(!safeTimingCompare("short", "longer_string"), "Differing lengths must return false");
-assert(!safeTimingCompare(undefined, "test"), "Undefined first parameter must return false");
-assert(!safeTimingCompare("test", undefined), "Undefined second parameter must return false");
-assert(!safeTimingCompare("", "a"), "Empty string vs single char must return false");
-assert(!safeTimingCompare("", ""), "Empty strings return false (reject empty secrets)");
+assert(
+  safeTimingCompare("secret123", "secret123"),
+  "Identical strings must return true",
+);
+assert(
+  !safeTimingCompare("secret123", "secret124"),
+  "Different strings of same length must return false",
+);
+assert(
+  !safeTimingCompare("short", "longer_string"),
+  "Differing lengths must return false",
+);
+assert(
+  !safeTimingCompare(undefined, "test"),
+  "Undefined first parameter must return false",
+);
+assert(
+  !safeTimingCompare("test", undefined),
+  "Undefined second parameter must return false",
+);
+assert(
+  !safeTimingCompare("", "a"),
+  "Empty string vs single char must return false",
+);
+assert(
+  !safeTimingCompare("", ""),
+  "Empty strings return false (reject empty secrets)",
+);
 console.log("  ✓ Constant-time safeTimingCompare passed 7 security assertions");
 
 // [2. CreateConversationSchema Invariants]
@@ -44,7 +65,10 @@ const validConv = CreateConversationSchema.parse({
 });
 assert(validConv.participantUserIds.length === 2, "Participant count mismatch");
 assert(validConv.type === "DIRECT_BUYER_SELLER", "Conversation type mismatch");
-assert(validConv.metadata?.source === "storefront_product", "Metadata should parse cleanly");
+assert(
+  validConv.metadata?.source === "storefront_product",
+  "Metadata should parse cleanly",
+);
 
 // Support Ticket Conversation
 const supportConv = CreateConversationSchema.parse({
@@ -52,8 +76,14 @@ const supportConv = CreateConversationSchema.parse({
   ticketId: "tkt_arbitration_991",
   participantUserIds: ["agent_01"],
 });
-assert(supportConv.type === "SUPPORT_TICKET", "Support conversation type failed");
-assert(supportConv.ticketId === "tkt_arbitration_991", "ticketId failed to map");
+assert(
+  supportConv.type === "SUPPORT_TICKET",
+  "Support conversation type failed",
+);
+assert(
+  supportConv.ticketId === "tkt_arbitration_991",
+  "ticketId failed to map",
+);
 
 let emptyPartsFailed = false;
 try {
@@ -76,7 +106,9 @@ try {
   invalidTypeFailed = true;
 }
 assert(invalidTypeFailed, "Allowed invalid conversation type");
-console.log("  ✓ CreateConversationSchema enforced required participants, types & metadata");
+console.log(
+  "  ✓ CreateConversationSchema enforced required participants, types & metadata",
+);
 
 // [3. SendMessageSchema Validations]
 console.log("\n[3. SendMessageSchema Validations]");
@@ -85,7 +117,10 @@ const validMsg = SendMessageSchema.parse({
   content: "Hello! Shipping takes 2 business days.",
   messageType: "TEXT",
 });
-assert(validMsg.content === "Hello! Shipping takes 2 business days.", "Content mismatch");
+assert(
+  validMsg.content === "Hello! Shipping takes 2 business days.",
+  "Content mismatch",
+);
 assert(validMsg.messageType === "TEXT", "Default messageType TEXT failed");
 
 let emptyContentFailed = false;
@@ -108,7 +143,9 @@ try {
   missingConvIdFailed = true;
 }
 assert(missingConvIdFailed, "Allowed missing conversationId");
-console.log("  ✓ SendMessageSchema validated content presence and conversation references");
+console.log(
+  "  ✓ SendMessageSchema validated content presence and conversation references",
+);
 
 // [4. ChatAttachmentSchema Validations]
 console.log("\n[4. ChatAttachmentSchema Validations]");
@@ -144,12 +181,17 @@ const filterParsed = MessageFilterSchema.parse({
   before: "87c29e2e-234b-47d2-8ef8-4935eb614116",
 });
 assert(filterParsed.limit === 25, "Coerced limit mismatch");
-assert(filterParsed.before === "87c29e2e-234b-47d2-8ef8-4935eb614116", "Before cursor mismatch");
+assert(
+  filterParsed.before === "87c29e2e-234b-47d2-8ef8-4935eb614116",
+  "Before cursor mismatch",
+);
 
 // Default pagination values
 const defaultFilter = MessageFilterSchema.parse({});
 assert(defaultFilter.limit === 50, "Default limit must be 50");
-console.log("  ✓ MessageFilterSchema validated limit coercion and cursor attributes");
+console.log(
+  "  ✓ MessageFilterSchema validated limit coercion and cursor attributes",
+);
 
 // [6. ConversationFilterSchema Validations]
 console.log("\n[6. ConversationFilterSchema Validations]");
@@ -170,8 +212,14 @@ const markRead = MarkReadSchema.parse({
   conversationId: "87c29e2e-234b-47d2-8ef8-4935eb614116",
   messageId: "c1a967c3-3eb3-4df4-aefc-347b5ef9700a",
 });
-assert(markRead.conversationId === "87c29e2e-234b-47d2-8ef8-4935eb614116", "Conv ID mismatch");
-assert(markRead.messageId === "c1a967c3-3eb3-4df4-aefc-347b5ef9700a", "Message ID mismatch");
+assert(
+  markRead.conversationId === "87c29e2e-234b-47d2-8ef8-4935eb614116",
+  "Conv ID mismatch",
+);
+assert(
+  markRead.messageId === "c1a967c3-3eb3-4df4-aefc-347b5ef9700a",
+  "Message ID mismatch",
+);
 console.log("  ✓ MarkReadSchema validated read receipt acknowledgments");
 
 // [8. Moderation & Abuse Prevention Schemas]
@@ -180,14 +228,20 @@ const validBlock = BlockUserSchema.parse({
   blockedUserId: "spammer_user_09",
   reason: "Repeated spam links",
 });
-assert(validBlock.blockedUserId === "spammer_user_09", "BlockUserSchema failed");
+assert(
+  validBlock.blockedUserId === "spammer_user_09",
+  "BlockUserSchema failed",
+);
 
 const validReport = ReportMessageSchema.parse({
   reason: "Inappropriate language in chat",
   category: "HARASSMENT",
 });
 assert(validReport.category === "HARASSMENT", "ReportMessageSchema failed");
-assert(validReport.reason === "Inappropriate language in chat", "Reason mismatch");
+assert(
+  validReport.reason === "Inappropriate language in chat",
+  "Reason mismatch",
+);
 
 let invalidCatFailed = false;
 try {
@@ -199,7 +253,9 @@ try {
   invalidCatFailed = true;
 }
 assert(invalidCatFailed, "Allowed invalid moderation category");
-console.log("  ✓ Moderation schemas verified categories and reason descriptions");
+console.log(
+  "  ✓ Moderation schemas verified categories and reason descriptions",
+);
 
 // [9. Presence Scoping & Room Formatting]
 console.log("\n[9. Presence Scoping & Room Formatting]");

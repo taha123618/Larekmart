@@ -110,6 +110,9 @@ docker/
 | **`client`**             | `3002`                            | `127.0.0.1:3002`                     | Traefik Ingress     | Next.js 16 Storefront UI (`shop.localhost`)                                                                   |
 | **`admin`**              | `3003`                            | `127.0.0.1:3003`                     | Traefik Ingress     | Next.js 16 Admin Dashboard UI (`admin.localhost`)                                                             |
 | **`seller`**             | `3004`                            | `127.0.0.1:3004`                     | Traefik Ingress     | Nuxt 3 Seller Dashboard UI (`seller.localhost`)                                                               |
+| **`api-gateway`**        | `8090`                            | `127.0.0.1:8090`                     | Traefik Ingress     | Centralized Fastify 5 API Gateway (`api.localhost` / `:8090`)                                                 |
+| **`mlflow-server`**      | `5000`                            | `127.0.0.1:5001`                     | **Internal Only**   | MLflow MLOps Tracking & Model Registry UI (`docker-compose.mlops.yml`)                                        |
+| **`mlflow-minio`**       | `9000` (API), `9001` (Console)    | `127.0.0.1:9002`, `127.0.0.1:9003`   | **Internal Only**   | S3-compatible artifact store & console for MLflow models                                                      |
 | **`dozzle`**             | `8888`                            | `127.0.0.1:8888`                     | Traefik Ingress     | Real-time container log streaming (`logs.localhost` / `:8888`)                                                |
 | **`rootprint`**          | `8282`                            | `127.0.0.1:8282`                     | Traefik Ingress     | Distributed log analytics & search UI (`rootprint.localhost` / `:8282`)                                       |
 | **`minio`** (Rootprint)  | `9000` (API), `9001` (Console)    | `127.0.0.1:9010`, `127.0.0.1:9001`   | **Internal Only**   | S3-compatible index storage & web console for Quickwit/Rootprint (host 9010 avoids ClickHouse 9000 collision) |
@@ -157,7 +160,8 @@ docker/
 | `fraud-service`          | `8024`                            | `127.0.0.1:8024`                     | **Internal Only**   | Real-time risk assessment, velocity abuse detection & fraud case management                                   |
 | `support-service`        | `8025`                            | `127.0.0.1:8025`                     | **Internal Only**   | Omnichannel customer & seller support tickets, SLA engine & Socket.IO                                         |
 | `chat-service`           | `8026`                            | `127.0.0.1:8026`                     | **Internal Only**   | Real-time buyer-seller messaging, live customer support chat & Socket.IO                                      |
-| `mysql`                  | `3306`                            | `127.0.0.1:3306`                     | **Internal Only**   | MySQL 8.0 database engine for tax compliance, rules & return tracking                                         |
+| `mysql`                  | `3306`                            | `127.0.0.1:3306`                     | **Internal Only**   | MySQL 8.0 database engine for `tax-service` (`tax_db`)                                                        |
+| `mysql-returns`          | `3306`                            | `127.0.0.1:3307`                     | **Internal Only**   | Isolated MySQL 8.0 database engine for `return-service` (`return_db`)                                         |
 | `media-worker`           | None                              | None                                 | **Internal Only**   | Sharp image-processing job claimer                                                                            |
 | `media-cleanup`          | None                              | None                                 | **Internal Only**   | Session expiry, stale-job requeue, purge GC                                                                   |
 | `email-service`          | None (worker)                     | None                                 | **Internal Only**   | Consumes Kafka events, sends email notifications                                                              |
@@ -268,7 +272,17 @@ docker compose -f docker-compose.yml -f docker-compose.tier1-db.yml -f docker-co
 If developing individual services locally using `pnpm dev`, start only the databases and message bus:
 
 ```bash
-docker compose up -d postgres mongo mongo-express redis kafka opensearch kafka-ui
+docker compose up -d postgres postgres-inventory postgres-pricing postgres-payout pgbouncer postgres-analytics clickhouse mongo mysql mysql-returns redis redis-state kafka kafka-broker-2 kafka-broker-3 opensearch kafka-ui
+```
+
+### 5. Development Overlay
+
+```bash
+# Hot-reload dev mode with bind-mounted source directories (auto-reload on change)
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+
+# Immutable staging environment with pinned image tags (no source mount)
+docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --no-build
 ```
 
 ### 4. Stop the Environment
@@ -293,7 +307,7 @@ docker compose logs -f
 
 # Follow logs of a specific service
 docker compose logs -f product-service
-docker compose logs -f kafka-broker-1
+docker compose logs -f kafka
 docker compose logs -f order-service
 ```
 
@@ -325,7 +339,7 @@ When spinning up PostgreSQL for the first time, `docker/postgres/init-multiple-d
 - `catalog_db`
 - `shipping_db` (`larekmart_shipping_db`)
 - `analytics_db`
-- `larekmart_notification_db`
+- `notification_db`
 - `recommendation_db` (with `CREATE EXTENSION vector;`)
 - `user_db` (`larekmart_user_db`)
 - `media_db`
@@ -333,7 +347,7 @@ When spinning up PostgreSQL for the first time, `docker/postgres/init-multiple-d
 - `wishlist_db`
 - `promotion_db`
 - `pricing_db`
-- `vendor_db` (`larekmart_vendor_db`)
+- `vendor_db`
 - `seller_db`
 
 To run database migrations against the running containerized databases in strict topological dependency order (anti-lock, race-free):
@@ -738,3 +752,19 @@ When adding a new microservice, worker, or updating an existing base image, foll
    Execute `pnpm test` and `pnpm check-types` to ensure the hardened image does not introduce runtime breakage.
 6. **Update Documentation & Inventory Matrix:**
    Add the new image to Section 10.2 of `docs/DOCKER.md` and to `scripts/docker-scout-audit.sh`. If any un-remediable Medium/Low vulnerability is identified, record it in Section 10.6.
+
+---
+
+## 11. Hyperscale Infrastructure (M1–M6)
+
+The hyperscale milestones add manifests and automation on top of the base Compose/Kustomize stack. Local Compose remains the default developer path; hyperscale assets are applied on a Kubernetes cluster and are statically validated by scripts in CI:
+
+- **Data plane (M1–M2)** — PgBouncer and Prisma pool budgets, PostgreSQL read replicas, inventory table partitioning, MongoDB sharding with seller-order projection, Kafka tiered retention (`KAFKA_TIER*_RETENTION_MS`), and the sharded Redis stock gatekeeper (`REDIS_STOCK_SHARD_URLS`). See [DATA-PLANE-SCALING.md](DATA-PLANE-SCALING.md).
+- **Autoscaling** — Karpenter `NodePool`/`EC2NodeClass` manifests, HPA stabilization windows (300s scale-down), and KEDA Kafka lag `ScaledObject`s. Verified by `bash scripts/verify-karpenter.sh` and `node scripts/verify-scaling-policies.mjs`.
+- **Reliability (M1–M2)** — SLO catalog, burn-rate alert rules, error-budget policy, chaos schedules, and runbooks in `docs/SLO.md` and `docs/runbooks/INDEX.md`.
+- **Progressive delivery (M3)** — Argo Rollouts canary analysis under `infrastructure/kubernetes/delivery`, automated rollback via `scripts/rollback-deployment.sh`, documented in `docs/PROGRESSIVE-DELIVERY.md`.
+- **Cells (M4)** — Cell overlays and gateway cell routing (`CELLS_ENABLED`, `CELL_ID`, `CELL_ROUTING_TABLE_PATH`); see `docs/CELL-ARCHITECTURE.md`.
+- **Multi-region DR (M5)** — Active-passive `us-east-1`/`eu-west-1` overlays, per-cell backups, `scripts/region-failover.sh`, and `scripts/backup-restore-drill.sh`; see `docs/MULTI-REGION-DR.md`.
+- **Evidence (M6)** — `docs/HYPERSCALE-VALIDATION-EVIDENCE.md` and `infrastructure/evidence/README.md`. Unexecuted runtime checks are recorded as `runtime-validation-required`.
+
+Before shipping any container or manifest change that touches these assets, run the full static gate list in `AGENTS.md § 4.7`.

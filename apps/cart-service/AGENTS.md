@@ -38,7 +38,7 @@ Express 5 microservice on port `:8009` owning server-side cart persistence, anon
 ## Concurrency & Idempotency Invariants
 
 - **Distributed Merge Lock**: `POST /api/v1/cart/merge` acquires a Redis distributed lock via `withClusterLock` (`cart:lock:merge:{userId}`, TTL: 5,000ms). Concurrent requests for the same user fail fast with HTTP 409 Conflict (`CartMergeConflictError`).
-- **Mutation Idempotency**: State-mutating endpoints (`POST /api/v1/cart/items`, `POST /api/v1/cart/merge`, `POST /api/v1/cart/coupons`) enforce distributed idempotency via `idempotencyMiddleware` when the `Idempotency-Key` header is provided (`acquireIdempotencyLock` / `commitIdempotencyResponse`).
+- **Mutation Idempotency**: State-mutating endpoints (`POST /api/v1/cart/items`, `POST /api/v1/cart/merge`, `POST /api/v1/cart/coupons`) enforce distributed idempotency via `idempotencyMiddleware` when the `Idempotency-Key` header is provided (`acquireIdempotencyLock` / `commitIdempotencyResponse`). The key is bound to the request payload via `computeRequestHash()`; replaying a key with a different body is rejected as a conflict.
 
 ## Verification
 

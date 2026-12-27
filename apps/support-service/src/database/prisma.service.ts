@@ -4,7 +4,7 @@ import {
   OnModuleDestroy,
   Logger,
 } from "@nestjs/common";
-import { PrismaClient } from "@repo/support-db";
+import { PrismaClient, normalizePrismaUrl } from "@repo/support-db";
 
 @Injectable()
 export class PrismaService
@@ -12,6 +12,19 @@ export class PrismaService
   implements OnModuleInit, OnModuleDestroy
 {
   private readonly logger = new Logger(PrismaService.name);
+
+  constructor() {
+    const dbUrl = normalizePrismaUrl(process.env.DATABASE_URL);
+    super(
+      dbUrl
+        ? {
+            datasources: {
+              db: { url: dbUrl },
+            },
+          }
+        : undefined,
+    );
+  }
 
   async onModuleInit() {
     try {

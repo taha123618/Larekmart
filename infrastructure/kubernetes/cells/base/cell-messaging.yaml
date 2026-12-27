@@ -1,0 +1,140 @@
+# =============================================================================
+# Per-cell Kafka messaging
+#
+# Each cell runs its own Strimzi Kafka cluster so broker failures or consumer
+# lag storms are contained to one cell. Cross-cell coordination uses explicit
+# outbox/event contracts and the reconciliation engine, not shared brokers.
+# =============================================================================
+apiVersion: kafka.strimzi.io/v1beta2
+kind: Kafka
+metadata:
+  name: cell-kafka
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/name: cell-kafka
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: cell-messaging
+spec:
+  kafka:
+    version: 3.8.0
+    replicas: 3
+    listeners:
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+    config:
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2
+      default.replication.factor: 3
+      min.insync.replicas: 2
+      auto.create.topics.enable: "false"
+      inter.broker.protocol.version: "3.8"
+      log.retention.hours: 72
+      message.max.bytes: 4194304
+    storage:
+      type: persistent-claim
+      size: 50Gi
+      deleteClaim: false
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: "2"
+        memory: 3Gi
+  zookeeper:
+    replicas: 3
+    storage:
+      type: persistent-claim
+      size: 20Gi
+      deleteClaim: false
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
+  entityOperator:
+    topicOperator:
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+    userOperator:
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: cell-inventory-stock-reserved
+  namespace: larekmart-cell
+  labels:
+    strimzi.io/cluster: cell-kafka
+    larekmart.io/component: cell-messaging
+spec:
+  topic: inventory.stock.reserved
+  partitions: 16
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: cell-order-created
+  namespace: larekmart-cell
+  labels:
+    strimzi.io/cluster: cell-kafka
+    larekmart.io/component: cell-messaging
+spec:
+  topic: order.created
+  partitions: 16
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: cell-payment-successful
+  namespace: larekmart-cell
+  labels:
+    strimzi.io/cluster: cell-kafka
+    larekmart.io/component: cell-messaging
+spec:
+  topic: payment.successful
+  partitions: 16
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: cell-cross-cell-reconciliation
+  namespace: larekmart-cell
+  labels:
+    strimzi.io/cluster: cell-kafka
+    larekmart.io/component: cell-messaging
+spec:
+  topic: cell.reconciliation.requested
+  partitions: 8
+  replicas: 3
+  config:
+    min.insync.replicas: 2
+    retention.ms: 2592000000

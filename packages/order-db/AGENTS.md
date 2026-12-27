@@ -10,6 +10,8 @@ by `order-service` and takes type dependencies from `@repo/types`.
 ## Public API
 
 - `Order` model (with horizontal hashed sharding on `{ userId: "hashed" }` and scatter-gather mitigation indexes).
+- `OrderIdempotency` model (unsharded collection keyed by `_id = paymentSessionId` with 30-day TTL for atomic race-safe Stripe deduplication compatible with `{ userId: "hashed" }` sharding).
+- `SagaEarlyAck` model (durable MongoDB inbox with unique `{ refKey: 1, ackType: 1 }` and 7-day TTL for early `inventory.stock.sold` and `tax.calculation.completed` confirmations).
 - `OutboxEvent` model (transactional outbox with 7-day TTL, `lockedUntil` lease fencing, and W3C `headers` trace continuity).
 - `createOutboxEvent` helper (supporting optional `headers` for distributed trace context propagation).
 - `OrderStatus`, `OrderSchemaType`.

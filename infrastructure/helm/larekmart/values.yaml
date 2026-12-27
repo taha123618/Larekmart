@@ -12,13 +12,14 @@ fullnameOverride: ""
 serviceAccount:
   create: true
   automountServiceAccountToken: false
-  annotations:
-    eks.amazonaws.com/role-arn: "arn:aws:iam::123456789012:role/larekmart-workload"
+  # Override per environment with your real IRSA role ARN, e.g.:
+  # eks.amazonaws.com/role-arn: "arn:aws:iam::<AWS_ACCOUNT_ID>:role/larekmart-workload"
+  annotations: {}
   name: ""
 
 podAnnotations:
   prometheus.io/scrape: "true"
-  prometheus.io/port: "metrics"
+  prometheus.io/port: "8080"
   prometheus.io/path: "/metrics"
 
 podSecurityContext:
@@ -30,6 +31,7 @@ podSecurityContext:
     type: RuntimeDefault
 
 securityContext:
+  privileged: false
   allowPrivilegeEscalation: false
   readOnlyRootFilesystem: true
   runAsNonRoot: true
@@ -38,6 +40,8 @@ securityContext:
   capabilities:
     drop:
       - ALL
+
+envFrom: []
 
 service:
   type: ClusterIP
@@ -68,10 +72,18 @@ resources:
     cpu: 100m
     memory: 256Mi
 
+startupProbe:
+  httpGet:
+    path: /health
+    port: http
+  initialDelaySeconds: 5
+  periodSeconds: 5
+  failureThreshold: 20
+
 livenessProbe:
   httpGet:
     path: /health
-    port: 8080
+    port: http
   initialDelaySeconds: 15
   periodSeconds: 10
   timeoutSeconds: 5
@@ -80,7 +92,7 @@ livenessProbe:
 readinessProbe:
   httpGet:
     path: /health
-    port: 8080
+    port: http
   initialDelaySeconds: 5
   periodSeconds: 5
   timeoutSeconds: 3

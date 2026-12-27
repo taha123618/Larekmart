@@ -1,6 +1,19 @@
 import { eq, and, inArray, lte, or, gte, isNull } from "drizzle-orm";
+import { bumpNamespaceVersion, getNamespaceVersion } from "@repo/redis";
 import { getDb } from "../db/connection.js";
 import { redis } from "../utils/redis.js";
+
+export const TAX_RULES_NS_KEY = "tax:v1:rules:ns_version";
+const taxRulesNsFallback = { value: 1 };
+
+/** O(1) invalidation of all cached tax rules without blocking Redis `KEYS *`. */
+export async function bumpTaxRulesCacheVersion(): Promise<number> {
+  return bumpNamespaceVersion(
+    redis.client,
+    TAX_RULES_NS_KEY,
+    taxRulesNsFallback,
+  );
+}
 import {
   taxRules,
   taxJurisdictions,
@@ -61,6 +74,21 @@ const DEFAULT_MATCHED_RULES: MatchedTaxRule[] = [
   },
 ];
 
+/** Builds the active namespace-versioned cache key for tax rule lookups. */
+export async function buildTaxRulesCacheKey(
+  jurisdictionIds: string[],
+  categoryIds: string[],
+): Promise<string> {
+  const sortedJur = jurisdictionIds.slice().sort().join(",");
+  const sortedCat = categoryIds.slice().sort().join(",");
+  const rulesVer = await getNamespaceVersion(
+    redis.client,
+    TAX_RULES_NS_KEY,
+    taxRulesNsFallback,
+  ).catch(() => taxRulesNsFallback.value);
+  return `tax:v1:rules:v${rulesVer}:${sortedJur}:${sortedCat}`;
+}
+
 export class TaxRuleRepository {
   private inMemoryRules: Map<string, TaxRule> = new Map();
 
@@ -73,7 +101,8 @@ export class TaxRuleRepository {
         .where(eq(taxRules.id, id))
         .limit(1);
       return rows[0];
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       return this.inMemoryRules.get(id);
     }
   }
@@ -82,7 +111,8 @@ export class TaxRuleRepository {
     try {
       const db = getDb();
       return await db.select().from(taxRules);
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       return Array.from(this.inMemoryRules.values());
     }
   }
@@ -109,7 +139,8 @@ export class TaxRuleRepository {
       await db.insert(taxRules).values(record);
       const created = await this.findById(data.id);
       if (created) return created;
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       // Fallback
     }
 
@@ -125,7 +156,8 @@ export class TaxRuleRepository {
       const db = getDb();
       await db.update(taxRules).set(data).where(eq(taxRules.id, id));
       return await this.findById(id);
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       const existing = this.inMemoryRules.get(id);
       if (existing) {
         const updated = { ...existing, ...data, updatedAt: new Date() };
@@ -149,16 +181,15 @@ export class TaxRuleRepository {
       return [];
     }
 
-    const sortedJur = jurisdictionIds.slice().sort().join(",");
-    const sortedCat = categoryIds.slice().sort().join(",");
-    const cacheKey = `tax:v1:rules:${sortedJur}:${sortedCat}`;
+    const cacheKey = await buildTaxRulesCacheKey(jurisdictionIds, categoryIds);
 
     try {
       const cached = await redis.client.get(cacheKey);
       if (cached) {
         return JSON.parse(cached);
       }
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       // Redis failover
     }
 
@@ -230,7 +261,8 @@ export class TaxRuleRepository {
       }
 
       return matched;
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       // In-memory fallback matching
       const matched = DEFAULT_MATCHED_RULES.filter((r) => {
         // Match standard category or requested category

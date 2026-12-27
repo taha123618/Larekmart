@@ -276,7 +276,9 @@ export default function AdminCommissionsPage(): React.JSX.Element {
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbLink href="/sellers">Marketplace & Finance</BreadcrumbLink>
+            <BreadcrumbLink href="/sellers">
+              Marketplace & Finance
+            </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>

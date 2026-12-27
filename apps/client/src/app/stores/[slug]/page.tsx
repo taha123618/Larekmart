@@ -85,6 +85,17 @@ export async function generateMetadata({
     description:
       storefront.store.headline ||
       `Shop official products from ${storefront.store.name} on Larekmart Marketplace.`,
+    alternates: {
+      canonical: `/stores/${encodeURIComponent(slug)}`,
+    },
+    openGraph: {
+      title: `${storefront.store.name} - Larekmart Merchant Storefront`,
+      description:
+        storefront.store.headline ||
+        `Shop official products from ${storefront.store.name} on Larekmart Marketplace.`,
+      url: `/stores/${encodeURIComponent(slug)}`,
+      type: "website",
+    },
   };
 }
 

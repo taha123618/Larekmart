@@ -1,10 +1,15 @@
 import {
   batchReserveInventory,
+  getInventoryItem,
   type ReserveInventoryInput,
 } from "@repo/inventory-db";
 import type { InventoryReservationRequestedPayload } from "@repo/types";
 import { invalidateInventoryCache } from "../cache/inventory-cache.js";
-import { publish, publishItemEvent } from "../events/inventory-publisher.js";
+import {
+  publish,
+  publishLowStockAlerts,
+} from "../events/inventory-publisher.js";
+import { flushInventoryOutboxNow } from "../outbox/inventory-outbox.js";
 import { redisStockGatekeeper } from "../gatekeeper/redis-stock-gatekeeper.js";
 import { inventoryMetrics, logger } from "../observability/metrics.js";
 import { batchConsumer } from "../utils/kafka.js";
@@ -65,8 +70,15 @@ export async function startReservationBatchWorker(): Promise<void> {
 
         const batchResult = await batchReserveInventory(inputs);
 
-        // 1. Process successful reservations: finalize Redis claims, invalidate caches, publish events
-        for (const item of batchResult.successful) {
+        const newlyPersisted = batchResult.successful.filter(
+          (item) => !item.alreadyPersisted,
+        );
+        const alreadyPersisted = batchResult.successful.filter(
+          (item) => item.alreadyPersisted,
+        );
+
+        // 1a. Process newly persisted reservations: finalize Redis claims, invalidate caches, publish events
+        for (const item of newlyPersisted) {
           const itemKey = {
             productId: item.input.productId,
             variantId: item.input.variantId,
@@ -93,17 +105,51 @@ export async function startReservationBatchWorker(): Promise<void> {
             item.reservation.inventoryItem.variantId,
           );
 
-          await publishItemEvent(
-            "inventory.reserved",
-            item.reservation.inventoryItem,
-            {
-              reservationId: item.reservation.id,
-              quantity: item.reservation.quantity,
-              referenceType: item.reservation.referenceType,
-              referenceId: item.reservation.referenceId,
-              expiresAt: item.reservation.expiresAt.toISOString(),
-            },
+          // `inventory.reserved` was written to outbox_events in the same DB
+          // transaction as the reservation. Emit low-stock side effects here
+          // and flush the outbox for fast delivery.
+          await publishLowStockAlerts(item.reservation.inventoryItem);
+        }
+
+        // 1b. Duplicate/redelivered reservations that already existed in DB:
+        // finalize this attempt's claim and reconcile Redis to database truth.
+        // This restores any extra deduction made after the original claim's
+        // TTL expired while the reservation was already persisted.
+        for (const item of alreadyPersisted) {
+          const itemKey = {
+            productId: item.input.productId,
+            variantId: item.input.variantId,
+            warehouseId: item.input.warehouseId,
+          };
+
+          try {
+            await redisStockGatekeeper.finalizeClaim(
+              item.input.referenceId,
+              itemKey,
+            );
+            const freshItem = await getInventoryItem(itemKey);
+            if (freshItem) {
+              await redisStockGatekeeper.setStockCounter(
+                itemKey,
+                freshItem.availableQuantity,
+              );
+            }
+          } catch (reconcileErr) {
+            logger.warn(
+              "Failed to reconcile Redis stock for duplicate reservation",
+              {
+                referenceId: item.input.referenceId,
+                error: reconcileErr,
+              },
+            );
+          }
+
+          await invalidateInventoryCache(
+            item.reservation.inventoryItem.productId,
+            item.reservation.inventoryItem.variantId,
           );
+
+          await publishLowStockAlerts(item.reservation.inventoryItem);
         }
 
         // 2. Process failed reservations: compensation rollback in Redis & dispatch failure events
@@ -146,6 +192,10 @@ export async function startReservationBatchWorker(): Promise<void> {
             item.input.referenceId,
           );
         }
+
+        // Best-effort immediate relay of the transactional outbox rows created
+        // by batchReserveInventory. The background relay worker retries on failure.
+        await flushInventoryOutboxNow();
 
         logger.debug(
           `Batch reservation settlement complete: ${batchResult.successful.length} committed, ${batchResult.failed.length} failed/rolled back`,

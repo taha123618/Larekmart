@@ -17,7 +17,9 @@ export const conversations = pgTable(
   "conversations",
   {
     id: varchar("id", { length: 64 }).primaryKey(),
-    type: varchar("type", { length: 32 }).notNull().default("DIRECT_BUYER_SELLER"), // DIRECT_BUYER_SELLER, SUPPORT_TICKET, ORDER_INQUIRY, ADMIN_BROADCAST
+    type: varchar("type", { length: 32 })
+      .notNull()
+      .default("DIRECT_BUYER_SELLER"), // DIRECT_BUYER_SELLER, SUPPORT_TICKET, ORDER_INQUIRY, ADMIN_BROADCAST
     title: varchar("title", { length: 255 }),
     status: varchar("status", { length: 32 }).notNull().default("ACTIVE"), // ACTIVE, ARCHIVED, CLOSED
     sellerId: varchar("seller_id", { length: 128 }),
@@ -134,7 +136,10 @@ export const messageReceipts = pgTable(
       .defaultNow(),
   },
   (table) => [
-    uniqueIndex("message_receipts_msg_user_idx").on(table.messageId, table.userId),
+    uniqueIndex("message_receipts_msg_user_idx").on(
+      table.messageId,
+      table.userId,
+    ),
     index("message_receipts_user_id_idx").on(table.userId),
     index("message_receipts_status_idx").on(table.status),
   ],
@@ -186,5 +191,42 @@ export const conversationBlocks = pgTable(
     ),
     index("conversation_blocks_blocker_idx").on(table.blockerUserId),
     index("conversation_blocks_blocked_idx").on(table.blockedUserId),
+  ],
+);
+
+// ==============================================================================
+// 7. Transactional Outbox Events (Polling Relay -> Kafka)
+// ==============================================================================
+export const outboxEvents = pgTable(
+  "outbox_events",
+  {
+    id: varchar("id", { length: 64 }).primaryKey(),
+    topic: varchar("topic", { length: 255 }).notNull(),
+    payload: jsonb("payload").notNull(),
+    headers: jsonb("headers"),
+    partitionKey: varchar("partition_key", { length: 255 }),
+    status: varchar("status", { length: 32 }).notNull().default("PENDING"),
+    attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(10),
+    lockedBy: varchar("locked_by", { length: 128 }),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    lastError: text("last_error"),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("outbox_events_status_created_at_idx").on(
+      table.status,
+      table.createdAt,
+    ),
+    index("outbox_events_status_locked_until_idx").on(
+      table.status,
+      table.lockedUntil,
+    ),
   ],
 );

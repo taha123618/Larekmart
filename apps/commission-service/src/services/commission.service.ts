@@ -1,4 +1,5 @@
 import { eq, and, sql, desc } from "drizzle-orm";
+import { createLogger } from "@repo/monitoring";
 import { db } from "../db/connection.js";
 import {
   commissionPlans,
@@ -12,14 +13,20 @@ import {
   CommissionCalculator,
   type ResolvableCommissionRule,
 } from "../engine/commission-calculator.js";
-import { commissionEventProducer } from "../kafka/producer.js";
-import type {
-  CommissionQuoteRequest,
-  CommissionQuoteResponse,
-  CommissionCalculationType,
+import {
+  commissionOutboxRelay,
+  enqueueCommissionOutboxEvent,
+} from "../outbox/commission-outbox.js";
+import {
+  COMMISSION_TOPICS,
+  type CommissionQuoteRequest,
+  type CommissionQuoteResponse,
+  type CommissionCalculationType,
 } from "@repo/types";
 import { v4 as uuidv4 } from "uuid";
 import Decimal from "decimal.js";
+
+const logger = createLogger("commission-service");
 
 export class CommissionService {
   /**
@@ -66,8 +73,12 @@ export class CommissionService {
           status: r.status,
         }));
       }
-    } catch {
-      // Standalone mode or DB connection warmup fallback
+    } catch (err) {
+      // Fail closed in production so a transient DB error never miscalculates seller payouts at 8%
+      if (process.env.NODE_ENV === "production") {
+        throw err;
+      }
+      // Standalone/test mode fallback
     }
 
     return [
@@ -111,19 +122,42 @@ export class CommissionService {
       totalSubtotal = totalSubtotal.plus(calc.subtotal);
       totalCommission = totalCommission.plus(calc.totalCommission);
       totalNetPayout = totalNetPayout.plus(calc.netSellerPayout);
+    }
 
-      // Emit ephemeral calculated event
-      await commissionEventProducer.publishCommissionCalculated({
-        calculationId: calc.id,
-        orderId,
-        sellerId: calc.sellerId,
-        currency: calc.currency,
-        subtotal: calc.subtotal,
-        totalCommission: calc.totalCommission,
-        netSellerPayout: calc.netSellerPayout,
-        lineItems: calc.lineItems,
-        timestamp: new Date().toISOString(),
-      });
+    // Durable calculated notifications go through the transactional outbox.
+    // Quotes are ephemeral responses, so in non-production environments without
+    // a reachable database the quote still succeeds — but the failure is logged
+    // loudly instead of silently dropping the event.
+    try {
+      for (const calc of calculations) {
+        await enqueueCommissionOutboxEvent(db, {
+          topic: COMMISSION_TOPICS.CALCULATED,
+          payload: {
+            calculationId: calc.id,
+            orderId,
+            sellerId: calc.sellerId,
+            currency: calc.currency,
+            subtotal: calc.subtotal,
+            totalCommission: calc.totalCommission,
+            netSellerPayout: calc.netSellerPayout,
+            lineItems: calc.lineItems,
+            timestamp: new Date().toISOString(),
+          },
+          partitionKey: orderId,
+        });
+      }
+      commissionOutboxRelay.trigger();
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") {
+        throw err;
+      }
+      logger.error(
+        "Failed to enqueue commission.calculated outbox events; quote returned without notification",
+        {
+          orderId,
+          error: err instanceof Error ? err.message : String(err),
+        },
+      );
     }
 
     return {
@@ -156,60 +190,91 @@ export class CommissionService {
     for (const calc of calculations) {
       const calculationId = uuidv4();
 
-      // Persist order calculation
-      await db
-        .insert(commissionCalculations)
-        .values({
-          id: calculationId,
-          orderId: calc.orderId,
-          sellerId: calc.sellerId,
-          subtotal: String(calc.subtotal),
-          totalCommission: String(calc.totalCommission),
-          netSellerPayout: String(calc.netSellerPayout),
-          currency: calc.currency,
-          status: "ACCRUED",
-          calculationSnapshot: calc.calculationSnapshot || {},
-        })
-        .onConflictDoNothing();
+      // Idempotency guard + atomic insert of calculation and line items
+      let alreadyAccrued = false;
+      await db.transaction(async (tx) => {
+        const existing = await tx
+          .select({ id: commissionCalculations.id })
+          .from(commissionCalculations)
+          .where(
+            and(
+              eq(commissionCalculations.orderId, calc.orderId),
+              eq(commissionCalculations.sellerId, calc.sellerId),
+            ),
+          )
+          .limit(1);
 
-      // Persist line items
-      for (const line of calc.lineItems) {
-        await db
-          .insert(commissionLineItems)
+        if (existing.length > 0) {
+          alreadyAccrued = true;
+          calc.id = existing[0]!.id;
+          calc.status = "ACCRUED";
+          return;
+        }
+
+        await tx
+          .insert(commissionCalculations)
           .values({
-            id: uuidv4(),
-            calculationId,
+            id: calculationId,
             orderId: calc.orderId,
-            orderItemId: line.orderItemId,
-            productId: line.productId,
-            categoryId: line.categoryId,
-            sellerId: line.sellerId,
-            itemPrice: String(line.itemPrice),
-            quantity: line.quantity,
-            commissionableAmount: String(line.commissionableAmount),
-            ruleId: line.ruleId,
-            ruleVersion: line.ruleVersion,
-            rateApplied: String(line.rateApplied),
-            feeCalculated: String(line.feeCalculated),
-            minMaxApplied: line.minMaxApplied,
+            sellerId: calc.sellerId,
+            subtotal: String(calc.subtotal),
+            totalCommission: String(calc.totalCommission),
+            netSellerPayout: String(calc.netSellerPayout),
+            currency: calc.currency,
+            status: "ACCRUED",
+            calculationSnapshot: calc.calculationSnapshot || {},
           })
           .onConflictDoNothing();
+
+        for (const line of calc.lineItems) {
+          await tx
+            .insert(commissionLineItems)
+            .values({
+              id: uuidv4(),
+              calculationId,
+              orderId: calc.orderId,
+              orderItemId: line.orderItemId,
+              productId: line.productId,
+              categoryId: line.categoryId,
+              sellerId: line.sellerId,
+              itemPrice: String(line.itemPrice),
+              quantity: line.quantity,
+              commissionableAmount: String(line.commissionableAmount),
+              ruleId: line.ruleId,
+              ruleVersion: line.ruleVersion,
+              rateApplied: String(line.rateApplied),
+              feeCalculated: String(line.feeCalculated),
+              minMaxApplied: line.minMaxApplied,
+            })
+            .onConflictDoNothing();
+        }
+
+        // Atomic outbox enqueue: event commits only if the accrual commits.
+        await enqueueCommissionOutboxEvent(tx, {
+          topic: COMMISSION_TOPICS.ACCRUED,
+          payload: {
+            calculationId,
+            orderId: calc.orderId,
+            sellerId: calc.sellerId,
+            currency: calc.currency,
+            subtotal: calc.subtotal,
+            totalCommission: calc.totalCommission,
+            netSellerPayout: calc.netSellerPayout,
+            timestamp: new Date().toISOString(),
+          },
+          partitionKey: calc.orderId,
+        });
+      });
+
+      if (alreadyAccrued) {
+        continue;
       }
 
       calc.id = calculationId;
       calc.status = "ACCRUED";
 
-      // Publish authoritative commission accrued event
-      await commissionEventProducer.publishCommissionAccrued({
-        calculationId,
-        orderId: calc.orderId,
-        sellerId: calc.sellerId,
-        currency: calc.currency,
-        subtotal: calc.subtotal,
-        totalCommission: calc.totalCommission,
-        netSellerPayout: calc.netSellerPayout,
-        timestamp: new Date().toISOString(),
-      });
+      // Flush the outbox promptly for low end-to-end event latency.
+      commissionOutboxRelay.trigger();
     }
 
     return calculations;
@@ -225,62 +290,75 @@ export class CommissionService {
     amountToAdjust: number;
     reason: string;
   }): Promise<{ adjustmentId: string; remainingCommission: number }> {
-    const existing = await db
-      .select()
-      .from(commissionCalculations)
-      .where(
-        and(
-          eq(commissionCalculations.orderId, params.orderId),
-          eq(commissionCalculations.sellerId, params.sellerId),
-        ),
-      )
-      .limit(1);
-
-    if (!existing[0]) {
-      throw new Error(
-        `No commission calculation found for order ${params.orderId} and seller ${params.sellerId}`,
-      );
-    }
-
-    const calc = existing[0];
-    const currentComm = new Decimal(calc.totalCommission);
     const adjustDecimal = new Decimal(params.amountToAdjust);
-    const remaining = currentComm.minus(adjustDecimal);
-    const finalRemaining = remaining.isNegative() ? new Decimal(0) : remaining;
-
     const adjustmentId = uuidv4();
 
-    await db.insert(commissionAdjustments).values({
-      id: adjustmentId,
-      calculationId: calc.id,
-      orderId: params.orderId,
-      returnId: params.returnId,
-      adjustmentType: "RETURN_REFUND",
-      amountAdjusted: adjustDecimal.toFixed(2),
-      reason: params.reason,
-      metadata: { previousCommission: calc.totalCommission },
+    // Lock commission calculation row (FOR UPDATE) inside a transaction to prevent
+    // lost updates under concurrent partial returns.
+    const { calcId, finalRemaining } = await db.transaction(async (tx) => {
+      const existing = await tx
+        .select()
+        .from(commissionCalculations)
+        .where(
+          and(
+            eq(commissionCalculations.orderId, params.orderId),
+            eq(commissionCalculations.sellerId, params.sellerId),
+          ),
+        )
+        .for("update")
+        .limit(1);
+
+      if (!existing[0]) {
+        throw new Error(
+          `No commission calculation found for order ${params.orderId} and seller ${params.sellerId}`,
+        );
+      }
+
+      const calc = existing[0];
+      const currentComm = new Decimal(calc.totalCommission);
+      const remaining = currentComm.minus(adjustDecimal);
+      const nextRemaining = remaining.isNegative() ? new Decimal(0) : remaining;
+
+      await tx.insert(commissionAdjustments).values({
+        id: adjustmentId,
+        calculationId: calc.id,
+        orderId: params.orderId,
+        returnId: params.returnId,
+        adjustmentType: "RETURN_REFUND",
+        amountAdjusted: adjustDecimal.toFixed(2),
+        reason: params.reason,
+        metadata: { previousCommission: calc.totalCommission },
+      });
+
+      await tx
+        .update(commissionCalculations)
+        .set({
+          totalCommission: nextRemaining.toFixed(2),
+          status: "ADJUSTED",
+          updatedAt: new Date(),
+        })
+        .where(eq(commissionCalculations.id, calc.id));
+
+      await enqueueCommissionOutboxEvent(tx, {
+        topic: COMMISSION_TOPICS.ADJUSTED,
+        payload: {
+          adjustmentId,
+          calculationId: calc.id,
+          orderId: params.orderId,
+          sellerId: params.sellerId,
+          adjustmentType: "RETURN_REFUND",
+          amountAdjusted: adjustDecimal.toNumber(),
+          remainingCommission: nextRemaining.toNumber(),
+          reason: params.reason,
+          timestamp: new Date().toISOString(),
+        },
+        partitionKey: params.orderId,
+      });
+
+      return { calcId: calc.id, finalRemaining: nextRemaining };
     });
 
-    await db
-      .update(commissionCalculations)
-      .set({
-        totalCommission: finalRemaining.toFixed(2),
-        status: "ADJUSTED",
-        updatedAt: new Date(),
-      })
-      .where(eq(commissionCalculations.id, calc.id));
-
-    await commissionEventProducer.publishCommissionAdjusted({
-      adjustmentId,
-      calculationId: calc.id,
-      orderId: params.orderId,
-      sellerId: params.sellerId,
-      adjustmentType: "RETURN_REFUND",
-      amountAdjusted: adjustDecimal.toNumber(),
-      remainingCommission: finalRemaining.toNumber(),
-      reason: params.reason,
-      timestamp: new Date().toISOString(),
-    });
+    commissionOutboxRelay.trigger();
 
     return {
       adjustmentId,
@@ -296,27 +374,53 @@ export class CommissionService {
     reason: string,
   ): Promise<void> {
     const existing = await db
-      .select()
+      .select({ id: commissionCalculations.id })
       .from(commissionCalculations)
       .where(eq(commissionCalculations.orderId, orderId));
 
-    for (const calc of existing) {
-      await db
-        .update(commissionCalculations)
-        .set({
-          status: "REVERSED",
-          updatedAt: new Date(),
-        })
-        .where(eq(commissionCalculations.id, calc.id));
+    let enqueued = 0;
 
-      await commissionEventProducer.publishCommissionReversed({
-        calculationId: calc.id,
-        orderId,
-        sellerId: calc.sellerId,
-        totalReversedAmount: Number(calc.totalCommission),
-        reason,
-        timestamp: new Date().toISOString(),
+    for (const calculation of existing) {
+      const reversed = await db.transaction(async (tx) => {
+        const rows = await tx
+          .select()
+          .from(commissionCalculations)
+          .where(eq(commissionCalculations.id, calculation.id))
+          .for("update")
+          .limit(1);
+
+        const calc = rows[0];
+        if (!calc || calc.status === "REVERSED") return false;
+
+        await tx
+          .update(commissionCalculations)
+          .set({
+            status: "REVERSED",
+            updatedAt: new Date(),
+          })
+          .where(eq(commissionCalculations.id, calc.id));
+
+        await enqueueCommissionOutboxEvent(tx, {
+          topic: COMMISSION_TOPICS.REVERSED,
+          payload: {
+            calculationId: calc.id,
+            orderId,
+            sellerId: calc.sellerId,
+            totalReversedAmount: Number(calc.totalCommission),
+            reason,
+            timestamp: new Date().toISOString(),
+          },
+          partitionKey: orderId,
+        });
+
+        return true;
       });
+
+      if (reversed) enqueued++;
+    }
+
+    if (enqueued > 0) {
+      commissionOutboxRelay.trigger();
     }
   }
 

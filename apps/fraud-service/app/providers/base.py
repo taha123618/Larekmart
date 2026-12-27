@@ -21,10 +21,8 @@ class BaseRiskProvider(ABC):
     @abstractmethod
     def name(self) -> str:
         """Name of the risk intelligence provider."""
-        pass
 
     @abstractmethod
     async def evaluate(self, request: AssessRiskRequest) -> ProviderRiskResult:
         """Evaluates an inbound risk request and returns an external risk score and signals."""
-        pass
 

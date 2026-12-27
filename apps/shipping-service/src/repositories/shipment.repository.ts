@@ -7,6 +7,17 @@ export class ShipmentRepository {
       trackingNumber?: string | null;
       status?: ShipmentStatus;
       estimatedDeliveryAt?: Date | null;
+      initialTrackingEvent?: {
+        status: ShipmentStatus;
+        description: string;
+        source?: string;
+      };
+      initialLabel?: {
+        carrier: string;
+        trackingNumber: string;
+        format?: string;
+        labelUrl: string;
+      };
     },
   ) {
     return prisma.shipment.create({
@@ -47,6 +58,29 @@ export class ShipmentRepository {
               packageType: pkg.packageType ?? "box",
             })) ?? [],
         },
+        ...(data.initialTrackingEvent
+          ? {
+              trackingEvents: {
+                create: {
+                  status: data.initialTrackingEvent.status,
+                  description: data.initialTrackingEvent.description,
+                  source: data.initialTrackingEvent.source ?? "manual",
+                },
+              },
+            }
+          : {}),
+        ...(data.initialLabel
+          ? {
+              labels: {
+                create: {
+                  carrier: data.initialLabel.carrier,
+                  trackingNumber: data.initialLabel.trackingNumber,
+                  format: data.initialLabel.format ?? "pdf",
+                  labelUrl: data.initialLabel.labelUrl,
+                },
+              },
+            }
+          : {}),
       },
       include: {
         items: true,

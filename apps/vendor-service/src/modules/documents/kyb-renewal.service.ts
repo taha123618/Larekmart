@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { BoundedStateMap } from "@repo/redis";
 
 export interface KybDocumentRenewalRecord {
   renewalId: string;
@@ -15,9 +16,18 @@ export interface KybDocumentRenewalRecord {
 
 @Injectable()
 export class KybRenewalService {
-  private readonly renewals = new Map<string, KybDocumentRenewalRecord[]>();
+  private readonly renewals = new BoundedStateMap<
+    string,
+    KybDocumentRenewalRecord[]
+  >({
+    maxEntries: 5_000,
+    redisHashKey: "state:vendor:kyb_renewals",
+  });
 
-  evaluateKybExpiration(vendorId: string, expiresAtIso: string): {
+  evaluateKybExpiration(
+    vendorId: string,
+    expiresAtIso: string,
+  ): {
     vendorId: string;
     daysRemaining: number;
     reminderTier: KybDocumentRenewalRecord["reminderTier"];
@@ -46,7 +56,10 @@ export class KybRenewalService {
     expiresAt: string;
     riskScore?: number;
   }): KybDocumentRenewalRecord {
-    const evalRes = this.evaluateKybExpiration(params.vendorId, params.expiresAt);
+    const evalRes = this.evaluateKybExpiration(
+      params.vendorId,
+      params.expiresAt,
+    );
     const highRisk = (params.riskScore ?? 0) >= 70;
 
     const record: KybDocumentRenewalRecord = {
@@ -58,7 +71,9 @@ export class KybRenewalService {
       daysRemaining: evalRes.daysRemaining,
       reminderTier: evalRes.reminderTier,
       reverificationRequired: highRisk,
-      riskReason: highRisk ? `Risk score ${params.riskScore} exceeds re-verification threshold (70)` : undefined,
+      riskReason: highRisk
+        ? `Risk score ${params.riskScore} exceeds re-verification threshold (70)`
+        : undefined,
       submittedAt: new Date().toISOString(),
     };
 

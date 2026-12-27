@@ -352,9 +352,13 @@ const SANITIZED_HEADERS = [
   "x-session-claims",
   "x-internal-secret",
   "x-admin",
+  "x-cell-id",
+  "x-region",
 ];
 // Delete every listed header from every incoming request — no exceptions
 ```
+
+Cell/region topology headers (`x-cell-id`, `x-region`) are client-forged by default and must be stripped; the gateway injects only values resolved from its own routing tables (`CELL_ROUTING_TABLE` / `REGION_ROUTING_TABLE`). See `docs/CELL-ARCHITECTURE.md` and `docs/MULTI-REGION-DR.md`.
 
 ### 6.2 Route Authorization Matrix
 
@@ -490,6 +494,9 @@ Every new service **MUST** propagate `traceparent` and `tracestate` headers:
 - PII fields in databases must be in encrypted columns or separate tables.
 - Implement right-to-erasure endpoints for user data.
 - Document all PII data flows in `docs/DATA-PRIVACY.md`.
+- Reuse the implemented privacy controls instead of reinventing them: `@repo/monitoring` Logger PII/credential redaction, keyed HMAC pseudonymization and PII stripping in `analytic-service`, `GET /api/v1/users/me/export`, cascade `user.deletion_requested` consumers, append-only `audit.security.events` topic (`packages/kafka/src/audit.ts`), and the retention CronJob (`infrastructure/kubernetes/base/data/privacy-retention-cronjob.yaml`; preview with `pnpm privacy:retention:plan`, verify with `pnpm verify:privacy-retention`).
+- DPIAs and sub-processor DPAs are tracked in `docs/DPIA.md` and `docs/SUBPROCESSOR-DPA-REGISTRY.md` — update them when adding high-risk processing or a new sub-processor.
+- Vault dynamic database credentials and workload-identity mTLS are evaluated as opt-in rollouts (`docs/VAULT-DYNAMIC-SECRETS-AND-MTLS-EVALUATION.md`; verify with `pnpm verify:vault-mtls`). Do not wire pilot manifests into the base Kustomization until their rollout prerequisites are met.
 
 ### 10.2 SOC 2 (Type II)
 
@@ -502,6 +509,13 @@ Every new service **MUST** propagate `traceparent` and `tracestate` headers:
 - Apply CIS K8s Benchmark Level 1 to all cluster configurations.
 - Validate with `kube-bench` on every cluster upgrade.
 - Findings tracked and remediated within 30 days (Critical: 7 days).
+
+### 10.4 Enterprise Security Architecture Docs and Frameworks
+
+- The authoritative risk, identity, detection, cryptography, and continuity artifacts are `docs/THREAT-MODEL.md`, `docs/IDENTITY-ACCESS-MANAGEMENT.md`, `docs/SECURITY-OPERATIONS-SIEM.md`, `docs/DATA-PROTECTION-CRYPTOGRAPHY.md`, and `docs/BUSINESS-CONTINUITY-AND-RANSOMWARE-RECOVERY.md`. Update the relevant document when changing trust boundaries, detection rules, IAM, encryption, or backups.
+- Compliance mapping in `docs/DEVSECOPS-ARCHITECTURE-AND-COMPLIANCE.md § 6` covers SOC 2, ISO/IEC 27001, GDPR, CIS Kubernetes, PCI DSS v4.0, NIST CSF 2.0, and HIPAA applicability (currently not applicable — no PHI).
+- Security-specific runbooks live in `docs/runbooks/security-incidents.md`, `docs/runbooks/digital-forensics.md`, and `docs/runbooks/ransomware-recovery.md`; Terraform DNSSEC and WAF logging operations are in `docs/DEVSECOPS-RUNBOOKS.md § 11`.
+- Verify drift with `pnpm verify:enterprise-security` (R1 Falco rules count/names, Kyverno RBAC hardening, Terraform DNSSEC/WAF logging, compliance rows, runbook links).
 
 ---
 
@@ -549,11 +563,15 @@ Before any feature, service, or infra change is considered complete:
 - [ ] `pnpm test:dast` passes all 8 OWASP phases.
 - [ ] DAST test cases added for new routes/features.
 - [ ] `pnpm audit --audit-level=high` passes (0 high/critical npm vulnerabilities).
+- [ ] Hyperscale evidence is honest: unexecuted runtime checks are marked `runtime-validation-required`; static gates (`scripts/verify-*.mjs`, `verify-karpenter.sh`, `verify-ci-governance.mjs`) pass.
+- [ ] Privacy/secret readiness gates pass: `pnpm verify:privacy-retention`, `pnpm verify:vault-mtls`, and `packages/monitoring/tests/logger-redaction.test.ts`.
+- [ ] Enterprise security gate passes: `pnpm verify:enterprise-security`.
 
 **Documentation:**
 
 - [ ] `docs/MLOPS-ARCHITECTURE-AND-RUNBOOKS.md` updated if ML changes.
 - [ ] `docs/ARCHITECTURE.md` updated if topology changes.
+- [ ] Cell/region/SLO/delivery docs updated when those surfaces change (`docs/CELL-ARCHITECTURE.md`, `docs/MULTI-REGION-DR.md`, `docs/SLO.md`, `docs/PROGRESSIVE-DELIVERY.md`, `docs/BENCHMARK-HARNESS.md`, `docs/HYPERSCALE-VALIDATION-EVIDENCE.md`).
 - [ ] Security findings documented and remediated.
 - [ ] `pnpm skills:sync` run to propagate skill changes to all mirrors.
 
@@ -582,7 +600,7 @@ Full runbooks: `docs/DEVSECOPS-RUNBOOKS.md` (create this file when adding a new 
 | Trivy         | Container + IaC vulnerability scanning | `trivy.yaml`                               |
 | CodeQL        | SAST — static code analysis            | `.github/workflows/sast.yml`               |
 | TruffleHog    | Secret scanning in git history         | CI step                                    |
-| Falco         | Runtime threat detection (K8s)         | `infrastructure/security/falco/`           |
+| Falco         | Runtime threat detection (K8s)         | `infrastructure/observability/falco/`      |
 | Vault         | Secrets management                     | `infrastructure/security/vault/`           |
 | kube-bench    | CIS K8s benchmark validation           | `scripts/kube-bench.sh`                    |
 | cosign        | Image signing (Sigstore)               | CI step                                    |

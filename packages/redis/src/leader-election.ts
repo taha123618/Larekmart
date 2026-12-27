@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import type { Redis } from "ioredis";
+import type { RedisClient } from "./types.js";
 import {
   acquireClusterLock,
   releaseClusterLock,
@@ -14,11 +14,11 @@ export interface LeaderElectionOptions {
    * Primary Redis client (standalone node or Redis Cluster).
    * Either `client` or `redlockClients` must be provided.
    */
-  client?: Redis;
+  client?: RedisClient;
   /**
    * Array of N independent Redis master clients for Redlock majority-quorum consensus.
    */
-  redlockClients?: Redis[];
+  redlockClients?: RedisClient[];
   /**
    * The unique distributed lock key namespace (e.g. "order:outbox:sweeper:leader").
    */
@@ -106,8 +106,8 @@ export class LeaderFencingError extends Error {
  * 5. Supports both single-client Redis/Cluster setups and multi-node Redlock consensus clusters.
  */
 export class DistributedLeaderElector extends EventEmitter {
-  private readonly client?: Redis;
-  private readonly redlockClients?: Redis[];
+  private readonly client?: RedisClient;
+  private readonly redlockClients?: RedisClient[];
   readonly lockKey: string;
   readonly candidateId: string;
   readonly leaseTtlMs: number;
@@ -136,7 +136,7 @@ export class DistributedLeaderElector extends EventEmitter {
       (!options.redlockClients || options.redlockClients.length === 0)
     ) {
       throw new Error(
-        "LeaderElection requires either a 'client' (Redis) or 'redlockClients' (Redis[]) option.",
+        "LeaderElection requires either a 'client' (Redis) or 'redlockClients' (RedisClient[]) option.",
       );
     }
 
@@ -455,24 +455,28 @@ export class DistributedLeaderElector extends EventEmitter {
     return false;
   }
 
+  private _localFallbackFencingSeq = 0;
+
   /**
    * Atomically increments the cluster-wide fencing counter in Redis upon winning leadership.
+   * Fails closed if Redis INCR fails instead of falling back to wall-clock Date.now().
    */
   private async incrementFencingToken(): Promise<number> {
-    try {
-      if (this.client && typeof this.client.incr === "function") {
-        return await this.client.incr(this.fencingTokenKey);
-      }
-      if (this.redlockClients && this.redlockClients.length > 0) {
-        const primary = this.redlockClients[0]!;
-        if (typeof primary.incr === "function") {
-          return await primary.incr(this.fencingTokenKey);
-        }
-      }
-    } catch (err) {
-      this.handleError(err instanceof Error ? err : new Error(String(err)));
+    if (this.client && typeof this.client.incr === "function") {
+      return await this.client.incr(this.fencingTokenKey);
     }
-    return Date.now();
+    if (this.redlockClients && this.redlockClients.length > 0) {
+      const primary = this.redlockClients[0]!;
+      if (typeof primary.incr === "function") {
+        return await primary.incr(this.fencingTokenKey);
+      }
+    }
+    // Strictly monotonic fallback only when an in-memory mock client lacks .incr
+    this._localFallbackFencingSeq = Math.max(
+      this._localFallbackFencingSeq + 1,
+      this._fencingToken + 1,
+    );
+    return this._localFallbackFencingSeq;
   }
 
   /**
@@ -517,13 +521,18 @@ export class DistributedLeaderElector extends EventEmitter {
     if (this._isLeader) {
       return;
     }
+    let nextFencingToken: number;
+    try {
+      nextFencingToken = await this.incrementFencingToken();
+    } catch (err) {
+      this.handleError(err instanceof Error ? err : new Error(String(err)));
+      // Fail closed: release lease rather than promoting with a non-monotonic clock token
+      await this.releaseLease().catch(() => {});
+      return;
+    }
     this._isLeader = true;
     this._lastHeartbeatSuccess = Date.now();
-    try {
-      this._fencingToken = await this.incrementFencingToken();
-    } catch {
-      this._fencingToken = Date.now();
-    }
+    this._fencingToken = nextFencingToken;
     this.startHeartbeatLoop();
     this.emit("promoted", this.candidateId, this._fencingToken);
 

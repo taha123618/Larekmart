@@ -28,6 +28,13 @@ export const userRoutes: FastifyPluginAsync = async (fastify) => {
     userController.deleteMe.bind(userController),
   );
 
+  // GDPR Art. 15/20 self-service personal data export
+  fastify.get(
+    "/me/export",
+    { preHandler: [shouldBeUser] },
+    userController.exportMyData.bind(userController),
+  );
+
   // Profile endpoints
   fastify.get(
     "/me/profile",

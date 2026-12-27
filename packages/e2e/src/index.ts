@@ -18,14 +18,33 @@ export const TEST_CONFIG = {
 /**
  * Fills out Stripe Payment Element or standard credit card iframe fields
  */
-export async function fillStripePayment(page: Page, card = TEST_CONFIG.stripeTestCard) {
-  const stripeIframe = page.frameLocator('iframe[name^="__privateStripeFrame"]').first();
-  if (await stripeIframe.locator('input[name="number"]').isVisible({ timeout: 5000 }).catch(() => false)) {
+export async function fillStripePayment(
+  page: Page,
+  card = TEST_CONFIG.stripeTestCard,
+) {
+  const stripeIframe = page
+    .frameLocator('iframe[name^="__privateStripeFrame"]')
+    .first();
+  if (
+    await stripeIframe
+      .locator('input[name="number"]')
+      .isVisible({ timeout: 5000 })
+      .catch(() => false)
+  ) {
     await stripeIframe.locator('input[name="number"]').fill(card);
-    await stripeIframe.locator('input[name="exp-date"]').fill(TEST_CONFIG.stripeExpiry);
+    await stripeIframe
+      .locator('input[name="exp-date"]')
+      .fill(TEST_CONFIG.stripeExpiry);
     await stripeIframe.locator('input[name="cvc"]').fill(TEST_CONFIG.stripeCvc);
-    if (await stripeIframe.locator('input[name="postal"]').isVisible().catch(() => false)) {
-      await stripeIframe.locator('input[name="postal"]').fill(TEST_CONFIG.stripeZip);
+    if (
+      await stripeIframe
+        .locator('input[name="postal"]')
+        .isVisible()
+        .catch(() => false)
+    ) {
+      await stripeIframe
+        .locator('input[name="postal"]')
+        .fill(TEST_CONFIG.stripeZip);
     }
   }
 }
@@ -34,6 +53,8 @@ export async function fillStripePayment(page: Page, card = TEST_CONFIG.stripeTes
  * Common test assertions
  */
 export async function assertCartCount(page: Page, expectedCount: number) {
-  const badge = page.locator('[data-testid="cart-count"], [aria-label*="cart count"]').first();
+  const badge = page
+    .locator('[data-testid="cart-count"], [aria-label*="cart count"]')
+    .first();
   await expect(badge).toHaveText(String(expectedCount));
 }

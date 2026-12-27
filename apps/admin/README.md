@@ -19,6 +19,7 @@ The enterprise administrator management console for Larekmart, providing 360° o
 ## 32 Core Management Modules
 
 ### 1. Executive Overview & Platform Health
+
 - **Executive Dashboard** (`/`): Real-time KPI summary cards, monthly order volume vs. success charts (`AppBarChart`), daily revenue and order velocity (`AppAreaChart`), activity distribution (`AppPieChart`), operational to-do manager with persistent storage (`TodoList`), and latest transaction stream (`CardList`).
 - **Kafka DLQ & Resilience** (`/kafka-dlq`): Dead-letter queue inspection, OpenSearch error query log, partition backlog charts, and transactional replay dispatch.
 - **Synthetic Canary Health** (`/system-health`): Automated synthetic health probes across all 28 microservices, SLA latency histograms, and status badges.
@@ -26,6 +27,7 @@ The enterprise administrator management console for Larekmart, providing 360° o
 - **Cache Performance** (`/cache`): Real-time Redis cache hit/miss/error telemetry scraped from Prometheus `/metrics` across all caching services, ranked by error rate.
 
 ### 2. Product Catalog & Merchandising
+
 - **Product Management** (`/products`): Full product CRUD, search index rebuild (`POST /products/backfill-search`), variant matrices, and Cloudinary media uploads.
 - **Read-Optimized Catalog** (`/catalog`): Read-side storefront projection, brand listings, collection taxonomies, and subcategory hierarchies.
 - **Inventory & Warehouse Stock** (`/inventory`): Multi-warehouse stock tracking, stock adjustments (`AdjustSheet`), restock logging (`RestockSheet`), and inventory initialization (`AddInventoryItemSheet`).
@@ -35,6 +37,7 @@ The enterprise administrator management console for Larekmart, providing 360° o
 - **Promotions & Coupons** (`/promotions`): Marketing campaign management, coupon generator, budget controls, discount rules, and redemption ledgers.
 
 ### 3. Sales, Orders & Logistics
+
 - **Orders & Payments Registry** (`/orders`): Order lifecycle tracking, payment verification, fulfillment statuses, customer details, and live order actions (`AddOrder`).
 - **Shopping Carts & Funnels** (`/carts`): Active cart sessions, guest-to-user merges, item reservations, and checkout funnel conversion metrics.
 - **Shipping & Fulfillment** (`/shipping`): Carrier dispatch simulator (`CourierDispatcherSimulator`), real-time tracking, rate quote engine (TCS, Leopards, DHL, FedEx), and packing slips.
@@ -42,6 +45,7 @@ The enterprise administrator management console for Larekmart, providing 360° o
 - **Customer Wishlists** (`/wishlists`): Saved product registries, price drop alerts, and restock notification monitoring.
 
 ### 4. Marketplace & Vendor Governance
+
 - **Vendors (Legal Entities)** (`/vendors`): KYB onboarding queue, business documentation audits, tax identification verification, and operational state transitions.
 - **Vendor Verification Desk** (`/vendor-verification`): Document review, compliance approvals, and organization sanctions.
 - **Seller Storefronts** (`/sellers`): Storefront configuration, seller policies, staff permissions, performance analytics, and Super Admin `isSellerEnabled` kill switches.
@@ -51,6 +55,7 @@ The enterprise administrator management console for Larekmart, providing 360° o
 - **Disputes & Arbitration** (`/disputes`): Buyer-vendor dispute cases, evidence inspection, escrow clawbacks, and arbitration desk decisions (`ArbitrationDrawer`).
 
 ### 5. Customer Care & Trust
+
 - **Omnichannel Support** (`/support`): Support ticket queues, priority assignments, SLA policy monitors, customer timelines, and public/internal response threads.
 - **AI Support Performance** (`/support/ai-performance`): AI agent resolution rates, deflection analytics, CSAT trends, and handoff latencies.
 - **Live Chat Console** (`/chat`): Real-time customer support conversations, presence indicators, read receipts, and moderator message actions.

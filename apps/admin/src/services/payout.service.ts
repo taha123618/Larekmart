@@ -2,11 +2,11 @@
  * payout.service.ts — Admin service for automated payout batches, ledger audits, and disbursement retries.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type { PayoutRecord, PayoutExecutionStatus } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-const ADMIN_PAYOUTS_BASE = `${API_BASE}/api/v1/admin/payouts`;
+const ADMIN_PAYOUTS_BASE = `${getApiGatewayUrl()}/api/v1/admin/payouts`;
 
 function getHeaders(authToken?: string): Record<string, string> {
   const headers: Record<string, string> = {
@@ -44,7 +44,7 @@ export interface AdminPayoutListResponse {
 export async function fetchAdminPayouts(
   authToken?: string,
 ): Promise<AdminPayoutListResponse> {
-  const res = await fetch(ADMIN_PAYOUTS_BASE, {
+  const res = await fetchWithTimeout(ADMIN_PAYOUTS_BASE, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -66,10 +66,13 @@ export async function retryAdminPayout(
   payoutId: string,
   authToken?: string,
 ): Promise<{ success: boolean; payoutId: string; message: string }> {
-  const res = await fetch(`${ADMIN_PAYOUTS_BASE}/${payoutId}/retry`, {
-    method: "POST",
-    headers: getHeaders(authToken),
-  });
+  const res = await fetchWithTimeout(
+    `${ADMIN_PAYOUTS_BASE}/${payoutId}/retry`,
+    {
+      method: "POST",
+      headers: getHeaders(authToken),
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));

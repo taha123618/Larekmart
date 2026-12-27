@@ -51,18 +51,26 @@ export function hasPermission(
   }
 }
 
-export function canManageProducts(context: PermissionCheckContext | null | undefined): boolean {
+export function canManageProducts(
+  context: PermissionCheckContext | null | undefined,
+): boolean {
   return hasPermission(context, "create_product");
 }
 
-export function canFulfillOrders(context: PermissionCheckContext | null | undefined): boolean {
+export function canFulfillOrders(
+  context: PermissionCheckContext | null | undefined,
+): boolean {
   return hasPermission(context, "fulfill_order");
 }
 
-export function canViewFinancials(context: PermissionCheckContext | null | undefined): boolean {
+export function canViewFinancials(
+  context: PermissionCheckContext | null | undefined,
+): boolean {
   return hasPermission(context, "view_financials");
 }
 
-export function canManageStaff(context: PermissionCheckContext | null | undefined): boolean {
+export function canManageStaff(
+  context: PermissionCheckContext | null | undefined,
+): boolean {
   return hasPermission(context, "manage_team");
 }

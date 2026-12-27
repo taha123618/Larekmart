@@ -38,28 +38,116 @@ spec:
           env:
             - name: FALCO_BPF_PROBE
               value: ""
+            # Expose the Falco event gRPC stream on a shared unix socket that
+            # the co-located falco-exporter sidecar consumes.
+            - name: FALCO_GRPC_ENABLED
+              value: "true"
+            - name: FALCO_GRPC_BIND_ADDRESS
+              value: "unix:///run/falco/falco.sock"
+            # Webserver exposes /healthz and Falco's own metrics on :8765.
+            - name: FALCO_WEBSERVER_ENABLED
+              value: "true"
+            - name: FALCO_WEBSERVER_LISTEN_PORT
+              value: "8765"
+            - name: FALCO_METRICS_ENABLED
+              value: "true"
+          ports:
+            - name: web
+              containerPort: 8765
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: web
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: web
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
           volumeMounts:
             - mountPath: /etc/falco/rules.d
               name: rules-volume
+            - mountPath: /run/falco
+              name: falco-run
             - mountPath: /host/proc
               name: proc-fs
               readOnly: true
             - mountPath: /host/dev
               name: dev-fs
               readOnly: true
-            - mountPath: /var/run/docker.sock
-              name: docker-sock
+            - mountPath: /host/run/containerd/containerd.sock
+              name: containerd-sock
+              readOnly: true
+        - name: falco-exporter
+          image: falcosecurity/falco-exporter:0.10.0
+          args:
+            - --gcs=unix:///run/falco/falco.sock
+            - --listen-address=0.0.0.0:9376
+            - --metrics-path=/metrics
+          securityContext:
+            # Reads the root-owned Falco unix socket in the shared emptyDir;
+            # read-only rootfs, no privilege escalation, all caps dropped.
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          ports:
+            - name: metrics
+              containerPort: 9376
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          volumeMounts:
+            - mountPath: /run/falco
+              name: falco-run
               readOnly: true
       volumes:
         - name: rules-volume
           configMap:
             name: falco-rules
+        - name: falco-run
+          emptyDir: {}
         - name: proc-fs
           hostPath:
             path: /proc
         - name: dev-fs
           hostPath:
             path: /dev
-        - name: docker-sock
+        - name: containerd-sock
           hostPath:
-            path: /var/run/docker.sock
+            path: /run/containerd/containerd.sock

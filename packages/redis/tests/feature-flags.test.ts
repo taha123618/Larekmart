@@ -71,7 +71,11 @@ async function runTests() {
   console.log("\n2. Testing disabled flag evaluation...");
   await engine.toggleFlag("checkout.instant_buy", false);
   const eval2 = await engine.getBooleanValue("checkout.instant_buy", true);
-  assert.equal(eval2, true, "Disabled flag without disabledVariation falls back to flag defaultValue");
+  assert.equal(
+    eval2,
+    true,
+    "Disabled flag without disabledVariation falls back to flag defaultValue",
+  );
 
   const fullEval2 = await engine.evaluate("checkout.instant_buy", true);
   assert.equal(fullEval2.reason, "DISABLED");
@@ -92,8 +96,15 @@ async function runTests() {
   };
   await engine.setFlag(searchEngineFlag);
 
-  const searchVariant = await engine.getStringValue("search.algorithm", "fallback");
-  assert.equal(searchVariant, "lexical_bm25", "Should return defaultVariation 'bm25' value");
+  const searchVariant = await engine.getStringValue(
+    "search.algorithm",
+    "fallback",
+  );
+  assert.equal(
+    searchVariant,
+    "lexical_bm25",
+    "Should return defaultVariation 'bm25' value",
+  );
   console.log("  ✓ Multi-variant string flag returned correct variant");
 
   // 4. Attribute Targeting Rules
@@ -152,7 +163,9 @@ async function runTests() {
   assert.equal(adminEval.value, "cyber_neon");
   assert.equal(adminEval.variant, "neon");
   assert.equal(adminEval.reason, "TARGETING_MATCH");
-  console.log("  ✓ Attribute targeting rules evaluated correctly with priority ordering");
+  console.log(
+    "  ✓ Attribute targeting rules evaluated correctly with priority ordering",
+  );
 
   // 5. Deterministic Canary Rollout
   console.log("\n5. Testing percentage-based canary rollout...");
@@ -173,45 +186,82 @@ async function runTests() {
   await engine.setFlag(rolloutFlag);
 
   const contextA: EvaluationContext = { targetingKey: "user_alpha_9821" };
-  const evalA1 = await engine.evaluate("payment.v2_checkout_flow", false, contextA);
-  const evalA2 = await engine.evaluate("payment.v2_checkout_flow", false, contextA);
+  const evalA1 = await engine.evaluate(
+    "payment.v2_checkout_flow",
+    false,
+    contextA,
+  );
+  const evalA2 = await engine.evaluate(
+    "payment.v2_checkout_flow",
+    false,
+    contextA,
+  );
 
-  assert.equal(evalA1.value, evalA2.value, "Canary evaluation must be strictly deterministic for identical targetingKey");
+  assert.equal(
+    evalA1.value,
+    evalA2.value,
+    "Canary evaluation must be strictly deterministic for identical targetingKey",
+  );
   assert.equal(evalA1.reason, "PERCENTAGE_ROLLOUT");
 
   // Run a larger distribution across 1000 simulated users to check uniform distribution ~25%
   let v2Count = 0;
   const sampleSize = 1000;
   for (let i = 0; i < sampleSize; i++) {
-    const isV2 = await engine.getBooleanValue("payment.v2_checkout_flow", false, {
-      targetingKey: `cust_${i}_seed`,
-    });
+    const isV2 = await engine.getBooleanValue(
+      "payment.v2_checkout_flow",
+      false,
+      {
+        targetingKey: `cust_${i}_seed`,
+      },
+    );
     if (isV2) v2Count++;
   }
   const ratio = (v2Count / sampleSize) * 100;
-  console.log(`  ✓ 25% Canary rollout produced ${v2Count}/${sampleSize} (${ratio.toFixed(1)}%) treatment allocation`);
-  assert.ok(ratio >= 20 && ratio <= 30, `Canary distribution within expected statistical bounds (actual: ${ratio}%)`);
+  console.log(
+    `  ✓ 25% Canary rollout produced ${v2Count}/${sampleSize} (${ratio.toFixed(1)}%) treatment allocation`,
+  );
+  assert.ok(
+    ratio >= 20 && ratio <= 30,
+    `Canary distribution within expected statistical bounds (actual: ${ratio}%)`,
+  );
 
   // 6. Dynamic Rollout Percentage Update
   console.log("\n6. Testing dynamic rollout percentage update to 100%...");
   await engine.setRolloutPercentage("payment.v2_checkout_flow", 100);
-  const fullRollout = await engine.getBooleanValue("payment.v2_checkout_flow", false, {
-    targetingKey: "cust_any_user_now",
-  });
-  assert.equal(fullRollout, true, "100% rollout must evaluate to true for all users");
+  const fullRollout = await engine.getBooleanValue(
+    "payment.v2_checkout_flow",
+    false,
+    {
+      targetingKey: "cust_any_user_now",
+    },
+  );
+  assert.equal(
+    fullRollout,
+    true,
+    "100% rollout must evaluate to true for all users",
+  );
   console.log("  ✓ 100% rollout correctly applies to all users");
 
   // 7. Pub/Sub Invalidation Trigger
   console.log("\n7. Testing Pub/Sub invalidation message publishing...");
-  assert.ok(mockRedis.publishLog.length >= 3, "Flag updates must publish invalidation events to Redis pub/sub channel");
-  const lastMsg = JSON.parse(mockRedis.publishLog[mockRedis.publishLog.length - 1].message);
+  assert.ok(
+    mockRedis.publishLog.length >= 3,
+    "Flag updates must publish invalidation events to Redis pub/sub channel",
+  );
+  const lastMsg = JSON.parse(
+    mockRedis.publishLog[mockRedis.publishLog.length - 1].message,
+  );
   assert.equal(lastMsg.flagKey, "payment.v2_checkout_flow");
   console.log("  ✓ Distributed pub/sub invalidation message verified");
 
   // 8. Flag Deletion and Listing
   console.log("\n8. Testing listing and deletion...");
   const flags = await engine.listFlags();
-  assert.ok(flags.length >= 3, `Expected at least 3 flags, found ${flags.length}`);
+  assert.ok(
+    flags.length >= 3,
+    `Expected at least 3 flags, found ${flags.length}`,
+  );
 
   const deleted = await engine.deleteFlag("checkout.instant_buy");
   assert.equal(deleted, true);

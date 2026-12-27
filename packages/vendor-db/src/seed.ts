@@ -140,7 +140,10 @@ export async function seedVendors(): Promise<void> {
   console.log("Vendor seeding completed successfully.");
 }
 
-if (process.argv[1]?.endsWith("seed.ts") || process.argv[1]?.endsWith("seed.js")) {
+if (
+  process.argv[1]?.endsWith("seed.ts") ||
+  process.argv[1]?.endsWith("seed.js")
+) {
   seedVendors()
     .catch((err) => {
       console.error("Vendor seed failed:", err);

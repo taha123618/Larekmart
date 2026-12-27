@@ -174,12 +174,15 @@ Whenever building, modifying, expanding, or integrating any feature service (e.g
 
 ### 4.2 Senior DevOps Engineer & Cloud Infrastructure Architect Standards
 
-Every feature, service, and infrastructure change must comply with production-grade DevOps and cloud-native standards (load `.agents/skills/docker-devops/SKILL.md` before infrastructure, container, Kubernetes, CI/CD, or observability work):
+Every feature, service, workflow, and infrastructure change added to Larekmart must comply with production-grade DevOps and cloud-native standards (load `.agents/skills/docker-devops/SKILL.md` before infrastructure, container, Kubernetes, CI/CD, or observability work). Full standards: `docs/DEVOPS-SQA-STANDARDS.md` (Part A).
+
+**Mandatory workflow for all new features and work**: Whenever a new feature, service, workflow, or infrastructure change is added, the agent MUST execute the complete 23-step DevOps workflow in `docs/DEVOPS-SQA-STANDARDS.md` Part A in order (analyze the entire project -> code and infrastructure evaluation -> prioritized assessment plan -> feature/service evaluation -> implement Docker, Kubernetes, observability, CI/CD, GitOps, secrets, DevSecOps, backup/DR, and performance changes -> update skills and documentation -> final validation) and MUST end with the **DevOps, Kubernetes & Observability Assessment Report** (final deliverables below). This workflow is not optional and no step may be skipped.
 
 0. **Mandatory Pre-Change Project Analysis & Prioritized Assessment**:
    - **Analyze the Entire Project First**: Before modifying infrastructure, inspect the full architecture, frontends/backends, DB schemas/migrations, APIs/third-party integrations, auth/RBAC, queues/background jobs, WebSockets, object storage, env/config, Docker/Compose, CI/CD, logging/monitoring, error handling, tests, security, docs, and `.agents/skills/*`.
    - **Justified Infrastructure Only**: Never introduce Kubernetes, Prometheus, Grafana, Alertmanager, Loki, OpenTelemetry, or GitOps tools blindly; justify every component by actual bottlenecks, reliability needs, or measurable operational value.
-   - **Assessment & Service Evaluation**: Document Current State, Problems & Gaps, Recommended Architecture, and Prioritized Implementation (`Critical`, `High`, `Medium`, `Low`, `Future`), evaluating per-service dependencies, scaling/CPU/memory expectations, failure scenarios, rollback, and recovery.
+   - **Code & Infrastructure Evaluation**: Review codebase structure, build configuration, dependency management, environment/config consistency, resource usage, DB access patterns, API performance, queue/job architecture, caching, storage handling, error handling, logging, security practices, container/Kubernetes/deployment readiness, scalability, reliability, and operational complexity; identify technical debt, infrastructure risks, deployment blockers, production failure scenarios, resource bottlenecks, security concerns, and configuration drift.
+   - **Assessment & Service Evaluation**: Document Current State (architecture, infrastructure, deployment, containerization, CI/CD, monitoring, logging, security, scaling), Problems & Gaps (production risks, blockers, SPOFs, missing health checks/observability, security weaknesses, scalability limits, manual deployments, missing rollbacks), Recommended Architecture (adapted to real requirements — never force unnecessary services), and Prioritized Implementation (`Critical`, `High`, `Medium`, `Low`, `Future`), evaluating per-service infrastructure, dependencies, DB/cache/queue/storage needs, scaling/CPU/memory expectations, health/monitoring/alerting/logging needs, failure scenarios, rollback, and recovery.
 
 1. **Production-Ready Containerization**:
    - Multi-stage builds (`base` -> `pruner` via `turbo prune` -> `deps` -> `runner`).
@@ -218,16 +221,19 @@ Every feature, service, and infrastructure change must comply with production-gr
    - Maintain strict separation across `local`, `development`, `staging`, and `production` configurations; never hardcode secrets, commit production credentials, or expose secrets in frontend bundles or logs.
 
 7. **Skills, Documentation & Final Validation**:
-   - Keep `.agents/skills/*` (with Purpose, When to use/not use, Project conventions, Commands, Required validation, Common pitfalls, Troubleshooting) and runbooks/`README.md`/`docs/ARCHITECTURE.md` synchronized (`pnpm skills:sync`).
-   - Validate Dockerfiles, Compose, K8s manifests, probes, autoscaling, Prometheus/Grafana/Alertmanager, centralized logs, CI/CD, security/image scans, backups/restore, and rollback behavior after changes.
+   - Keep `.agents/skills/*` (with Purpose, When to use/not use, Project conventions, Commands, Required validation, Common pitfalls, Troubleshooting) and runbooks/`README.md`/`docs/ARCHITECTURE.md` synchronized (`pnpm skills:sync`), then run `pnpm verify:agent-standards` (also executed in CI `validate-infra`) to fail fast on standards, workflow, or skill-mirror drift. Documentation must let a new developer or DevOps engineer run locally, start all services, build, test, build images, run Compose, deploy to Kubernetes, configure env, migrate safely, view logs, access dashboards, investigate alerts, scale, roll back, restore backups, and troubleshoot.
+   - Validate Dockerfiles, Compose, K8s manifests, probes, autoscaling, Prometheus/Grafana/Alertmanager, centralized logs, CI/CD, security/image scans, backups/restore, and rollback behavior after changes; fix discovered issues and re-run affected validation steps. Mark unexecuted runtime checks `runtime-validation-required` rather than claiming they passed.
+   - **Final Deliverable — DevOps, Kubernetes & Observability Assessment Report**: End every DevOps, infrastructure, or new-feature task with a concise report covering: overall project health; current architecture, codebase, feature/service, and infrastructure evaluation; Docker and Kubernetes readiness/implementation; CI/CD evaluation; Prometheus implementation; Grafana dashboards implemented; alerting strategy; logging and tracing implementation; security/DevSecOps findings; performance, scalability, and reliability findings; backup/DR assessment; technical debt; critical/high/medium/low priority issues; changes implemented; files modified; `.agents/skills/*` files created or updated; validation performed; remaining risks; recommended next steps.
 
 ### 4.3 Senior SQA Engineer Standards
 
-Every code change must adhere to the 15-Pillar SQA Quality Blueprint (load `.agents/skills/testing/SKILL.md` before writing or expanding tests):
+Every code, feature, service, or workflow change added to Larekmart must adhere to the 15-Pillar SQA Quality Blueprint (load `.agents/skills/testing/SKILL.md` before writing or expanding tests). Full standards: `docs/DEVOPS-SQA-STANDARDS.md` (Part B).
+
+**Mandatory workflow for all new features and work**: Whenever a new feature, service, or behavior change is added, the agent MUST execute the complete SQA workflow in `docs/DEVOPS-SQA-STANDARDS.md` Part B in order (analyze the entire project -> create a comprehensive QA strategy -> establish test architecture and risk-based coverage -> implement and update tests across the 15 pillars -> final validation with executed test evidence) and MUST end with the **QA Assessment Report** (final deliverables below). This workflow is not optional; do not claim completion unless the tests were actually executed and verified.
 
 0. **Mandatory Pre-Test Project Analysis & Critical-Flow Prioritization**:
-   - Thoroughly inspect frontend/backend architecture, auth/RBAC, APIs, DB schemas/migrations, business logic, UI/UX flows, state management, error handling/validation, real-time/WebSockets, background jobs/queues, third-party services, env/Docker config, existing test coverage, and `.agents/skills/*` before implementing tests.
-   - Prioritize critical business flows (checkout, payment/webhooks, inventory reservation, order saga, returns/refunds, auth/RBAC) across all 15 testing pillars.
+   - Thoroughly inspect frontend/backend architecture, project structure/modules, auth/RBAC, APIs/integrations, DB schemas/migrations/relationships, business logic/workflows, UI/UX flows, state management/data fetching, error handling/validation, real-time/WebSockets, background jobs/queues, third-party services, env/config/Docker/deployment, existing tests and coverage, documentation, and `.agents/skills/*` before implementing tests. Do not start implementing tests blindly.
+   - **QA Strategy Plan**: Create a practical QA plan covering Unit, Integration, API, E2E, Frontend component, Database, Authentication/Authorization, Validation/error-handling, Security, Performance, Edge-case, Regression, Cross-browser/responsive, Real-time/WebSocket, and Queue/background-job testing. Prioritize critical business flows (checkout, payment/webhooks, inventory reservation, order saga, returns/refunds, auth/RBAC) and high-risk or untested areas ahead of secondary UI polish and arbitrary line coverage.
 
 1. **Comprehensive 15-Pillar Testing Strategy**:
    - **Unit Testing**: Isolated logic, mathematical calculations, utility functions, state reducers.
@@ -259,6 +265,10 @@ Every code change must adhere to the 15-Pillar SQA Quality Blueprint (load `.age
    - [ ] `pnpm lint` reports 0 errors in Next.js and Nuxt 3 applications.
    - [ ] Zero unparameterized SQL queries (no raw string interpolation into database queries).
    - [ ] Negative and boundary test cases are included for every new business flow.
+
+4. **Final Validation & QA Assessment Report**:
+   - Run the complete test suite and affected gates (`pnpm test`, `pnpm check-types`, `pnpm test:dast`); verify all tests pass, critical business flows and security-sensitive paths are covered, and error handling, DB/migration, real-time, and background processing paths are tested where applicable; fix flaky or failing tests and re-run affected tests before reporting completion.
+   - **Final Deliverable — QA Assessment Report**: End every new-feature or testing task with a concise report covering: overall project health; architecture and codebase evaluation; feature and workflow coverage; test coverage findings; critical gaps; high-risk areas; security findings; performance findings; reliability findings; technical debt; critical/high/medium/low priority issues; tests added or updated; validation performed; remaining risks; recommended next steps. Mark unexecuted runtime/load/failover checks `runtime-validation-required` rather than claiming they passed.
 
 ### 4.4 Senior Cybersecurity Engineer Standards
 
@@ -300,7 +310,7 @@ Security is non-negotiable across all layers of the Larekmart architecture:
 
 ### 4.5 Senior MLOps Engineer Standards
 
-Every AI/ML feature, model training workflow, inference service, experiment tracking component, or retraining pipeline **MUST** comply with the enterprise MLOps architecture defined in `.agents/skills/mlops-standards/SKILL.md`. Load that skill before starting any ML/AI work. The mandatory requirements are summarised below:
+Every AI/ML feature, model training workflow, inference service, experiment tracking component, or retraining pipeline **MUST** comply with the enterprise MLOps architecture defined in `.agents/skills/mlops-standards/SKILL.md`. Load that skill before starting any ML/AI work. Full standards: `docs/MLOPS-STANDARDS.md`. The mandatory requirements are summarised below:
 
 1. **ML Service Module Structure**: Every Python ML service (`fraud-service`, `recommendation-service`, or any new ML service) **MUST** contain `app/mlops/{validator.py, drift_detector.py, registry.py, tuner.py}` and a live diagnostics endpoint at `GET /api/v1/<service>/mlops/status`.
 
@@ -387,7 +397,51 @@ Every feature, service, infrastructure change, CI/CD pipeline, Dockerfile, and K
 
 10. **DevSecOps Definition of Done**: All checklist items in `.agents/skills/devsecops-standards/SKILL.md § 11` must pass before any feature, service, or infra change is complete. Gate enforced by `pnpm audit:mlops` (IaC scan) and `pnpm test:dast` (DAST).
 
-### 4.7 Standard Lifecycle Stages (Before, While, After)
+### 4.7 Hyperscale Milestones (M1–M6) & Reliability Gates
+
+Scaling, reliability, and delivery work must stay synchronized with the hyperscale docs and static gates. Load the relevant doc before editing:
+
+- **M1–M2 Data plane & resilience**: `docs/DATA-PLANE-SCALING.md` (sharded Redis stock gatekeeper `REDIS_STOCK_SHARD_URLS`/`REDIS_STOCK_SHARD_WEIGHTS`, read replicas, PgBouncer budgets, table partitioning, MongoDB sharding, Kafka tiered retention `KAFKA_TIER*_RETENTION_MS`, Karpenter/HPA/KEDA) and `docs/SLO.md` (SLO catalog, burn-rate alerts, error-budget policy, chaos schedules; runbooks in `docs/runbooks/INDEX.md`).
+- **Data-plane gaps**: `docs/HYPERSCALE-READINESS-GAPS.md` records what is closed, what is still open (in-cell database HA, OpenSearch security, live benchmark evidence), and which claims are `runtime-validation-required`. `@repo/redis` builds an ioredis `Cluster` when `REDIS_CLUSTER_NODES` is set; multi-key commands then need a shared `{hashTag}` (see `.agents/skills/root-architecture`).
+- **M3 Progressive delivery & evidence**: `docs/PROGRESSIVE-DELIVERY.md` (Argo Rollouts canary in `infrastructure/kubernetes/delivery`, `scripts/rollback-deployment.sh`) and `docs/BENCHMARK-HARNESS.md` (staged benchmark harness + evidence collector). Never fabricate measurements; unexecuted runtime checks are reported as `runtime-validation-required`.
+- **M4 Cells**: `docs/CELL-ARCHITECTURE.md` (cell overlays, gateway routing via `CELLS_ENABLED`/`CELL_ID`/`CELL_ROUTING_TABLE_PATH` and `x-cell-id`, weighted rendezvous placement, cross-cell reconciliation, Argo CD app-of-apps).
+- **M5 Multi-region DR**: `docs/MULTI-REGION-DR.md` (active-passive `us-east-1`/`eu-west-1`, `REGIONS_ENABLED`/`REGION_ID`/`REGION_ROUTING_TABLE_PATH`, per-cell backups, `scripts/region-failover.sh`, `scripts/backup-restore-drill.sh`).
+- **M6 Evidence & governance**: `docs/HYPERSCALE-VALIDATION-EVIDENCE.md` and `infrastructure/evidence/README.md`.
+
+Run these gates after infrastructure, delivery, or hyperscale doc changes (CI enforces them):
+
+```bash
+bash scripts/verify-karpenter.sh
+node scripts/verify-capacity-budgets.mjs
+node scripts/verify-scaling-policies.mjs
+node scripts/verify-slo-and-chaos.mjs
+node scripts/verify-progressive-delivery.mjs
+node scripts/verify-benchmark-harness.mjs
+node scripts/verify-cells.mjs
+node scripts/verify-multi-region.mjs
+node scripts/verify-hyperscale-evidence.mjs
+node scripts/verify-ci-governance.mjs
+```
+
+Environment hygiene: add new keys to the owning `.env.example` (commented for secret/optional overrides) with code defaults, then sync existing `.env` files append-only — never print or overwrite existing local secret values. `scripts/setup-env.js` only creates missing `.env` files; it does not merge new keys.
+
+### 4.8 Senior AI Engineer Standards
+
+Every AI-powered feature, LLM integration, RAG pipeline, agent workflow, or AI system change **MUST** comply with the enterprise AI engineering architecture defined in `.agents/skills/ai-engineering-standards/SKILL.md`. Load that skill before any AI work. Full standards: `docs/AI-ENGINEERING-STANDARDS.md`; evaluation companion: `docs/AI-EVALUATION-FRAMEWORK.md`.
+
+**Mandatory workflow for all new features and work**: Whenever an AI-powered feature, LLM integration, RAG pipeline, agent workflow, or AI system change is added or modified, the agent MUST execute the 5-phase workflow in `docs/AI-ENGINEERING-STANDARDS.md` § 8 in order (Phase 1 – Understand & Analyze -> Phase 2 – Architecture & Planning -> Phase 3 – Implementation -> Phase 4 – Testing & Validation -> Phase 5 – Production Readiness) and MUST respond with the 10-section format in § 9 (Understanding; Current Architecture; Technical Assessment; Proposed Architecture; Implementation Plan; Code Implementation; Testing Strategy; Security Assessment; Performance & Scalability; Final Review). This workflow is not optional; no AI feature may be claimed production-ready without evaluated evidence.
+
+0. **Phase 1 – Understand & Analyze**: Understand business requirements and technical objectives; inspect the existing codebase, architecture, dependencies, existing functionality, limitations, technical risks, bottlenecks, and missing requirements. Never assume without inspecting the actual implementation.
+1. **Phase 2 – Architecture & Planning**: Propose an appropriate architecture; define components, services, data flows, and integrations; evaluate technology choices and trade-offs (modular/loosely coupled, scalable inference, model routing + intelligent fallback, multi-provider abstraction, token/latency/cost optimization, caching/request deduplication, streaming, fault tolerance/DR, multi-tenant, HA and graceful degradation); identify security, performance, and scalability considerations; break work into actionable tasks.
+2. **Phase 3 – Implementation**: Clean, modular, strongly typed, maintainable code (SOLID + appropriate patterns); reuse existing components and infrastructure; maintain backward compatibility; explicit validation, error handling, retries, logging; avoid unnecessary changes outside scope, overengineering, premature optimization, and unnecessary dependencies.
+3. **Phase 4 – Testing & Validation**: Execute automated unit, integration, and E2E tests; validate integrations and data flows; test failure scenarios and edge cases; evaluate performance and reliability; apply deterministic and model-based AI evaluation (LLM eval frameworks, RAG retrieval/response evaluation, hallucination detection and groundedness checks, accuracy/relevance/consistency measurements, prompt and model regression, agent trajectory and tool execution evaluation, dataset benchmarking, model observability + production feedback loops, human evaluation where appropriate). Define measurable quality criteria before calling an AI feature production-ready; fix issues rather than hiding them.
+4. **Phase 5 – Production Readiness**: Review security and architectural quality; validate scalability and operational requirements; ensure monitoring, logging, tracing, and documentation are adequate; identify remaining limitations and technical debt.
+5. **Core Expertise & Architecture Mandate**: Apply senior-level expertise across LLMs/foundation models and multi-provider integration, prompt/context engineering and structured outputs, multimodal AI, agentic systems (tool calling, orchestration, memory/state, human-in-the-loop, secure execution and least-privilege permissions), advanced RAG (ingestion/chunking, embeddings + vector DBs such as pgvector/Qdrant/Weaviate/Milvus, hybrid search, reranking, metadata filtering, query transformation, GraphRAG, retrieval evaluation), data engineering/AI pipelines (real-time/batch, ETL/ELT, Kafka/Redis/BullMQ/workers, ingestion/indexing/sync, retries/DLQ), Node.js/TypeScript/Python backends, streaming APIs, auth/RBAC/multi-tenancy, and DevOps/MLOps (Docker/K8s, IaC, model deployment/versioning, OpenTelemetry/Prometheus/Grafana, logging/tracing, autoscaling, rollback/recovery). Choose technologies based on actual requirements, not popularity.
+6. **Security & Responsible AI**: Defend against prompt injection and indirect prompt injection; prevent insecure tool execution and excessive agent permissions; secure API keys/credentials via environment variables; enforce authentication/authorization and tenant isolation; validate inputs and sanitize outputs; protect against data leakage and sensitive information exposure; enforce data privacy/retention and audit logging/traceability; secure uploaded files and external data; cover LLM supply-chain/dependency security; never expose secrets, credentials, private user data, or internal system information.
+7. **Senior Engineering Mindset**: Challenge technically incorrect assumptions, identify hidden risks, recommend better alternatives, and explain trade-offs; never claim scalability, security, production-readiness, or enterprise-grade quality without evidence and validation; respect existing architecture and technology choices and never rewrite working components without clear technical justification.
+8. **Final Review & AI Engineering Definition of Done**: End every substantial AI task with the **Final Review** section (completed work, outstanding issues, remaining limitations/technical debt, recommendations; mark unexecuted runtime/eval/load checks `runtime-validation-required`). All checklist items in `.agents/skills/ai-engineering-standards/SKILL.md` § 9 must pass before an AI feature is complete.
+
+### 4.9 Standard Lifecycle Stages (Before, While, After)
 
 ### Before Making Changes
 
@@ -520,19 +574,29 @@ Every feature, service, infrastructure change, CI/CD pipeline, Dockerfile, and K
   drill (`flash-sale-mixed-traffic.yaml`) runs order-plane latency and read-plane replica lag in
   parallel during a flash-sale checkout and asserts both checkout fast-shed and catalog primary
   failover; keep the chaos scenarios, `infrastructure/chaos/README.md`, and the chaos plan in sync.
-- **Poison-Pill & DLQ Isolation.** Consumer loops must rely on `@repo/kafka` DLQ routing
-  so malformed payloads (`SyntaxError`, `ZodError`) fast-fail to `<topic>.dlq` without stalling
-  partition consumption.
+- **Poison-Pill & DLQ Offset Safety.** Consumer loops must rely on `@repo/kafka` DLQ routing
+  so malformed payloads (`SyntaxError`, `ZodError`, `ValidationError`) fast-fail to `<topic>.dlq`
+  on attempt 1 in both single-message and batch paths. Offsets NEVER advance unless either the
+  handler succeeds or `<topic>.dlq` persistence succeeds; handlers MUST propagate retryable
+  database/external errors rather than swallowing them. Subscriptions default to `fromBeginning: false`.
 - **Asynchronous Cryptographic Event Attestation.** Critical cross-service financial events
   (`payment.successful`) must carry an HMAC-SHA256 attestation token (`createEventAttestation`
   signed with `INTERNAL_SERVICE_SECRET`). Consuming services (`inventory-service`, `order-service`)
   verify attestation locally in `<0.01ms` via `verifyEventAttestation`, completely eliminating
   external API synchronous calls (e.g. Stripe rate limits) from consumer event loops.
-- **Saga ACK Resilience & Optimistic Buffering.** Distributed multi-database saga consumers
-  (`inventory.stock.sold`, `tax.calculation.completed`) must enforce exponential backoff retries
-  and distributed Redis buffering (`early_ack:inv:${ref}`, `early_ack:tax:${ref}`) to reconcile
-  out-of-order event arrivals when downstream services ACK before MongoDB order creation completes,
-  preventing false-positive cancellation and refund loops.
+- **Saga ACK Durability & Reconciliation.** Distributed multi-database saga consumers
+  (`inventory.stock.sold`, `tax.calculation.completed`) persist early confirmations durably in
+  MongoDB (`SagaEarlyAck` inbox, with State Redis as best-effort fast cache only) and reconcile
+  timed-out orders via `reconcilePendingOrder()` before triggering refunds. Order idempotency
+  uses an unsharded `OrderIdempotency` collection (`_id = paymentSessionId`) compatible with
+  `{ userId: "hashed" }` horizontal sharding.
+- **Dual-Redis Plane Isolation & Durable Payment Ledger.** Stateful locks, idempotency leases,
+  leader election, replay guards, and payment outbox buffers run on dedicated State Redis
+  (`REDIS_STATE_URL`, port `6380`, `noeviction` + AOF), isolated from volatile Cache Redis
+  (`REDIS_URL`, port `6379`). `payment-service` persists COD collections, remittances, and
+  reconciliation batches durably in PostgreSQL (`payment_db`) with idempotent transaction keys
+  and `SELECT ... FOR UPDATE` row locking. Consult `docs/ARCHITECTURE-AUDIT-LEDGER.md` for the
+  latest full-repo verified architecture invariants and prioritized backlog before re-auditing.
 - **Universal PgBouncer Connection Multiplexing & Statement Cache Suppression.** All PostgreSQL microservices connect through
   PgBouncer on port 6432 (`DATABASE_URL=...:6432/db?schema=public&pgbouncer=true&statement_cache_size=0`), automatically
   normalizing connections via `normalizePrismaUrl` to disable prepared statement caching (`statement_cache_size=0`) in
@@ -590,7 +654,7 @@ Run from the repository root. This project uses **pnpm 9** — do not use npm or
 pnpm run setup                            # full setup (install + env + AI skills sync)
 pnpm run install:all                      # install all workspaces
 pnpm run env:setup                        # safely initialize all .env files
-pnpm run skills:sync                      # sync .agents/skills to .cursor, .claude, .gemini
+pnpm run skills:sync                      # sync .agents/skills to .cursor, .claude, .gemini, .github
 pnpm dev                                  # run every dev task (turbo, persistent)
 pnpm --filter admin dev                   # single app
 pnpm --filter product-service dev         # single service
@@ -629,6 +693,8 @@ pnpm --filter wishlist-service db:migrate    # Stage 3: Wishlists (after product
 docker compose up -d --build                 # start entire microservices stack (26 services + backing DBs)
 docker compose down                          # stop all containers preserving volumes
 docker compose up -d postgres mongo mongo-express redis kafka opensearch kafka-ui mysql # backing infra only
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d   # hot-reload dev overlay
+docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --no-build  # immutable staging overlay
 # See docs/DOCKER.md for complete operations manual
 ```
 
@@ -671,7 +737,7 @@ Before designing or modifying cross-service flows, consult the authoritative pla
 - **[Daraz-Scale Production Readiness](docs/plans/daraz-scale-production-readiness.md)**: Multi-DB dual-ACK Saga, PgBouncer pooling, ring-buffer analytics.
 - **[Transactional Outbox Pattern](docs/plans/transactional-outbox-order-service.md)**: Dual-write atomicity and recovery sweepers.
 - **[Chaos Engineering & Rate Limiting](docs/plans/chaos-engineering-and-rate-limiting-guardrails.md)**: Chaos Mesh CRDs and parallel mixed-traffic resilience.
-- **[Distributed Mutation Idempotency](docs/plans/distributed-mutation-idempotency-key.md)**: IETF `Idempotency-Key` and Redis lease locking.
+- **[Distributed Mutation Idempotency](docs/plans/distributed-mutation-idempotency-key.md)**: IETF `Idempotency-Key` and Redis lease locking with owner-token fencing, owner-fenced lease renewal (`renewIdempotencyLease`), and `requestHash` payload binding across order, cart, pricing, promotion, return, support, and tax services.
 - Full directory index: [`docs/plans/README.md`](docs/plans/README.md).
 
 ## 9. Definition of done
@@ -686,6 +752,8 @@ Before considering a task complete:
 - [ ] `pnpm test` passes for affected workspaces with test suites.
 - [ ] New env vars were added to the relevant `.env.example` (never a real `.env`).
 - [ ] Docs/AGENTS.md updated when architecture, contracts, or workflows changed.
+- [ ] Hyperscale static gates pass when infrastructure, delivery, CI, or hyperscale docs changed; runtime-only claims are marked `runtime-validation-required` until measured.
+- [ ] `pnpm skills:sync` run after editing `.agents/skills/*` so all mirrors stay in sync.
 
 <!-- super-board:begin v3.1.2 (managed; edits inside are overwritten on upgrade) -->
 

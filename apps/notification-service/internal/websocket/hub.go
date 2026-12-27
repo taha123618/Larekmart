@@ -79,7 +79,7 @@ func (h *Hub) Run(ctx context.Context) {
 		case <-ctx.Done():
 			h.mu.Lock()
 			for client := range h.clients {
-				close(client.send)
+				client.CloseSend()
 				if client.conn != nil {
 					_ = client.conn.Close()
 				}
@@ -106,7 +106,7 @@ func (h *Hub) Run(ctx context.Context) {
 			h.mu.Lock()
 			if _, ok := h.clients[client]; ok {
 				delete(h.clients, client)
-				close(client.send)
+				client.CloseSend()
 
 				if userClients, exists := h.userMap[client.userID]; exists {
 					delete(userClients, client)
@@ -293,6 +293,28 @@ func (h *Hub) SendToUser(userID string, notification *models.Notification) int {
 	delivered := h.deliverLocalUserRaw(userID, payloadBytes)
 
 	// 2. Broadcast to peer pods via Redis Pub/Sub in a non-blocking goroutine
+	if h.redisClient != nil {
+		h.publishPeerEnvelope(userID, payloadBytes)
+	}
+
+	return delivered
+}
+
+// SendEventToUser pushes an arbitrary JSON-serializable event strictly to a single user
+// locally and across peer pods via Redis Pub/Sub (without broadcasting PII to other users).
+func (h *Hub) SendEventToUser(userID string, v interface{}) int {
+	if userID == "" || userID == "*" {
+		return 0
+	}
+
+	payloadBytes, err := json.Marshal(v)
+	if err != nil {
+		h.logger.Error(context.Background(), "Failed to marshal user WebSocket event payload", err)
+		return 0
+	}
+
+	delivered := h.deliverLocalUserRaw(userID, payloadBytes)
+
 	if h.redisClient != nil {
 		h.publishPeerEnvelope(userID, payloadBytes)
 	}

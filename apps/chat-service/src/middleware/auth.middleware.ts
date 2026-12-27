@@ -40,8 +40,13 @@ export async function requireAuth(
   reply: FastifyReply,
 ): Promise<void> {
   const isDevOrTest = env.NODE_ENV === "development" || env.NODE_ENV === "test";
-  const internalSecret = request.headers["x-internal-secret"] as string | undefined;
-  const isInternal = safeTimingCompare(internalSecret, env.INTERNAL_SERVICE_SECRET);
+  const internalSecret = request.headers["x-internal-secret"] as
+    | string
+    | undefined;
+  const isInternal = safeTimingCompare(
+    internalSecret,
+    env.INTERNAL_SERVICE_SECRET,
+  );
   request.isInternalService = isInternal;
 
   // In production, user identity must arrive through trusted gateway perimeter

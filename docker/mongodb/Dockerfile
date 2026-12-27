@@ -10,5 +10,6 @@ FROM ${BASE_IMAGE}
 
 # Automated initialization script for databases and collections
 COPY init-db.js /docker-entrypoint-initdb.d/
+COPY init-sharding.js /docker-entrypoint-initdb.d/
 
 EXPOSE 27017

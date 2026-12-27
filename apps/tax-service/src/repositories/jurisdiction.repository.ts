@@ -101,7 +101,8 @@ export class JurisdictionRepository {
       }
 
       return await db.select().from(taxJurisdictions);
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       let results = Array.from(this.inMemoryJurisdictions.values());
       if (filter?.countryCode) {
         results = results.filter(
@@ -129,7 +130,8 @@ export class JurisdictionRepository {
         .where(eq(taxJurisdictions.id, id))
         .limit(1);
       return rows[0];
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       return this.inMemoryJurisdictions.get(id);
     }
   }
@@ -143,7 +145,8 @@ export class JurisdictionRepository {
         .where(eq(taxJurisdictions.jurisdictionCode, code))
         .limit(1);
       return rows[0];
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       return Array.from(this.inMemoryJurisdictions.values()).find(
         (j) => j.jurisdictionCode === code,
       );
@@ -168,7 +171,8 @@ export class JurisdictionRepository {
       await db.insert(taxJurisdictions).values(data);
       const created = await this.findById(data.id);
       if (created) return created;
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       // Fallback
     }
 
@@ -187,7 +191,8 @@ export class JurisdictionRepository {
       if (cached) {
         return JSON.parse(cached);
       }
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       // Redis failover
     }
 
@@ -204,7 +209,8 @@ export class JurisdictionRepository {
             eq(taxJurisdictions.isActive, true),
           ),
         );
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       all = Array.from(this.inMemoryJurisdictions.values()).filter(
         (j) => j.countryCode === country.toUpperCase() && j.isActive,
       );
@@ -235,7 +241,8 @@ export class JurisdictionRepository {
 
     try {
       await redis.client.set(cacheKey, JSON.stringify(matched), "EX", 3600);
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       // Redis failover
     }
 

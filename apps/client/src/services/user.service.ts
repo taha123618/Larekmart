@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   UserDetailResponse,
   UserProfileResponse,
@@ -12,9 +13,7 @@ import type {
 } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const USER_BASE = getApiGatewayUrl();
-
-const BASE = `${USER_BASE}/api/v1/users`;
+const BASE = `${getApiGatewayUrl()}/api/v1/users`;
 
 const createAuthHeaders = (token?: string | null) => {
   const headers: Record<string, string> = {
@@ -34,7 +33,7 @@ export async function fetchCurrentUser(
   token: string,
 ): Promise<UserDetailResponse | null> {
   try {
-    const res = await fetch(`${BASE}/me`, {
+    const res = await fetchWithTimeout(`${BASE}/me`, {
       headers: createAuthHeaders(token),
       cache: "no-store",
     });
@@ -50,7 +49,7 @@ export async function fetchUserProfile(
   token: string,
 ): Promise<UserProfileResponse | null> {
   try {
-    const res = await fetch(`${BASE}/me/profile`, {
+    const res = await fetchWithTimeout(`${BASE}/me/profile`, {
       headers: createAuthHeaders(token),
       cache: "no-store",
     });
@@ -67,7 +66,7 @@ export async function updateUserProfile(
   data: UpdateProfileInput,
 ): Promise<UserProfileResponse | null> {
   try {
-    const res = await fetch(`${BASE}/me/profile`, {
+    const res = await fetchWithTimeout(`${BASE}/me/profile`, {
       method: "PATCH",
       headers: createAuthHeaders(token),
       body: JSON.stringify(data),
@@ -91,7 +90,7 @@ export async function fetchUserAddresses(
   token: string,
 ): Promise<AddressResponse[]> {
   try {
-    const res = await fetch(`${BASE}/me/addresses`, {
+    const res = await fetchWithTimeout(`${BASE}/me/addresses`, {
       headers: createAuthHeaders(token),
       cache: "no-store",
     });
@@ -107,7 +106,7 @@ export async function createUserAddress(
   token: string,
   data: CreateAddressInput,
 ): Promise<AddressResponse> {
-  const res = await fetch(`${BASE}/me/addresses`, {
+  const res = await fetchWithTimeout(`${BASE}/me/addresses`, {
     method: "POST",
     headers: createAuthHeaders(token),
     body: JSON.stringify(data),
@@ -124,7 +123,7 @@ export async function updateUserAddress(
   addressId: string,
   data: UpdateAddressInput,
 ): Promise<AddressResponse> {
-  const res = await fetch(`${BASE}/me/addresses/${addressId}`, {
+  const res = await fetchWithTimeout(`${BASE}/me/addresses/${addressId}`, {
     method: "PATCH",
     headers: createAuthHeaders(token),
     body: JSON.stringify(data),
@@ -141,7 +140,7 @@ export async function deleteUserAddress(
   addressId: string,
 ): Promise<boolean> {
   try {
-    const res = await fetch(`${BASE}/me/addresses/${addressId}`, {
+    const res = await fetchWithTimeout(`${BASE}/me/addresses/${addressId}`, {
       method: "DELETE",
       headers: createAuthHeaders(token),
     });
@@ -160,7 +159,7 @@ export async function fetchUserPreferences(
   token: string,
 ): Promise<UserPreferencesResponse | null> {
   try {
-    const res = await fetch(`${BASE}/me/preferences`, {
+    const res = await fetchWithTimeout(`${BASE}/me/preferences`, {
       headers: createAuthHeaders(token),
       cache: "no-store",
     });
@@ -176,7 +175,7 @@ export async function updateUserPreferences(
   token: string,
   data: UpdatePreferencesInput,
 ): Promise<UserPreferencesResponse> {
-  const res = await fetch(`${BASE}/me/preferences`, {
+  const res = await fetchWithTimeout(`${BASE}/me/preferences`, {
     method: "PATCH",
     headers: createAuthHeaders(token),
     body: JSON.stringify(data),
@@ -192,7 +191,7 @@ export async function fetchUserSettings(
   token: string,
 ): Promise<UserSettingsResponse | null> {
   try {
-    const res = await fetch(`${BASE}/me/settings`, {
+    const res = await fetchWithTimeout(`${BASE}/me/settings`, {
       headers: createAuthHeaders(token),
       cache: "no-store",
     });
@@ -208,7 +207,7 @@ export async function updateUserSettings(
   token: string,
   data: UpdateSettingsInput,
 ): Promise<UserSettingsResponse> {
-  const res = await fetch(`${BASE}/me/settings`, {
+  const res = await fetchWithTimeout(`${BASE}/me/settings`, {
     method: "PATCH",
     headers: createAuthHeaders(token),
     body: JSON.stringify(data),

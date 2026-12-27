@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: larekmart-cell-b
+
+resources:
+  - kafka-mirror-maker.yaml
+  - mm2-replication-externalsecret.yaml
+
+labels:
+  - pairs:
+      larekmart.io/component: multi-region

@@ -16,8 +16,15 @@ export interface KafkaSendOptions {
 }
 
 export const createProducer = (kafka: Kafka) => {
+  const allowAutoTopicCreation =
+    process.env.KAFKA_AUTO_CREATE_TOPICS === "true"
+      ? true
+      : process.env.KAFKA_AUTO_CREATE_TOPICS === "false"
+        ? false
+        : process.env.NODE_ENV !== "production";
+
   const producer: Producer = kafka.producer({
-    allowAutoTopicCreation: true,
+    allowAutoTopicCreation,
     transactionTimeout: 30_000,
   });
 

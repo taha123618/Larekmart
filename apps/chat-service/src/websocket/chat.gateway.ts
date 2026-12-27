@@ -8,6 +8,11 @@ import { safeTimingCompare } from "../middleware/auth.middleware.js";
 import { PresenceService } from "./presence.service.js";
 import { ConversationService } from "../services/conversation.service.js";
 import { MessageService } from "../services/message.service.js";
+import {
+  recordConnectionClosed,
+  recordConnectionOpened,
+  recordMessageSent,
+} from "../observability/metrics.js";
 
 interface JwtClaims {
   sub?: string;
@@ -77,6 +82,8 @@ function verifySocketJwtToken(token: string): JwtClaims | null {
 }
 
 let io: SocketIOServer | null = null;
+let adapterPubClient: Redis | null = null;
+let adapterSubClient: Redis | null = null;
 
 export function initSocketIO(server: HttpServer): SocketIOServer {
   io = new SocketIOServer(server, {
@@ -99,6 +106,8 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
   try {
     const pubClient = new Redis(env.REDIS_URL, { lazyConnect: true });
     const subClient = pubClient.duplicate();
+    adapterPubClient = pubClient;
+    adapterSubClient = subClient;
 
     Promise.all([pubClient.connect(), subClient.connect()])
       .then(() => {
@@ -191,6 +200,8 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
     const userId = socket.data.userId as string;
     const role = socket.data.role as string;
 
+    recordConnectionOpened();
+
     // Track presence
     await PresenceService.setUserOnline(userId);
     socket.join(`user:${userId}`);
@@ -270,6 +281,7 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
             "message:created",
             created,
           );
+          recordMessageSent();
           callback?.({ success: true, message: created });
         } catch (err: any) {
           callback?.({ error: err.message });
@@ -277,16 +289,22 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
       },
     );
 
-    // 4. Typing Indicators
+    // 4. Typing Indicators (strictly scoped to rooms the socket is authorized in)
     socket.on("typing:start", (data: { conversationId: string }) => {
-      socket.to(`conv:${data.conversationId}`).emit("typing:start", {
+      if (!data?.conversationId) return;
+      const room = `conv:${data.conversationId}`;
+      if (!socket.rooms.has(room)) return;
+      socket.to(room).emit("typing:start", {
         conversationId: data.conversationId,
         userId,
       });
     });
 
     socket.on("typing:stop", (data: { conversationId: string }) => {
-      socket.to(`conv:${data.conversationId}`).emit("typing:stop", {
+      if (!data?.conversationId) return;
+      const room = `conv:${data.conversationId}`;
+      if (!socket.rooms.has(room)) return;
+      socket.to(room).emit("typing:stop", {
         conversationId: data.conversationId,
         userId,
       });
@@ -308,12 +326,13 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
             messageId: data.messageId,
             readAt: new Date().toISOString(),
           });
-        } catch {}
+        } catch { }
       },
     );
 
     // Disconnect
     socket.on("disconnect", async () => {
+      recordConnectionClosed();
       await PresenceService.setUserOffline(userId);
       for (const convId of convIds) {
         io?.to(`conv:${convId}`).emit("presence:updated", {
@@ -330,4 +349,17 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
 
 export function getSocketIOServer(): SocketIOServer | null {
   return io;
+}
+
+export async function closeSocketIO(): Promise<void> {
+  if (io) {
+    await new Promise<void>((resolve) => io?.close(() => resolve()));
+    io = null;
+  }
+  await Promise.allSettled([
+    adapterPubClient?.quit(),
+    adapterSubClient?.quit(),
+  ]);
+  adapterPubClient = null;
+  adapterSubClient = null;
 }

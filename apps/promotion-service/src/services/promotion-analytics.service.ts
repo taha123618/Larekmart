@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BoundedStateList, BoundedStateMap } from "@repo/redis";
 import { promotionProbabilistic } from "./promotion-probabilistic.js";
 
 export type StackingPolicyMode = "EXCLUSIVE" | "STACKABLE" | "PRIORITY_ORDER";
@@ -45,8 +46,14 @@ export const BudgetForecastSchema = z.object({
   daysElapsed: z.number().positive(),
 });
 
-const attributionLedger: CampaignAttributionEvent[] = [];
-const stackingPolicies = new Map<string, StackingPolicyConfig>();
+const attributionLedger = new BoundedStateList<CampaignAttributionEvent>({
+  maxEntries: 5_000,
+  redisListKey: "state:promotion:attributions",
+});
+const stackingPolicies = new BoundedStateMap<string, StackingPolicyConfig>({
+  maxEntries: 2_000,
+  redisHashKey: "state:promotion:stacking_policies",
+});
 
 export function recordCampaignAttribution(
   input: z.infer<typeof AttributionEventSchema>,

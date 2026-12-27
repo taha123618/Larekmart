@@ -34,6 +34,13 @@ services:
     volumes:
       - ./infrastructure/cdc/debezium/inventory:/debezium/conf:ro
       - debezium_inventory_data:/debezium/data
+    healthcheck:
+      test:
+        ["CMD-SHELL", "curl -sf http://localhost:8080/q/health/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - larekmart-network
 
@@ -63,6 +70,13 @@ services:
     volumes:
       - ./infrastructure/cdc/debezium/payout:/debezium/conf:ro
       - debezium_payout_data:/debezium/data
+    healthcheck:
+      test:
+        ["CMD-SHELL", "curl -sf http://localhost:8080/q/health/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - larekmart-network
 

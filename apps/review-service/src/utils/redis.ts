@@ -1,8 +1,18 @@
-import { createRedisService, type RedisService } from "@repo/redis";
+import {
+  createCacheRedisService,
+  createStateRedisService,
+  type RedisService,
+} from "@repo/redis";
 import { env } from "../config/env.js";
 
-export const redis: RedisService = createRedisService({
-  url: env.REDIS_URL,
+export const redis: RedisService = createCacheRedisService({
+  url: process.env.REDIS_CACHE_URL ?? env.REDIS_URL,
   keyPrefix: env.REDIS_KEY_PREFIX,
   serviceName: "review-service",
+});
+
+export const stateRedis: RedisService = createStateRedisService({
+  url: process.env.REDIS_STATE_URL ?? env.REDIS_URL,
+  keyPrefix: env.REDIS_KEY_PREFIX,
+  serviceName: "review-service-state",
 });

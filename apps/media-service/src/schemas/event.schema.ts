@@ -22,6 +22,7 @@ export const DOMAIN_CLEANUP_TOPICS = [
   "seller.deleted",
   "review.deleted",
   "user.deleted",
+  "user.deletion_requested",
   "category.deleted",
   "brand.deleted",
 ] as const;

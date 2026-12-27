@@ -160,9 +160,7 @@ async function runPaymentServiceTests(): Promise<void> {
     "Lease key must exist with COMPLETED status in State Redis",
   );
   await redis.client.del(leaseKey);
-  console.log(
-    "  ✓ Webhook State Redis idempotency lease invariant verified",
-  );
+  console.log("  ✓ Webhook State Redis idempotency lease invariant verified");
 
   // ---------------------------------------------------------------------------
   // 4. Testing payment.successful Event Schema Invariants

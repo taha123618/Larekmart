@@ -2,6 +2,7 @@
  * dispute.service.ts — Customer & Merchant Storefront Dispute Service
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   DisputeResponse,
   DisputesOverview,
@@ -10,8 +11,6 @@ import type {
   DisputeStatus,
 } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
-
-const API_BASE = getApiGatewayUrl();
 
 function getHeaders(authToken?: string): Record<string, string> {
   const headers: Record<string, string> = {
@@ -30,7 +29,7 @@ export async function createDispute(
   input: CreateDisputeInput,
   authToken?: string,
 ): Promise<DisputeResponse> {
-  const res = await fetch(`${API_BASE}/api/v1/disputes`, {
+  const res = await fetchWithTimeout(`${getApiGatewayUrl()}/api/v1/disputes`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -56,8 +55,8 @@ export async function fetchBuyerDisputes(
   const params = new URLSearchParams();
   if (orderId) params.append("orderId", orderId);
 
-  const url = `${API_BASE}/api/v1/disputes${params.toString() ? `?${params.toString()}` : ""}`;
-  const res = await fetch(url, {
+  const url = `${getApiGatewayUrl()}/api/v1/disputes${params.toString() ? `?${params.toString()}` : ""}`;
+  const res = await fetchWithTimeout(url, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -79,10 +78,13 @@ export async function fetchDisputeDetails(
   disputeId: string,
   authToken?: string,
 ): Promise<DisputeResponse> {
-  const res = await fetch(`${API_BASE}/api/v1/disputes/${disputeId}`, {
-    headers: getHeaders(authToken),
-    cache: "no-store",
-  });
+  const res = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/disputes/${disputeId}`,
+    {
+      headers: getHeaders(authToken),
+      cache: "no-store",
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -101,10 +103,13 @@ export async function cancelDispute(
   disputeId: string,
   authToken?: string,
 ): Promise<DisputeResponse> {
-  const res = await fetch(`${API_BASE}/api/v1/disputes/${disputeId}/cancel`, {
-    method: "POST",
-    headers: getHeaders(authToken),
-  });
+  const res = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/disputes/${disputeId}/cancel`,
+    {
+      method: "POST",
+      headers: getHeaders(authToken),
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -132,8 +137,8 @@ export async function fetchVendorDisputes(
   });
   if (status) params.append("status", status);
 
-  const res = await fetch(
-    `${API_BASE}/api/v1/vendors/${vendorId}/disputes?${params.toString()}`,
+  const res = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/vendors/${vendorId}/disputes?${params.toString()}`,
     {
       headers: getHeaders(authToken),
       cache: "no-store",
@@ -157,8 +162,8 @@ export async function fetchVendorDisputesOverview(
   vendorId: string,
   authToken?: string,
 ): Promise<DisputesOverview> {
-  const res = await fetch(
-    `${API_BASE}/api/v1/vendors/${vendorId}/disputes/overview`,
+  const res = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/vendors/${vendorId}/disputes/overview`,
     {
       headers: getHeaders(authToken),
       cache: "no-store",
@@ -184,8 +189,8 @@ export async function submitSellerRebuttal(
   input: SubmitRebuttalInput,
   authToken?: string,
 ): Promise<DisputeResponse> {
-  const res = await fetch(
-    `${API_BASE}/api/v1/vendors/${vendorId}/disputes/${disputeId}/rebuttal`,
+  const res = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/vendors/${vendorId}/disputes/${disputeId}/rebuttal`,
     {
       method: "POST",
       headers: getHeaders(authToken),

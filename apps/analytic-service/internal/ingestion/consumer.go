@@ -12,6 +12,7 @@ import (
 	"github.com/taha123618/Larekmart/apps/analytic-service/internal/metrics"
 	"github.com/taha123618/Larekmart/apps/analytic-service/internal/models"
 	"github.com/taha123618/Larekmart/apps/analytic-service/internal/observability"
+	"github.com/taha123618/Larekmart/apps/analytic-service/internal/privacy"
 )
 
 var SubscribedTopics = []string{
@@ -97,22 +98,52 @@ var SubscribedTopics = []string{
 	"support.ticket.assigned",
 	"support.ticket.updated",
 	"support.ticket.resolved",
+	"user.deletion_requested",
+	"user.deleted",
+}
+
+// userErasureTopics carry GDPR erasure requests and must scrub existing analytics
+// rows instead of being persisted as telemetry events.
+var userErasureTopics = map[string]struct{}{
+	"user.deletion_requested": {},
+	"user.deleted":            {},
+}
+
+func isUserErasureTopic(topic string) bool {
+	_, ok := userErasureTopics[topic]
+	return ok
 }
 
 // KafkaConsumer coordinates continuous topic consumption without event-loop starvation.
 type KafkaConsumer struct {
-	reader      *kafka.Reader
-	store       *metrics.Store
-	batcher     *EventBatcher
-	redisClient *cache.RedisClient
-	workerCount int
-	cancel      context.CancelFunc
-	wg          sync.WaitGroup
+	reader        *kafka.Reader
+	store         *metrics.Store
+	batcher       *EventBatcher
+	redisClient   *cache.RedisClient
+	pseudonymizer *privacy.Pseudonymizer
+	workerCount   int
+	cancel        context.CancelFunc
+	wg            sync.WaitGroup
 }
 
 // SetRedisClient wires the Redis cache client for HyperLogLog unique view tracking.
 func (c *KafkaConsumer) SetRedisClient(redisClient *cache.RedisClient) {
 	c.redisClient = redisClient
+}
+
+// SetPseudonymizer wires the keyed pseudonymizer used before any analytics
+// payload leaves the ingestion boundary.
+func (c *KafkaConsumer) SetPseudonymizer(pseudonymizer *privacy.Pseudonymizer) {
+	if pseudonymizer != nil {
+		c.pseudonymizer = pseudonymizer
+	}
+}
+
+func (c *KafkaConsumer) resolvedPseudonymizer() *privacy.Pseudonymizer {
+	if c.pseudonymizer != nil {
+		return c.pseudonymizer
+	}
+	return privacy.DefaultPseudonymizer()
 }
 
 // NewKafkaConsumer initializes a segmentio/kafka-go reader subscribing to all domain streams.
@@ -139,15 +170,13 @@ func NewKafkaConsumer(brokers []string, groupID string, store *metrics.Store, ba
 	}
 }
 
-// Start launches the dedicated goroutine reader loops aligned with partition concurrency.
+// Start launches a single ordered reader loop per KafkaReader to prevent out-of-order offset commits.
 func (c *KafkaConsumer) Start(ctx context.Context) {
 	loopCtx, cancel := context.WithCancel(ctx)
 	c.cancel = cancel
 
-	workers := c.workerCount
-	if workers <= 0 {
-		workers = 1
-	}
+	// Enforce 1 loop per shared *kafka.Reader so CommitMessages never commits out-of-order offsets
+	const workers = 1
 
 	for i := 0; i < workers; i++ {
 		c.wg.Add(1)
@@ -184,21 +213,43 @@ func (c *KafkaConsumer) consumeLoop(ctx context.Context, workerID int) {
 			continue
 		}
 
-		c.processMessage(msg)
+		if !c.processMessage(msg) {
+			// Batcher channel full: backpressure and retry without committing offset prematurely
+			log.Warn("Analytics batcher buffer saturated; applying backpressure before offset commit", map[string]interface{}{
+				"topic":  msg.Topic,
+				"offset": msg.Offset,
+			})
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(100 * time.Millisecond):
+			}
+			continue
+		}
 
-		// Commit offset cleanly
+		// Commit offset only after event is safely accepted by batcher
 		_ = c.reader.CommitMessages(ctx, msg)
 	}
 }
 
-func (c *KafkaConsumer) processMessage(msg kafka.Message) {
+// stripConfluentWireHeader strips the 5-byte Confluent/Karapace Schema Registry wire
+// header ([0x00 magic byte][4-byte big-endian schema ID]) when present so Go consumers
+// seamlessly decode wire-format messages produced by Node.js or Karapace-enabled writers.
+func stripConfluentWireHeader(raw []byte) []byte {
+	if len(raw) >= 5 && raw[0] == 0x00 {
+		return raw[5:]
+	}
+	return raw
+}
+
+func (c *KafkaConsumer) processMessage(msg kafka.Message) bool {
 	observability.EventsConsumedTotal.WithLabelValues(msg.Topic).Inc()
 
 	var envelope struct {
 		Value json.RawMessage `json:"value"`
 	}
 
-	raw := msg.Value
+	raw := stripConfluentWireHeader(msg.Value)
 	var payloadBytes []byte
 
 	// Unpack { value: ... } envelope convention
@@ -213,7 +264,7 @@ func (c *KafkaConsumer) processMessage(msg kafka.Message) {
 		parsed = map[string]interface{}{"raw": string(payloadBytes)}
 	}
 
-	userID := extractUserID(parsed)
+	rawUserID := extractUserID(parsed)
 	amount := extractAmount(parsed)
 	createdAt := msg.Time
 	if createdAt.IsZero() {
@@ -221,26 +272,87 @@ func (c *KafkaConsumer) processMessage(msg kafka.Message) {
 	}
 
 	// Drop synthetic canary prober events to prevent skewing analytics & revenue KPIs
-	if isSyntheticProbe(msg, parsed, userID) {
-		return
+	if isSyntheticProbe(msg, parsed, rawUserID) {
+		return true
+	}
+
+	// GDPR erasure events scrub existing rows and are never stored as telemetry.
+	if isUserErasureTopic(msg.Topic) {
+		c.handleUserErasure(parsed)
+		return true
+	}
+
+	// Pseudonymize direct identifiers and strip PII before anything is recorded
+	// in memory, Redis, ClickHouse, or PostgreSQL.
+	pseudo := c.resolvedPseudonymizer()
+	sanitized := pseudo.SanitizePayload(parsed)
+	userID := rawUserID
+	if rawUserID != nil {
+		pseudonymized := pseudo.Pseudonymize(*rawUserID)
+		userID = &pseudonymized
 	}
 
 	// 1. Instantly update lock-free in-memory KPI counters
-	c.store.RecordEvent(msg.Topic, userID, amount, parsed, createdAt)
+	c.store.RecordEvent(msg.Topic, userID, amount, sanitized, createdAt)
 
 	// 1b. Buffer product.viewed unique visitor counts into Redis HyperLogLog
 	if msg.Topic == "product.viewed" && c.redisClient != nil {
-		c.trackProductViewHLL(parsed, userID, createdAt)
+		c.trackProductViewHLL(sanitized, userID, createdAt)
 	}
 
-	// 2. Enqueue to high-throughput batcher channel
-	c.batcher.Enqueue(models.BufferedAnalyticsEvent{
+	// 2. Enqueue to high-throughput batcher channel (return false on full buffer for backpressure)
+	return c.batcher.Enqueue(models.BufferedAnalyticsEvent{
 		EventType: msg.Topic,
 		UserID:    userID,
 		Amount:    &amount,
-		Metadata:  parsed,
+		Metadata:  sanitized,
 		CreatedAt: createdAt,
 	})
+}
+
+// handleUserErasure scrubs analytics rows for every identifier carried by a
+// user deletion event, covering both pseudonymized tokens and legacy raw IDs.
+func (c *KafkaConsumer) handleUserErasure(payload map[string]interface{}) {
+	rawIdentifiers := privacy.ExtractDeletionIdentifiers(payload)
+	if len(rawIdentifiers) == 0 {
+		return
+	}
+
+	pseudo := c.resolvedPseudonymizer()
+	candidates := make([]string, 0, len(rawIdentifiers)*2)
+	seen := make(map[string]struct{}, len(rawIdentifiers)*2)
+	add := func(id string) {
+		if id == "" {
+			return
+		}
+		if _, dup := seen[id]; dup {
+			return
+		}
+		seen[id] = struct{}{}
+		candidates = append(candidates, id)
+	}
+	for _, id := range rawIdentifiers {
+		// Pseudonymized token matches rows written after pseudonymization hardening.
+		add(pseudo.Pseudonymize(id))
+		// Raw identifier matches legacy rows written before hardening.
+		add(id)
+	}
+
+	if c.batcher == nil {
+		log.Warn("Cannot anonymize analytics events: batcher not configured", map[string]interface{}{
+			"identifierCount": len(candidates),
+		})
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := c.batcher.AnonymizeUserEvents(ctx, candidates); err != nil {
+		log.Warn("Failed to anonymize analytics events for erased user", map[string]interface{}{
+			"identifierCount": len(candidates),
+			"error":           err.Error(),
+		})
+	}
 }
 
 func (c *KafkaConsumer) trackProductViewHLL(payload map[string]interface{}, userID *string, createdAt time.Time) {

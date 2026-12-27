@@ -21,6 +21,7 @@ import (
 	"github.com/taha123618/Larekmart/apps/analytic-service/internal/metrics"
 	"github.com/taha123618/Larekmart/apps/analytic-service/internal/middleware"
 	"github.com/taha123618/Larekmart/apps/analytic-service/internal/observability"
+	"github.com/taha123618/Larekmart/apps/analytic-service/internal/privacy"
 )
 
 var log = observability.NewLogger("analytic-service")
@@ -82,6 +83,7 @@ func main() {
 	// 6. Initialize & Start Kafka Consumer Ingestion Loop (concurrency aligned with KAFKA_NUM_PARTITIONS)
 	consumer := ingestion.NewKafkaConsumer(cfg.KafkaBrokers, cfg.KafkaGroupID, store, batcher, cfg.WorkerCount)
 	consumer.SetRedisClient(redisClient)
+	consumer.SetPseudonymizer(privacy.NewPseudonymizer(cfg.AnalyticsPseudonymSecret))
 	consumer.Start(ctx)
 	defer func() {
 		_ = consumer.Close()

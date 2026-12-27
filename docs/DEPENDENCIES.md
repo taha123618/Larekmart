@@ -25,7 +25,9 @@ apps/order-service ───┬─▶ @repo/order-db
                       └─▶ @repo/types
 
 apps/payment-service ─┬─▶ @repo/kafka
+                      ├─▶ @repo/redis ─▶ ioredis ─▶ State Redis
                       ├─▶ @repo/types
+                      ├─▶ pg ─▶ PostgreSQL (payment_db)
                       └─▶ stripe
 
 apps/auth-service ────┬─▶ @repo/kafka
@@ -84,7 +86,7 @@ apps/wishlist-service ──────┬─▶ drizzle-orm + pg ─▶ Postgr
                            ├─▶ @repo/monitoring
                            └─▶ @repo/types
 
-apps/promotion-service ─────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (larekmart_promotion_db)
+apps/promotion-service ─────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (promotion_db)
                            ├─▶ @repo/kafka
                            ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
                            ├─▶ @repo/monitoring
@@ -108,26 +110,26 @@ apps/pricing-service ───────┬─▶ drizzle-orm + pg ─▶ Post
                            ├─▶ @repo/monitoring
                            └─▶ @repo/types
 
-apps/vendor-service ────────┬─▶ @repo/vendor-db ─▶ @prisma/client ─▶ PostgreSQL (larekmart_vendor_db)
+apps/vendor-service ────────┬─▶ @repo/vendor-db ─▶ @prisma/client ─▶ PostgreSQL (vendor_db)
                            ├─▶ @repo/kafka
                            ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
                            ├─▶ @repo/monitoring
                            └─▶ @repo/types
 
-apps/seller-service ────────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (larekmart_seller_db)
+apps/seller-service ────────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (seller_db)
                            ├─▶ @repo/kafka
                            ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
                            ├─▶ @repo/monitoring
                            └─▶ @repo/types
 
-apps/commission-service ────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (larekmart_commission_db)
+apps/commission-service ────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (commission_db)
                            ├─▶ @repo/kafka
                            ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
                            ├─▶ @repo/monitoring
                            ├─▶ decimal.js
                            └─▶ @repo/types
 
-apps/payout-service ────────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (larekmart_payout_db)
+apps/payout-service ────────┬─▶ drizzle-orm + pg ─▶ PostgreSQL (payout_db)
                            ├─▶ @repo/kafka
                            ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
                            ├─▶ @repo/monitoring
@@ -140,14 +142,14 @@ apps/fraud-service (Python) ┬─▶ SQLAlchemy async + asyncpg ─▶ PostgreS
                            ├─▶ scikit-learn + numpy + pandas
                            └─▶ @repo/types (JSON contracts alignment)
 
-apps/support-service (NestJS) ┬─▶ @repo/support-db ─▶ @prisma/client ─▶ PostgreSQL (larekmart_support_db)
+apps/support-service (NestJS) ┬─▶ @repo/support-db ─▶ @prisma/client ─▶ PostgreSQL (support_db)
                              ├─▶ @repo/kafka ─▶ kafkajs ─▶ Kafka
                              ├─▶ @repo/redis ─▶ ioredis ─▶ Redis
                              ├─▶ socket.io ─▶ WebSockets
                              ├─▶ @repo/monitoring
                              └─▶ @repo/types
 
-apps/chat-service (Fastify) ─┬─▶ Drizzle ORM + pg ─▶ PostgreSQL (larekmart_chat_db)
+apps/chat-service (Fastify) ─┬─▶ Drizzle ORM + pg ─▶ PostgreSQL (chat_db)
                              ├─▶ @repo/kafka ─▶ kafkajs ─▶ Kafka
                              ├─▶ @socket.io/redis-adapter + ioredis ─▶ Redis
                              ├─▶ socket.io ─▶ WebSockets
@@ -227,3 +229,22 @@ grep -rn "@repo/types" apps packages --include=*.ts --include=*.tsx -l
 
 `pnpm check-types` will catch missing exports and type breaks across dependents, and
 Turborepo orders `check-types`/`build` by dependency (`dependsOn: ["^build"]`).
+
+## Hyperscale tooling & verification scripts
+
+Hyperscale milestones M1–M6 are validated by standalone scripts that assert infrastructure manifests and documentation stay in sync. They do not import application code, so they add no runtime dependencies:
+
+| Script                                    | Verifies                                                                                   |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `scripts/verify-karpenter.sh`             | Karpenter `NodePool`/`EC2NodeClass` manifests and Karpenter docs                           |
+| `scripts/verify-capacity-budgets.mjs`     | PgBouncer/Prisma pool budgets, read replicas, and `docs/DATA-PLANE-SCALING.md`             |
+| `scripts/verify-scaling-policies.mjs`     | HPA/KEDA/Karpenter scaling policies and stabilization windows                              |
+| `scripts/verify-slo-and-chaos.mjs`        | SLO catalog, burn-rate alerts, error-budget policy, chaos schedules, and runbooks          |
+| `scripts/verify-progressive-delivery.mjs` | Argo Rollouts canary, `scripts/rollback-deployment.sh`, and `docs/PROGRESSIVE-DELIVERY.md` |
+| `scripts/verify-benchmark-harness.mjs`    | Staged benchmark harness, evidence collector, and `docs/BENCHMARK-HARNESS.md`              |
+| `scripts/verify-cells.mjs`                | Cell overlays, gateway cell routing env, and `docs/CELL-ARCHITECTURE.md`                   |
+| `scripts/verify-multi-region.mjs`         | Active-passive regional overlays, failover/restore scripts, and `docs/MULTI-REGION-DR.md`  |
+| `scripts/verify-hyperscale-evidence.mjs`  | `docs/HYPERSCALE-VALIDATION-EVIDENCE.md` and `infrastructure/evidence/README.md`           |
+| `scripts/verify-ci-governance.mjs`        | Branch-protection and CI governance gates                                                  |
+
+Runtime-only checks (live-cluster Karpenter provisioning, canary analysis, benchmark runs, regional failover) cannot be proven statically and remain marked `runtime-validation-required` until executed and recorded under `infrastructure/evidence/`.

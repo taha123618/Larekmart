@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BoundedStateMap } from "@repo/redis";
 
 export interface StaffAuditLogEntry {
   auditId: string;
@@ -37,7 +38,10 @@ export const StaffAuditInputSchema = z.object({
   details: z.record(z.string(), z.unknown()).default({}),
 });
 
-const auditLogs = new Map<string, StaffAuditLogEntry[]>();
+const auditLogs = new BoundedStateMap<string, StaffAuditLogEntry[]>({
+  maxEntries: 5_000,
+  redisHashKey: "state:seller:staff_audit_logs",
+});
 
 export function computeSellerSlaScorecard(
   sellerId: string,
@@ -48,7 +52,10 @@ export function computeSellerSlaScorecard(
     storeHealthGrade = "CRITICAL";
   } else if (input.orderDefectRate >= 1.0 || input.onTimeDispatchRate < 95) {
     storeHealthGrade = "AT_RISK";
-  } else if (input.actualAvgFulfillmentHours > 24 || input.actualAvgResponseMinutes > 60) {
+  } else if (
+    input.actualAvgFulfillmentHours > 24 ||
+    input.actualAvgResponseMinutes > 60
+  ) {
     storeHealthGrade = "GOOD";
   }
 

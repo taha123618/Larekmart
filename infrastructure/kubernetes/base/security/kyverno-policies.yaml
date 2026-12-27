@@ -116,3 +116,207 @@ spec:
           spec:
             containers:
               - image: "!*:latest"
+
+    - name: require-allow-privilege-escalation-false
+      match:
+        any:
+          - resources:
+              namespaces:
+                - larekmart
+              kinds:
+                - Pod
+      validate:
+        message: "Containers must set allowPrivilegeEscalation: false."
+        pattern:
+          spec:
+            containers:
+              - securityContext:
+                  allowPrivilegeEscalation: false
+
+    - name: require-seccomp-runtime-default
+      match:
+        any:
+          - resources:
+              namespaces:
+                - larekmart
+              kinds:
+                - Pod
+      validate:
+        message: "Pods must set seccompProfile.type: RuntimeDefault."
+        pattern:
+          spec:
+            securityContext:
+              seccompProfile:
+                type: RuntimeDefault
+
+    - name: require-read-only-root-filesystem
+      match:
+        any:
+          - resources:
+              namespaces:
+                - larekmart
+              kinds:
+                - Pod
+      exclude:
+        any:
+          # Stateful storage engines requiring writable data directories (documented exceptions)
+          - resources:
+              names:
+                - "clickhouse-*"
+                - "opensearch-*"
+                - "postgres-cluster-*"
+                - "postgres-read-replica-*"
+      validate:
+        message: "Containers must run with readOnlyRootFilesystem: true."
+        pattern:
+          spec:
+            containers:
+              - securityContext:
+                  readOnlyRootFilesystem: true
+
+    - name: disallow-host-path-and-host-port
+      match:
+        any:
+          - resources:
+              namespaces:
+                - larekmart
+              kinds:
+                - Pod
+      validate:
+        message: "HostPath volumes and hostPort mappings are prohibited."
+        pattern:
+          spec:
+            =(volumes):
+              - X(hostPath): "null"
+            containers:
+              - =(ports):
+                  - X(hostPort): "null"
+
+    - name: require-automount-service-account-token-false
+      match:
+        any:
+          - resources:
+              namespaces:
+                - larekmart
+              kinds:
+                - Pod
+      exclude:
+        any:
+          # prometheus-adapter requires the mounted SA token to query the Kubernetes API server
+          - resources:
+              names:
+                - "prometheus-adapter-*"
+      validate:
+        message: "Pods must disable service account token automounting (automountServiceAccountToken: false)."
+        pattern:
+          spec:
+            automountServiceAccountToken: false
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: larekmart-image-signing
+  annotations:
+    policies.kyverno.io/title: Larekmart Container Image Signature Verification
+    policies.kyverno.io/category: Supply Chain Security
+    policies.kyverno.io/severity: critical
+    policies.kyverno.io/description: >
+      Verifies keyless Sigstore Cosign signatures on Larekmart images pushed to GHCR.
+      Images must be signed by the GitHub Actions reusable build workflow via OIDC.
+spec:
+  validationFailureAction: Enforce
+  background: false
+  rules:
+    - name: verify-signed-larekmart-images
+      match:
+        any:
+          - resources:
+              namespaces:
+                - larekmart
+              kinds:
+                - Pod
+      verifyImages:
+        - imageReferences:
+            - "ghcr.io/taha123618/larekmart/*"
+          attestors:
+            - entries:
+                - keyless:
+                    subject: "https://github.com/taha123618/Larekmart/.github/workflows/reusable-docker-build.yml@refs/heads/main"
+                    issuer: "https://token.actions.githubusercontent.com"
+                - keyless:
+                    subject: "https://github.com/taha123618/Larekmart/.github/workflows/reusable-docker-build.yml@refs/heads/staging"
+                    issuer: "https://token.actions.githubusercontent.com"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: larekmart-rbac-hardening
+  annotations:
+    policies.kyverno.io/title: Larekmart RBAC & ServiceAccount Hardening
+    policies.kyverno.io/category: Access Control
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/description: >
+      Restricts namespace RBAC to least privilege: workloads must not auto-mount
+      service account tokens, RoleBindings must not reference cluster-admin, and
+      Roles must not grant wildcard verbs or resources.
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: require-serviceaccount-automount-false
+      match:
+        any:
+          - resources:
+              namespaces:
+                - larekmart
+              kinds:
+                - ServiceAccount
+      exclude:
+        any:
+          # The namespace controller creates this ServiceAccount automatically.
+          - resources:
+              names:
+                - default
+      validate:
+        message: "ServiceAccounts in larekmart must set automountServiceAccountToken: false."
+        pattern:
+          automountServiceAccountToken: false
+
+    - name: disallow-cluster-admin-rolebinding
+      match:
+        any:
+          - resources:
+              namespaces:
+                - larekmart
+              kinds:
+                - RoleBinding
+      validate:
+        message: "Binding cluster-admin inside larekmart is prohibited; use namespace-scoped least-privilege Roles."
+        deny:
+          conditions:
+            any:
+              - key: "{{ request.object.roleRef.name }}"
+                operator: Equals
+                value: cluster-admin
+
+    - name: disallow-wildcard-role-permissions
+      match:
+        any:
+          - resources:
+              namespaces:
+                - larekmart
+              kinds:
+                - Role
+      validate:
+        message: "Roles in larekmart must not grant wildcard verbs or resources."
+        deny:
+          conditions:
+            any:
+              - key: "{{ request.object.rules[].verbs[] || `[]` }}"
+                operator: AnyIn
+                value:
+                  - "*"
+              - key: "{{ request.object.rules[].resources[] || `[]` }}"
+                operator: AnyIn
+                value:
+                  - "*"

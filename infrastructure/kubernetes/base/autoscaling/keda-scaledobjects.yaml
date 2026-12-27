@@ -1,23 +1,32 @@
-apiVersion: keda.sh/v1alpha1
-kind: TriggerAuthentication
-metadata:
-  name: keda-kafka-auth
-  namespace: larekmart
-  labels:
-    app.kubernetes.io/name: keda-kafka-auth
-    app.kubernetes.io/part-of: larekmart
-spec:
-  secretTargetRef:
-    - parameter: sasl
-      name: larekmart-secrets
-      key: KAFKA_SASL_MECHANISM
-    - parameter: username
-      name: larekmart-secrets
-      key: KAFKA_USERNAME
-    - parameter: password
-      name: larekmart-secrets
-      key: KAFKA_PASSWORD
----
+# ==============================================================================
+# KEDA Kafka Lag-Based Autoscaling for Larekmart Event Consumers
+#
+# All triggers target the Strimzi internal bootstrap service in the `kafka`
+# namespace (`kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092`),
+# aligned with `infrastructure/kubernetes/base/messaging/kafka-cluster.yaml`
+# (plaintext internal listener on 9092, no SASL) and `common-config.yaml`.
+#
+# PARTITION-TO-REPLICA INVARIANT (enforced by CI in `partition-keda-alignment.test.ts`):
+# Every ScaledObject's `maxReplicaCount` MUST be `<=` the partition count of EVERY
+# topic in its trigger list so KEDA never spawns idle consumer pods:
+#   - email-service (maxReplicaCount: 8):
+#       order.created (16p), email.dispatch (16p), user.registered (8p) -> min=8 >= 8
+#   - notification-service (maxReplicaCount: 10):
+#       notification.dispatch (16p), order.confirmed (16p) -> min=16 >= 10
+#   - analytic-service (maxReplicaCount: 8):
+#       order.created (16p), payment.successful (16p) -> min=16 >= 8
+#   - order-service (maxReplicaCount: 8):
+#       payment.successful (16p), inventory.stock.sold (16p),
+#       tax.calculation.completed (16p), inventory.reservation.failed (16p) -> min=16 >= 8
+#   - inventory-service (maxReplicaCount: 8):
+#       payment.successful (16p), order.cancelled (16p), payment.failed (16p) -> min=16 >= 8
+#   - payment-service (maxReplicaCount: 8):
+#       payment.refund.requested (16p), return.refund.requested (16p) -> min=16 >= 8
+#
+# If a production overlay enables TLS + SCRAM-SHA-512 on Strimzi listener 9093,
+# attach a TriggerAuthentication referencing a `keda-kafka-auth` secret and
+# point `bootstrapServers` to `:9093` with `tls: enable`.
+# ==============================================================================
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
 metadata:
@@ -53,20 +62,20 @@ spec:
   triggers:
     - type: kafka
       metadata:
-        bootstrapServers: kafka-service.larekmart.svc.cluster.local:9092
-        consumerGroup: email-service-group
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: email-service
         topic: order.created
         lagThreshold: "25"
     - type: kafka
       metadata:
-        bootstrapServers: kafka-service.larekmart.svc.cluster.local:9092
-        consumerGroup: email-service-group
-        topic: order.status_updated
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: email-service
+        topic: email.dispatch
         lagThreshold: "25"
     - type: kafka
       metadata:
-        bootstrapServers: kafka-service.larekmart.svc.cluster.local:9092
-        consumerGroup: email-service-group
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: email-service
         topic: user.registered
         lagThreshold: "25"
 ---
@@ -90,16 +99,30 @@ spec:
   triggers:
     - type: kafka
       metadata:
-        bootstrapServers: kafka-service.larekmart.svc.cluster.local:9092
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
         consumerGroup: notification-service-group
-        topic: notification.send
+        topic: notification.dispatch
         lagThreshold: "50"
     - type: kafka
       metadata:
-        bootstrapServers: kafka-service.larekmart.svc.cluster.local:9092
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
         consumerGroup: notification-service-group
-        topic: order.status_updated
+        topic: order.confirmed
         lagThreshold: "50"
+    - type: prometheus
+      name: notification-websocket-connections
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+        query: sum(active_websocket_connections{service="notification-service"})
+        threshold: "500"
+        ignoreNullValues: "true"
+    - type: prometheus
+      name: notification-worker-queue-depth
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+        query: sum(worker_queue_depth{service="notification-service"})
+        threshold: "100"
+        ignoreNullValues: "true"
 ---
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
@@ -136,17 +159,279 @@ spec:
   triggers:
     - type: kafka
       metadata:
-        bootstrapServers: kafka-service.larekmart.svc.cluster.local:9092
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
         consumerGroup: analytic-service-group
         topic: order.created
         lagThreshold: "100"
-      authenticationRef:
-        name: keda-kafka-auth
     - type: kafka
       metadata:
-        bootstrapServers: kafka-service.larekmart.svc.cluster.local:9092
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
         consumerGroup: analytic-service-group
         topic: payment.successful
         lagThreshold: "100"
-      authenticationRef:
-        name: keda-kafka-auth
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: order-service-scaledobject
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: order-service-scaledobject
+    app.kubernetes.io/part-of: larekmart
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: order-service
+  minReplicaCount: 2
+  maxReplicaCount: 8
+  cooldownPeriod: 300
+  pollingInterval: 15
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Percent
+              value: 100
+              periodSeconds: 15
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Percent
+              value: 20
+              periodSeconds: 60
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: order-group
+        topic: payment.successful
+        lagThreshold: "20"
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: order-group
+        topic: inventory.stock.sold
+        lagThreshold: "20"
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: order-group
+        topic: tax.calculation.completed
+        lagThreshold: "20"
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: order-group
+        topic: inventory.reservation.failed
+        lagThreshold: "20"
+    - type: prometheus
+      name: order-request-rate
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+        query: sum(rate(http_requests_total{service="order-service"}[2m]))
+        threshold: "120"
+        ignoreNullValues: "true"
+    - type: prometheus
+      name: order-p99-latency
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+        query: max(http_request_duration_ms{service="order-service",quantile="0.99"})
+        threshold: "500"
+        ignoreNullValues: "true"
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: "70"
+    - type: memory
+      metricType: Utilization
+      metadata:
+        value: "80"
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: inventory-service-scaledobject
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: inventory-service-scaledobject
+    app.kubernetes.io/part-of: larekmart
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: inventory-service
+  minReplicaCount: 2
+  maxReplicaCount: 8
+  cooldownPeriod: 300
+  pollingInterval: 15
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Percent
+              value: 100
+              periodSeconds: 15
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Percent
+              value: 20
+              periodSeconds: 60
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: inventory-service-group
+        topic: payment.successful
+        lagThreshold: "20"
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: inventory-service-group
+        topic: order.cancelled
+        lagThreshold: "25"
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: inventory-service-group
+        topic: payment.failed
+        lagThreshold: "25"
+    - type: prometheus
+      name: inventory-reservation-rate
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+        query: sum(rate(inventory_reservations_created_total{service="inventory-service"}[2m]))
+        threshold: "150"
+        ignoreNullValues: "true"
+    - type: prometheus
+      name: inventory-gatekeeper-reject-rate
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+        query: sum(rate(inventory_gatekeeper_fast_rejects_total{service="inventory-service"}[2m]))
+        threshold: "300"
+        ignoreNullValues: "true"
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: "70"
+    - type: memory
+      metricType: Utilization
+      metadata:
+        value: "80"
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: payment-service-scaledobject
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: payment-service-scaledobject
+    app.kubernetes.io/part-of: larekmart
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: payment-service
+  minReplicaCount: 2
+  maxReplicaCount: 8
+  cooldownPeriod: 300
+  pollingInterval: 15
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Percent
+              value: 100
+              periodSeconds: 15
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Percent
+              value: 20
+              periodSeconds: 60
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: payment-group
+        topic: payment.refund.requested
+        lagThreshold: "15"
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+        consumerGroup: payment-group
+        topic: return.refund.requested
+        lagThreshold: "15"
+    - type: prometheus
+      name: payment-request-rate
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+        query: sum(rate(http_requests_total{service="payment-service"}[2m]))
+        threshold: "100"
+        ignoreNullValues: "true"
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: "70"
+    - type: memory
+      metricType: Utilization
+      metadata:
+        value: "80"
+---
+# Chat is WebSocket-connection bound rather than Kafka-lag bound: scale on the
+# real per-pod WebSocket gauge exported by `chat-service` (`chat_active_connections`).
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: chat-service-scaledobject
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: chat-service-scaledobject
+    app.kubernetes.io/part-of: larekmart
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: chat-service
+  minReplicaCount: 2
+  maxReplicaCount: 8
+  cooldownPeriod: 300
+  pollingInterval: 15
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Percent
+              value: 100
+              periodSeconds: 15
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Percent
+              value: 20
+              periodSeconds: 60
+  triggers:
+    - type: prometheus
+      name: chat-active-connections
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+        query: sum(chat_active_connections{service="chat-service"})
+        threshold: "400"
+        ignoreNullValues: "true"
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: "70"
+    - type: memory
+      metricType: Utilization
+      metadata:
+        value: "80"

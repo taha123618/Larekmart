@@ -10,7 +10,7 @@ import { createHttpMonitor, captureError } from "@repo/monitoring";
 import { connectCartDB, closeCartDB } from "@repo/cart-db";
 import { env } from "./config/env.js";
 import { logger, metrics } from "./observability/metrics.js";
-import { redis } from "./utils/redis.js";
+import { redis, stateRedis } from "./utils/redis.js";
 import { producer, consumer } from "./utils/kafka.js";
 import { connectKafka, disconnectKafka } from "./publishers/cart.publisher.js";
 import {
@@ -115,66 +115,112 @@ export const startServer = async (): Promise<void> => {
       await consumer.subscribe([
         {
           topicName: "product.created",
-          topicHandler: async (msg) => {
-            if (msg.value) await handleProductCreated(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handleProductCreated(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {
           topicName: "product.updated",
-          topicHandler: async (msg) => {
-            if (msg.value) await handleProductUpdated(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handleProductUpdated(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {
           topicName: "pricing.price.updated",
-          topicHandler: async (msg) => {
-            if (msg.value) await handlePriceUpdated(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handlePriceUpdated(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {
           topicName: "product.deleted",
-          topicHandler: async (msg) => {
-            if (msg.value) await handleProductDeleted(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handleProductDeleted(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {
           topicName: "inventory.adjusted",
-          topicHandler: async (msg) => {
-            if (msg.value) await handleInventoryAdjusted(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handleInventoryAdjusted(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {
           topicName: "order.created",
-          topicHandler: async (msg) => {
-            if (msg.value) await handleOrderCreated(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handleOrderCreated(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {
           topicName: "order.confirmed",
-          topicHandler: async (msg) => {
-            if (msg.value) await handleOrderCreated(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handleOrderCreated(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {
           topicName: "order-successful",
-          topicHandler: async (msg) => {
-            if (msg.value) await handleOrderCreated(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handleOrderCreated(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {
           topicName: "payment.successful",
-          topicHandler: async (msg) => {
-            if (msg.value) await handleOrderCreated(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handleOrderCreated(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {
           topicName: "payment-successful",
-          topicHandler: async (msg) => {
-            if (msg.value) await handleOrderCreated(msg.value);
+          topicHandler: async (msg, meta) => {
+            if (msg.value)
+              await handleOrderCreated(
+                msg.value,
+                meta?.headers?.["x-event-id"],
+              );
           },
         },
         {
           topicName: "user.deleted",
+          topicHandler: async (msg) => {
+            if (msg.value) await handleUserDeleted(msg.value);
+          },
+        },
+        {
+          topicName: "user.deletion_requested",
           topicHandler: async (msg) => {
             if (msg.value) await handleUserDeleted(msg.value);
           },
@@ -201,11 +247,11 @@ export const startServer = async (): Promise<void> => {
       stopCartExpirationWorker();
       server.close(async () => {
         await closeCartDB();
-        await redis.close();
+        await Promise.allSettled([redis.close(), stateRedis.close()]);
         await disconnectKafka();
         try {
           await consumer.disconnect();
-        } catch {}
+        } catch { }
         logger.info("Cart service shutdown complete");
         process.exit(0);
       });

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+
+MAX_TRACKED_ENTITIES = 20_000
 
 
 @dataclass
@@ -27,9 +29,14 @@ class AccountSecurityAnalyzer:
     """In-memory analyzer for ATO signals, device reputation, and graph clusters."""
 
     def __init__(self) -> None:
-        self._devices: dict[str, DeviceProfile] = {}
-        self._user_devices: dict[str, set[str]] = defaultdict(set)
-        self._user_ips: dict[str, set[str]] = defaultdict(set)
+        self._devices: OrderedDict[str, DeviceProfile] = OrderedDict()
+        self._user_devices: OrderedDict[str, set[str]] = OrderedDict()
+        self._user_ips: OrderedDict[str, set[str]] = OrderedDict()
+
+    @staticmethod
+    def _evict_if_full(store: OrderedDict) -> None:
+        while len(store) >= MAX_TRACKED_ENTITIES:
+            store.popitem(last=False)
 
     def record_auth_event(
         self,
@@ -43,8 +50,23 @@ class AccountSecurityAnalyzer:
     ) -> dict:
         profile = self._devices.get(device_fingerprint)
         if profile is None:
+            self._evict_if_full(self._devices)
             profile = DeviceProfile(fingerprint=device_fingerprint)
             self._devices[device_fingerprint] = profile
+        else:
+            self._devices.move_to_end(device_fingerprint)
+
+        if user_id not in self._user_devices:
+            self._evict_if_full(self._user_devices)
+            self._user_devices[user_id] = set()
+        else:
+            self._user_devices.move_to_end(user_id)
+
+        if user_id not in self._user_ips:
+            self._evict_if_full(self._user_ips)
+            self._user_ips[user_id] = set()
+        else:
+            self._user_ips.move_to_end(user_id)
 
         is_new_device = device_fingerprint not in self._user_devices[user_id]
         profile.linked_users.add(user_id)

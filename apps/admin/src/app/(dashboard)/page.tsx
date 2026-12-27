@@ -140,7 +140,8 @@ const Homepage = async () => {
             </Badge>
           </div>
           <p className="text-sm text-muted-foreground mt-1">
-            Real-time multi-tenant marketplace monitoring across storefront, sellers, logistics, and Kafka event pipelines.
+            Real-time multi-tenant marketplace monitoring across storefront,
+            sellers, logistics, and Kafka event pipelines.
           </p>
         </div>
       </div>
@@ -165,9 +166,7 @@ const Homepage = async () => {
           </Suspense>
         </div>
         <div className="bg-card text-card-foreground border border-border/60 p-4 rounded-xl shadow-xs">
-          <Suspense
-            fallback={<ChartSkeleton title="Platform Distribution" />}
-          >
+          <Suspense fallback={<ChartSkeleton title="Platform Distribution" />}>
             <AppPieChart summaryPromise={summaryAnalyticsData} />
           </Suspense>
         </div>
@@ -175,9 +174,7 @@ const Homepage = async () => {
           <TodoList />
         </div>
         <div className="bg-card text-card-foreground border border-border/60 p-4 rounded-xl shadow-xs lg:col-span-2 xl:col-span-1 2xl:col-span-2">
-          <Suspense
-            fallback={<ChartSkeleton title="Daily Growth & Orders" />}
-          >
+          <Suspense fallback={<ChartSkeleton title="Daily Growth & Orders" />}>
             <AppAreaChart dataPromise={dailyAnalyticsData} />
           </Suspense>
         </div>

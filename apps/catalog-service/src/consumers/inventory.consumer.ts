@@ -19,5 +19,6 @@ export async function handleInventoryAdjusted(payload: any): Promise<void> {
     logger.error("Error handling inventory update in catalog-service", {
       error: String(error),
     });
+    throw error;
   }
 }

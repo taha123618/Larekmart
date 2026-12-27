@@ -39,7 +39,12 @@ export async function seedSellers(): Promise<void> {
         name: "Tariq Mahmood",
         role: "OWNER",
         status: "ACTIVE",
-        permissions: ["MANAGE_STORE", "MANAGE_PRODUCTS", "MANAGE_ORDERS", "VIEW_FINANCES"],
+        permissions: [
+          "MANAGE_STORE",
+          "MANAGE_PRODUCTS",
+          "MANAGE_ORDERS",
+          "VIEW_FINANCES",
+        ],
       },
       settings: {
         id: "settings_apex_01",
@@ -57,14 +62,16 @@ export async function seedSellers(): Promise<void> {
           sellerId: "seller_marketplace_42",
           policyType: "SHIPPING",
           title: "Apex Express Shipping Policy",
-          content: "Orders ship within 24-48 business hours with verified real-time tracking.",
+          content:
+            "Orders ship within 24-48 business hours with verified real-time tracking.",
         },
         {
           id: "policy_apex_returns_02",
           sellerId: "seller_marketplace_42",
           policyType: "RETURNS",
           title: "30-Day Footwear Satisfaction Guarantee",
-          content: "Full refund or replacement on unworn items returned in original packaging within 30 days.",
+          content:
+            "Full refund or replacement on unworn items returned in original packaging within 30 days.",
         },
       ],
       history: {
@@ -120,7 +127,8 @@ export async function seedSellers(): Promise<void> {
           sellerId: "seller_test_901",
           policyType: "SHIPPING",
           title: "Urban Standard Domestic Delivery",
-          content: "Standard ground delivery within 3-5 business days across the continental US.",
+          content:
+            "Standard ground delivery within 3-5 business days across the continental US.",
         },
       ],
       history: {
@@ -150,7 +158,9 @@ export async function seedSellers(): Promise<void> {
         await db.insert(sellerPolicies).values(policy);
       }
       await db.insert(sellerStatusHistory).values(item.history);
-      console.log(`  ✓ Seeded seller & store: ${item.store.name} (${item.seller.id})`);
+      console.log(
+        `  ✓ Seeded seller & store: ${item.store.name} (${item.seller.id})`,
+      );
     } else {
       console.log(`  ℹ Seller already exists: ${item.seller.id}`);
     }
@@ -159,7 +169,10 @@ export async function seedSellers(): Promise<void> {
   console.log("Seller seeding completed successfully.");
 }
 
-if (process.argv[1]?.endsWith("seed.ts") || process.argv[1]?.endsWith("seed.js")) {
+if (
+  process.argv[1]?.endsWith("seed.ts") ||
+  process.argv[1]?.endsWith("seed.js")
+) {
   seedSellers()
     .catch((err) => {
       console.error("Seller seed failed:", err);
@@ -167,4 +180,3 @@ if (process.argv[1]?.endsWith("seed.ts") || process.argv[1]?.endsWith("seed.js")
     })
     .finally(() => pool.end());
 }
-

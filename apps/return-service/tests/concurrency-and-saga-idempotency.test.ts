@@ -26,6 +26,7 @@ function createMockContext(
   const responseHeaders: Record<string, string> = {};
   return {
     headers,
+    request: { body: {} },
     state: { userId },
     status: 200,
     body: undefined as any,

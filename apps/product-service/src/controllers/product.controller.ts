@@ -110,7 +110,32 @@ export const updateProduct = async (req: Request, res: Response) => {
     });
   }
 
-  const data: Prisma.ProductUpdateInput = req.body;
+  const UpdateProductSchema = ProductFormSchema.partial();
+  const rawBody = (
+    req.body && typeof req.body === "object" ? req.body : {}
+  ) as Record<string, unknown>;
+  const taxCategoryCode =
+    typeof rawBody.taxCategoryCode === "string" &&
+    rawBody.taxCategoryCode.trim().length > 0
+      ? rawBody.taxCategoryCode.trim()
+      : undefined;
+
+  const parsedUpdate = UpdateProductSchema.safeParse(rawBody);
+  if (!parsedUpdate.success) {
+    return res.status(400).json({
+      message: "Validation failed",
+      errors: parsedUpdate.error.flatten().fieldErrors,
+    });
+  }
+
+  const { categorySlug, ...allowedFields } = parsedUpdate.data;
+  const data: Prisma.ProductUpdateInput = {
+    ...allowedFields,
+    ...(categorySlug ? { category: { connect: { slug: categorySlug } } } : {}),
+    ...(isAdmin && typeof rawBody.sellerId === "string"
+      ? { sellerId: rawBody.sellerId }
+      : {}),
+  };
 
   const { result: updatedProduct } = await measureAsync(
     "db.product.update",
@@ -129,13 +154,13 @@ export const updateProduct = async (req: Request, res: Response) => {
           },
         });
 
-        if (req.body.taxCategoryCode) {
+        if (taxCategoryCode) {
           await tx.outboxEvent.create({
             data: {
               topic: "product.tax-category.updated",
               payload: {
                 productId: String(productId),
-                taxCategoryCode: String(req.body.taxCategoryCode),
+                taxCategoryCode,
               },
             },
           });
@@ -210,7 +235,34 @@ export const deleteProduct = async (req: Request, res: Response) => {
 };
 
 export const getProducts = async (req: Request, res: Response) => {
-  const { sort, category, search, limit, sellerId } = req.query;
+  const { sort, category, search, limit, sellerId, ids } = req.query;
+
+  // Batch lookup by comma-separated product IDs (eliminates storefront N+1 fetches)
+  if (typeof ids === "string" && ids.trim().length > 0) {
+    const parsedIds = Array.from(
+      new Set(
+        ids
+          .split(",")
+          .map((s) => Number(s.trim()))
+          .filter((n) => Number.isInteger(n) && n > 0),
+      ),
+    ).slice(0, 100);
+
+    if (parsedIds.length === 0) {
+      return res.status(200).json([]);
+    }
+
+    const { result: batchProducts } = await measureAsync(
+      "db.product.findManyByIds",
+      async () =>
+        prisma.product.findMany({
+          where: { id: { in: parsedIds } },
+          take: 100,
+        }),
+    );
+    for (const p of batchProducts) registerKnownProductId(p.id);
+    return res.status(200).json(batchProducts);
+  }
 
   const query = {
     sort: typeof sort === "string" ? sort : undefined,
@@ -239,6 +291,15 @@ export const getProducts = async (req: Request, res: Response) => {
     }
   })();
 
+  const DEFAULT_PRODUCTS_LIMIT = 20;
+  const MAX_PRODUCTS_LIMIT = 100;
+  const parsedLimit =
+    limit !== undefined ? Number(limit) : DEFAULT_PRODUCTS_LIMIT;
+  const safeTake =
+    Number.isFinite(parsedLimit) && parsedLimit > 0
+      ? Math.min(Math.floor(parsedLimit), MAX_PRODUCTS_LIMIT)
+      : DEFAULT_PRODUCTS_LIMIT;
+
   const { result: products } = await measureAsync(
     "db.product.findMany",
     async () => {
@@ -251,15 +312,14 @@ export const getProducts = async (req: Request, res: Response) => {
           sellerId: sellerId ? (sellerId as string) : undefined,
         },
         orderBy,
-        take: limit ? Number(limit) : undefined,
+        take: safeTake,
       });
     },
   );
 
   for (const p of products) registerKnownProductId(p.id);
-  if (!query.category && !query.search && !query.limit && !query.sellerId) {
-    markProductBloomWarmed(true);
-  }
+  // NOTE: Never call markProductBloomWarmed(true) from a paginated top-20 listing,
+  // or GET /products/:id would falsely return null for existing products #21+.
   await setCachedProducts(query, products);
   res.status(200).json(products);
 };

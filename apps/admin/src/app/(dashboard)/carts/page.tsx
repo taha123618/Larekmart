@@ -334,11 +334,15 @@ const CartsAdminPage = () => {
               <TableHeader>
                 <TableRow>
                   <TableHead className="min-w-[140px]">Cart ID</TableHead>
-                  <TableHead className="min-w-[160px]">Owner Identity</TableHead>
+                  <TableHead className="min-w-[160px]">
+                    Owner Identity
+                  </TableHead>
                   <TableHead className="min-w-[110px]">Status</TableHead>
                   <TableHead className="min-w-[120px]">Items</TableHead>
                   <TableHead className="min-w-[120px]">Grand Total</TableHead>
-                  <TableHead className="min-w-[130px]">Coupons Applied</TableHead>
+                  <TableHead className="min-w-[130px]">
+                    Coupons Applied
+                  </TableHead>
                   <TableHead className="min-w-[140px]">Expires At</TableHead>
                 </TableRow>
               </TableHeader>

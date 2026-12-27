@@ -71,7 +71,13 @@ console.log("  ✔ Partial fulfillment & over-fulfillment guard verified");
 // 3. Backorders
 const createdBackorders = registerBackorders({
   orderId: "ord_op_2",
-  items: [{ productId: "prod_99", backorderQuantity: 3, expectedRestockDate: "2026-12-01" }],
+  items: [
+    {
+      productId: "prod_99",
+      backorderQuantity: 3,
+      expectedRestockDate: "2026-12-01",
+    },
+  ],
 });
 assert.equal(createdBackorders.length, 1);
 assert.equal(getOrderBackorders("ord_op_2").length, 1);

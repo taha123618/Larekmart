@@ -42,15 +42,60 @@ def test_recommendation_registry_persists_manifest(tmp_path: Path):
     )
     assert Path(manifest["manifest_path"]).exists()
     assert manifest["metrics"]["ndcg_at_10"] == 0.42
+    assert len(manifest["sha256"]) == 64
+    assert manifest["model_hash"] == f"sha256:{manifest['sha256']}"
+
+
+def test_recommendation_registry_hashes_artifact_file(tmp_path: Path):
+    artifact = tmp_path / "model.joblib"
+    artifact.write_bytes(b"recommendation-model-artifact")
+    client = RecommendationRegistryClient(artifact_dir=str(tmp_path / "registry"))
+    manifest = client.register_run(
+        model_name="collaborative_item_knn",
+        version="v2000",
+        parameters={"algorithm": "item_based_cosine"},
+        metrics={"ndcg_at_10": 0.45},
+        artifact_path=str(artifact),
+    )
+    assert manifest["artifact_path"] == str(artifact)
+    assert manifest["sha256"] == client.compute_sha256(artifact)
 
 
 async def test_recommendation_mlops_status_endpoint():
+    from app.core.config import get_settings
+    from app.main import app
+    from httpx import ASGITransport, AsyncClient
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.get(
+            "/api/v1/recommendations/mlops/status",
+            headers={"x-internal-secret": get_settings().INTERNAL_SERVICE_SECRET},
+        )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["service"] == "recommendation-service"
+    assert "mlflowTrackingEnabled" in body
+    for field in (
+        "model_version",
+        "model_hash",
+        "is_model_loaded",
+        "training_samples",
+        "quality_gate_passed",
+        "quality_gate_margin",
+        "drift_psi",
+        "inference_latency_p99_ms",
+        "total_predictions",
+        "timestamp",
+    ):
+        assert field in body
+    assert isinstance(body["drift_psi"], dict)
+    assert len(body["drift_psi"]) == 4
+
+
+async def test_recommendation_mlops_status_requires_auth():
     from app.main import app
     from httpx import ASGITransport, AsyncClient
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         resp = await client.get("/api/v1/recommendations/mlops/status")
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["service"] == "recommendation-service"
-    assert "mlflowTrackingEnabled" in body
+    assert resp.status_code == 403

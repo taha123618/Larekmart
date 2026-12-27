@@ -44,6 +44,9 @@ cd Larekmart
 ```bash
 # Full automated setup (installs dependencies, generates env files, syncs AI skills)
 pnpm run setup
+
+# Enable versioned git hooks (sets core.hooksPath to .githooks)
+pnpm hooks:install
 ```
 
 ### 4. Running the Development Stack
@@ -81,6 +84,23 @@ Before creating a pull request, ensure all checks pass:
 
 ---
 
+## Git Hooks
+
+The repo ships versioned hooks under `.githooks/` with zero extra dependencies. Install them once per clone:
+
+```bash
+pnpm hooks:install   # chmod +x .githooks/* and git config core.hooksPath .githooks
+```
+
+| Hook         | What it enforces                                                                                                                                                                                                                                                           |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pre-commit` | Blocks direct commits to `main`/`master` (`ALLOW_MAIN_COMMIT=1` overrides), rejects staged `.env*` (except `.env.example`) / private keys / credential files, flags high-confidence secrets in added lines of code or config, and runs `prettier --check` on staged files. |
+| `commit-msg` | Validates the subject line against Conventional Commits (`<type>(<scope>): <summary>`, max 100 chars). Merge, revert, and autosquash commits are allowed.                                                                                                                  |
+
+Fix formatting failures with `pnpm exec prettier --write <files>` and re-stage. Use `git commit --no-verify` only in an emergency; CI runs the same checks on every pull request.
+
+---
+
 ## Commit Message Convention
 
 We follow the [Conventional Commits](https://www.conventionalcommits.org/) specification:
@@ -115,3 +135,9 @@ We follow the [Conventional Commits](https://www.conventionalcommits.org/) speci
 4. Open a Pull Request against the `development` branch of the upstream repository.
 5. Fill out the PR template describing the problem, your solution, and how it was tested.
 6. Address review comments constructively.
+
+## Environment Files, Skills & Hyperscale Gates
+
+- Declare new environment variables in the owning `.env.example` (commented for secret or optional overrides) with safe defaults. Sync local `.env` files append-only without printing or overwriting existing values — `scripts/setup-env.js` only creates missing `.env` files.
+- Canonical AI skills live under `.agents/skills/`; after editing them run `pnpm skills:sync` to update the `.cursor`, `.claude`, `.gemini`, and `.github` mirrors.
+- After changing infrastructure, delivery, or hyperscale docs, run the M1–M6 static verification gates listed in `AGENTS.md § 4.7` and `docs/TESTING.md`.

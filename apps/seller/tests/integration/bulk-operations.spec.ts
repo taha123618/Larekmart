@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { parseAndValidateCsv, type ValidationRule } from "../../app/utils/csv-parser";
+import {
+  parseAndValidateCsv,
+  type ValidationRule,
+} from "../../app/utils/csv-parser";
 import { convertToCsv, type CsvColumn } from "../../app/utils/export";
 
 describe("Bulk Operations & Batch Data Pipelines", () => {
@@ -16,7 +19,10 @@ describe("Bulk Operations & Batch Data Pipelines", () => {
     {
       field: "availableStock",
       required: true,
-      validate: (val) => (!isNaN(Number(val)) && Number(val) >= 0 ? null : "Invalid available stock"),
+      validate: (val) =>
+        !isNaN(Number(val)) && Number(val) >= 0
+          ? null
+          : "Invalid available stock",
       transform: (val) => Math.round(Number(val)),
     },
     {
@@ -39,7 +45,10 @@ describe("Bulk Operations & Batch Data Pipelines", () => {
       "SKU-GAN-100,180,20,10,Lahore-Logistics\r\n" +
       "SKU-MNT-500,75,10,5,Islamabad-Depot";
 
-    const result = parseAndValidateCsv<InventoryAdjustmentRow>(csvContent, inventoryRules);
+    const result = parseAndValidateCsv<InventoryAdjustmentRow>(
+      csvContent,
+      inventoryRules,
+    );
 
     expect(result.errors).toHaveLength(0);
     expect(result.validRows).toBe(3);
@@ -53,7 +62,10 @@ describe("Bulk Operations & Batch Data Pipelines", () => {
       "sku,availableStock,reorderPoint,safetyStock,warehouse\r\n" +
       "SKU-MINIMAL,90,,,";
 
-    const result = parseAndValidateCsv<InventoryAdjustmentRow>(csvContent, inventoryRules);
+    const result = parseAndValidateCsv<InventoryAdjustmentRow>(
+      csvContent,
+      inventoryRules,
+    );
 
     expect(result.errors).toHaveLength(0);
     expect(result.validRows).toBe(1);
@@ -64,8 +76,20 @@ describe("Bulk Operations & Batch Data Pipelines", () => {
 
   it("exports current inventory ledger into an RFC 4180 export stream", () => {
     const currentStock = [
-      { sku: "SKU-1", productName: "Ergonomic Desk", availableStock: 14, reservedStock: 2, status: "IN_STOCK" },
-      { sku: "SKU-2", productName: '49" Ultra-Wide Monitor', availableStock: 3, reservedStock: 1, status: "LOW_STOCK" },
+      {
+        sku: "SKU-1",
+        productName: "Ergonomic Desk",
+        availableStock: 14,
+        reservedStock: 2,
+        status: "IN_STOCK",
+      },
+      {
+        sku: "SKU-2",
+        productName: '49" Ultra-Wide Monitor',
+        availableStock: 3,
+        reservedStock: 1,
+        status: "LOW_STOCK",
+      },
     ];
 
     const columns: CsvColumn<(typeof currentStock)[0]>[] = [

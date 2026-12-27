@@ -8,7 +8,7 @@ Multi-tenant vendor service managing legal business identities, organization pro
 
 - **Port**: `8020` (via API Gateway `:8080`)
 - **Runtime**: Node.js 22 + TypeScript + NestJS 10 (Fastify engine)
-- **ORM / Database**: Prisma Client via `@repo/vendor-db` + PostgreSQL (`larekmart_vendor_db` or `vendor_db`)
+- **ORM / Database**: Prisma Client via `@repo/vendor-db` + PostgreSQL (`vendor_db`)
 - **Caching**: Redis namespace `vendor:v1:*`
 - **Event Bus**: Apache Kafka via `@repo/kafka`
 - **Authentication**: Clerk JWTs (`x-user-id`, `x-user-role`) and internal gateway secret (`x-internal-secret`)
@@ -92,3 +92,7 @@ pnpm --filter vendor-service check-types
 pnpm --filter @repo/vendor-db db:generate
 pnpm --filter @repo/vendor-db db:migrate
 ```
+
+## Environment Variables
+
+See `.env.example` for defaults. New/updated keys (commented): optional `ALLOWED_ORIGINS` CORS alias and optional `INTERNAL_SERVICE_SECRET` alias for `GATEWAY_INTERNAL_SECRET`.

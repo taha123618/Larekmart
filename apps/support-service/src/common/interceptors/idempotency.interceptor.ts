@@ -4,15 +4,18 @@ import {
   ExecutionContext,
   CallHandler,
   ConflictException,
+  ServiceUnavailableException,
   Inject,
 } from "@nestjs/common";
-import { Observable, from, of } from "rxjs";
-import { switchMap, tap, catchError } from "rxjs/operators";
+import { Observable, from, of, throwError } from "rxjs";
+import { switchMap, map, catchError } from "rxjs/operators";
 import type { FastifyRequest, FastifyReply } from "fastify";
 import {
   acquireIdempotencyLock,
   commitIdempotencyResponse,
   releaseIdempotencyLock,
+  computeRequestHash,
+  isRedisClientUsable,
   type IdempotentResponse,
 } from "@repo/redis";
 import { RedisService } from "../../redis/redis.service.js";
@@ -22,7 +25,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
   constructor(
     @Inject(RedisService)
     private readonly redisService: RedisService,
-  ) {}
+  ) { }
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
     const http = context.switchToHttp();
@@ -37,24 +40,25 @@ export class IdempotencyInterceptor implements NestInterceptor {
       return next.handle();
     }
 
-    const client = this.redisService.getClient();
+    const client =
+      typeof this.redisService.getStateClient === "function"
+        ? this.redisService.getStateClient()
+        : this.redisService.getClient();
     const keys = this.redisService.getKeys();
 
-    if (
-      !client ||
-      !keys ||
-      (client.status !== "ready" && client.status !== "connect")
-    ) {
+    if (!client || !keys || !isRedisClientUsable(client)) {
       return next.handle();
     }
 
     const userId = request.user?.userId || "anon";
     const redisKey = keys.simple(`support:idemp:${userId}:${rawKey.trim()}`);
+    const requestHash = computeRequestHash(request.body ?? {});
 
     return from(
       acquireIdempotencyLock(client, redisKey, {
         lockTtlMs: 10000,
         retentionTtlSec: 86400,
+        requestHash,
       }),
     ).pipe(
       switchMap((lockResult) => {
@@ -65,25 +69,43 @@ export class IdempotencyInterceptor implements NestInterceptor {
         }
 
         if (lockResult.status === "conflict") {
-          throw new ConflictException(
-            "A mutation with this Idempotency-Key is currently in-flight",
+          throw new ConflictException(lockResult.message);
+        }
+
+        if (lockResult.status === "error") {
+          throw new ServiceUnavailableException(
+            "Idempotency service unavailable, please retry",
           );
         }
 
+        const ownerToken = lockResult.ownerToken;
+
         return next.handle().pipe(
-          tap(async (responseBody) => {
+          switchMap((responseBody) => {
             const responsePayload: IdempotentResponse = {
               statusCode: reply.statusCode || 200,
               body: responseBody,
             };
-            await commitIdempotencyResponse(client, redisKey, responsePayload, {
-              retentionTtlSec: 86400,
-            }).catch(() => {});
+            // Await the commit before completing the response so a fast replay
+            // cannot observe the lock still IN_PROGRESS.
+            return from(
+              commitIdempotencyResponse(client, redisKey, responsePayload, {
+                retentionTtlSec: 86400,
+                ownerToken,
+                requestHash,
+              }),
+            ).pipe(
+              map(() => responseBody),
+              catchError(() => of(responseBody)),
+            );
           }),
-          catchError((err) => {
-            releaseIdempotencyLock(client, redisKey).catch(() => {});
-            throw err;
-          }),
+          catchError((err) =>
+            from(
+              releaseIdempotencyLock(client, redisKey, { ownerToken }).catch(
+                () => false,
+              ),
+            ).pipe(switchMap(() => throwError(() => err))),
+          ),
         );
       }),
     );

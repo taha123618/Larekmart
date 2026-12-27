@@ -9,7 +9,7 @@ import { logger } from "../observability/metrics.js";
 import type { CartResponseType } from "@repo/types";
 import { Cart } from "@repo/cart-db";
 import { withClusterLock } from "@repo/redis";
-import { redis } from "../utils/redis.js";
+import { stateRedis } from "../utils/redis.js";
 
 import { CartMergeConflictError } from "../errors.js";
 
@@ -274,15 +274,16 @@ export class MergeService {
     userId: string,
     guestToken: string,
   ): Promise<CartResponseType> {
-    const lockKey = redis.keys.simple(`lock:merge:${userId}`);
+    const lockKey = stateRedis.keys.simple(`lock:merge:${userId}`);
     const workerId = `merge:${userId}:${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
     const isRedisAvailable =
-      redis.client.status === "ready" || redis.client.status === "connect";
+      stateRedis.client.status === "ready" ||
+      stateRedis.client.status === "connect";
 
     if (isRedisAvailable) {
       const result = await withClusterLock(
-        redis.client,
+        stateRedis.client,
         lockKey,
         workerId,
         () => this.runMergeTransactionOrFallback(userId, guestToken),

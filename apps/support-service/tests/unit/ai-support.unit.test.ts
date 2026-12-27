@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { AiSupportService } from "../../src/modules/ai/ai-support.service.js";
+import { SUPPORT_PROMPT_VERSION } from "../../src/modules/ai/prompts.js";
 
 async function runTests() {
   console.log("==================================================");
@@ -8,7 +9,7 @@ async function runTests() {
 
   const service = new AiSupportService();
 
-  console.log("\n[1. Intent Matching & Action Guidance]");
+  console.log("\n[1. Intent Matching & Action Guidance (Deterministic KB)]");
   {
     // Order tracking
     const resTracking = await service.answerQuestion({
@@ -17,6 +18,16 @@ async function runTests() {
     assert.equal(resTracking.intent, "ORDER_TRACKING");
     assert.equal(resTracking.suggestedAction, "TRACK_ORDER");
     assert.ok(resTracking.confidence >= 0.7);
+    assert.equal(resTracking.confidence, 0.98);
+    assert.equal(resTracking.provider, "knowledge_base");
+    assert.equal(resTracking.model, "deterministic-kb");
+    assert.equal(resTracking.degraded, false);
+    assert.equal(resTracking.cached, false);
+    assert.equal(resTracking.promptVersion, SUPPORT_PROMPT_VERSION);
+    assert.ok(resTracking.conversationId);
+    assert.ok(
+      Array.isArray(resTracking.sources) && resTracking.sources.length > 0,
+    );
     console.log("  ✓ Order tracking intent detected with TRACK_ORDER action");
 
     // Return policy
@@ -25,6 +36,7 @@ async function runTests() {
     });
     assert.equal(resReturn.intent, "RETURN_POLICY");
     assert.equal(resReturn.suggestedAction, "REQUEST_RETURN");
+    assert.equal(resReturn.confidence, 0.98);
     console.log("  ✓ Return policy intent detected with REQUEST_RETURN action");
 
     // Shipping inquiry
@@ -32,6 +44,8 @@ async function runTests() {
       message: "How long does shipping take with TCS delivery?",
     });
     assert.equal(resShipping.intent, "SHIPPING_INQUIRY");
+    assert.equal(resShipping.confidence, 0.98);
+    assert.ok(resShipping.sources?.includes("Larekmart Shipping Policy v2"));
     console.log("  ✓ Shipping inquiry intent detected with carrier references");
 
     // Payment methods
@@ -40,6 +54,7 @@ async function runTests() {
     });
     assert.equal(resPayment.intent, "PAYMENT_METHODS");
     assert.equal(resPayment.suggestedAction, "VIEW_CART");
+    assert.equal(resPayment.confidence, 0.98);
     console.log("  ✓ Payment methods intent detected with VIEW_CART action");
 
     // Seller onboarding
@@ -47,6 +62,7 @@ async function runTests() {
       message: "How do I become a merchant and complete KYB onboarding?",
     });
     assert.equal(resSeller.intent, "SELLER_ONBOARDING");
+    assert.equal(resSeller.confidence, 0.98);
     console.log("  ✓ Seller onboarding intent detected with KYB guidance");
   }
 
@@ -58,22 +74,27 @@ async function runTests() {
     assert.equal(resGeneral.intent, "GENERAL_HELP");
     assert.equal(resGeneral.suggestedAction, "OPEN_TICKET");
     assert.equal(resGeneral.canEscalate, true);
+    assert.equal(resGeneral.confidence, 0.5);
+    assert.equal(resGeneral.provider, "knowledge_base");
     assert.ok(resGeneral.answer.includes("escalate"));
     console.log(
       "  ✓ Unmatched question falls back to GENERAL_HELP with OPEN_TICKET escalation",
     );
   }
 
-  console.log("\n[3. Metrics Aggregation & Recent Inquiries]");
+  console.log("\n[3. Metrics Aggregation & Recent Inquiries (zero-seeded)]");
   {
     const metrics = service.getMetrics();
-    // Service starts with 142 initial inquiries, plus 6 processed in test = 148
-    assert.equal(metrics.totalInquiries, 148);
-    assert.equal(metrics.escalatedToTicket, 25);
-    assert.equal(metrics.autoResolved, 123);
-    assert.ok(metrics.autoResolutionRate > 80);
-    assert.ok(metrics.averageConfidence > 0.7);
-    assert.ok(metrics.recentInquiries.length >= 9);
+    // Metrics start at zero; exactly the 6 inquiries above have been processed.
+    assert.equal(metrics.totalInquiries, 6);
+    assert.equal(metrics.autoResolved, 5);
+    assert.equal(metrics.escalatedToTicket, 1);
+    assert.equal(metrics.autoResolutionRate, 83);
+    assert.equal(metrics.averageConfidence, 0.9);
+    assert.equal(metrics.totalTokens, 0);
+    assert.equal(metrics.estimatedCostUsd, 0);
+    assert.equal(metrics.providerBreakdown.knowledge_base, 6);
+    assert.equal(metrics.recentInquiries.length, 6);
     assert.equal(
       metrics.recentInquiries[0].query,
       "What is the meaning of life?",
@@ -87,10 +108,19 @@ async function runTests() {
   {
     const mlops = service.getMlopsStatus();
     assert.equal(mlops.service, "support-service");
-    assert.equal(mlops.modelVersion, "larekmart-support-kb-v2.1");
+    assert.equal(mlops.modelVersion, "larekmart-support-kb-v3.0");
+    assert.equal(mlops.promptVersion, SUPPORT_PROMPT_VERSION);
+    assert.equal(mlops.baselineConfidence, 0.85);
+    assert.equal(mlops.currentAverageConfidence, 0.9);
+    assert.equal(mlops.confidenceDriftDelta, 0.05);
+    assert.equal(mlops.fallbackRate, 0.167);
     assert.equal(mlops.driftStatus, "OK");
-    assert.equal(mlops.totalInferences, 148);
+    assert.equal(mlops.totalInferences, 6);
     assert.ok(mlops.averageLatencyMs >= 0);
+    assert.deepEqual(mlops.activeProviders, []);
+    assert.equal(mlops.totalTokens, 0);
+    assert.equal(mlops.estimatedCostUsd, 0);
+    assert.equal(mlops.cacheHits, 0);
     console.log(
       "  ✓ MLOps status reports modelVersion, driftStatus, fallbackRate, and averageLatencyMs",
     );

@@ -108,3 +108,39 @@ async def test_fraud_service_replay_detection_and_block_expiration() -> None:
     assert fraud_service.expire_replay_block("ORDER", "order", "ord_replay_001") is True
     after_expire = await fraud_service.assess_risk(req)
     assert "R_REPLAY_DUPLICATE_DETECTED" not in after_expire.triggeredRules
+
+
+@pytest.mark.asyncio
+async def test_distributed_replay_guard_catches_cross_pod_replays(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two independent pod instances sharing State Redis must catch cross-pod replays."""
+    from app.redis.replay import DistributedReplayGuard
+
+    shared_store: dict[str, str] = {}
+
+    class FakeStateRedis:
+        async def set(self, key: str, value: str, ex: int | None = None, nx: bool = False):
+            if nx and key in shared_store:
+                return None
+            shared_store[key] = value
+            return True
+
+        async def delete(self, key: str) -> int:
+            return 1 if shared_store.pop(key, None) is not None else 0
+
+    fake_redis = FakeStateRedis()
+
+    async def _fake_get_state_redis():
+        return fake_redis
+
+    monkeypatch.setattr("app.redis.replay.get_state_redis", _fake_get_state_redis)
+
+    pod_a = DistributedReplayGuard(fallback_filter=CuckooFilter(num_buckets=16, bucket_size=4))
+    pod_b = DistributedReplayGuard(fallback_filter=CuckooFilter(num_buckets=16, bucket_size=4))
+
+    assert await pod_a.check_and_record("ORDER:order:ord_xpod_42") is False
+    # Pod B has an empty local CuckooFilter, yet catches the replay via State Redis
+    assert await pod_b.check_and_record("ORDER:order:ord_xpod_42") is True
+    assert await pod_b.clear_async("ORDER:order:ord_xpod_42") is True
+    assert await pod_b.check_and_record("ORDER:order:ord_xpod_42") is False

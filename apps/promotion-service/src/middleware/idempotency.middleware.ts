@@ -3,8 +3,10 @@ import {
   acquireIdempotencyLock,
   commitIdempotencyResponse,
   releaseIdempotencyLock,
+  computeRequestHash,
+  isRedisClientUsable,
 } from "@repo/redis";
-import { redis } from "../utils/redis.js";
+import { stateRedis } from "../utils/redis.js";
 import { logger } from "../observability/metrics.js";
 
 /**
@@ -18,32 +20,39 @@ export const idempotencyMiddleware = createMiddleware(async (c, next) => {
     return next();
   }
 
-  // Gracefully pass through if Redis is disconnected
-  if (redis.client.status !== "ready" && redis.client.status !== "connect") {
+  // Gracefully pass through if State Redis is disconnected
+  if (!isRedisClientUsable(stateRedis.client)) {
     return next();
   }
 
   const userId =
     (c.get as any)("userId") || (c.get as any)("guestId") || "anonymous";
-  const idempotencyKey = redis.keys.simple(
+  const idempotencyKey = stateRedis.keys.simple(
     `idempotency:${userId}:${rawKey.trim()}`,
   );
+  let requestBody: unknown = {};
+  try {
+    requestBody = await c.req.json();
+  } catch {
+    requestBody = {};
+  }
+  const requestHash = computeRequestHash(requestBody);
 
   try {
     const lockResult = await acquireIdempotencyLock(
-      redis.client,
+      stateRedis.client,
       idempotencyKey,
       {
         lockTtlMs: 10000,
         retentionTtlSec: 86400,
+        requestHash,
       },
     );
 
     if (lockResult.status === "conflict") {
       return c.json(
         {
-          message:
-            "A mutation with this Idempotency-Key is currently in-flight",
+          message: lockResult.message,
         },
         409,
       );
@@ -68,6 +77,8 @@ export const idempotencyMiddleware = createMiddleware(async (c, next) => {
       return next();
     }
 
+    const ownerToken = lockResult.ownerToken;
+
     // Proceed with handler execution
     await next();
 
@@ -78,10 +89,15 @@ export const idempotencyMiddleware = createMiddleware(async (c, next) => {
         const clonedRes = c.res.clone();
         const body = await clonedRes.json().catch(() => null);
         if (body) {
-          await commitIdempotencyResponse(redis.client, idempotencyKey, {
-            statusCode: status,
-            body,
-          });
+          await commitIdempotencyResponse(
+            stateRedis.client,
+            idempotencyKey,
+            {
+              statusCode: status,
+              body,
+            },
+            { ownerToken, requestHash },
+          );
         }
       } catch (err) {
         logger.error("Failed to commit idempotency response", err as Error, {
@@ -89,9 +105,9 @@ export const idempotencyMiddleware = createMiddleware(async (c, next) => {
         });
       }
     } else {
-      await releaseIdempotencyLock(redis.client, idempotencyKey).catch(
-        () => {},
-      );
+      await releaseIdempotencyLock(stateRedis.client, idempotencyKey, {
+        ownerToken,
+      }).catch(() => { });
     }
   } catch (err) {
     logger.error(

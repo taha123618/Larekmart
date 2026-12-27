@@ -1,0 +1,26 @@
+# Placeholder cell routing table. Each overlay patches `data.routing-table.json`
+# with the concrete cell topology for its region. The gateway mounts this
+# ConfigMap read-only and resolves CELL_ROUTING_TABLE_PATH at startup.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cell-routing-table
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: cell-routing
+data:
+  routing-table.json: |
+    {
+      "version": 1,
+      "defaultCell": "cell-a",
+      "cells": [
+        {
+          "id": "cell-a",
+          "region": "us-east-1",
+          "status": "active",
+          "weight": 1
+        }
+      ],
+      "assignments": {}
+    }

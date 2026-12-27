@@ -147,111 +147,106 @@ const EditUser = ({
         )}
 
         <Form {...form}>
-              <form
-                onSubmit={form.handleSubmit(onSubmit)}
-                className="space-y-6"
-              >
-                <FormField
-                  control={form.control}
-                  name="fullName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Full Name</FormLabel>
-                      <FormControl>
-                        <Input {...field} disabled />
-                      </FormControl>
-                      <FormDescription>Customer name</FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+            <FormField
+              control={form.control}
+              name="fullName"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Full Name</FormLabel>
+                  <FormControl>
+                    <Input {...field} disabled />
+                  </FormControl>
+                  <FormDescription>Customer name</FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-                <FormField
-                  control={form.control}
-                  name="email"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Email</FormLabel>
-                      <FormControl>
-                        <Input {...field} disabled />
-                      </FormControl>
-                      <FormDescription>
-                        Verified primary email address
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+            <FormField
+              control={form.control}
+              name="email"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Email</FormLabel>
+                  <FormControl>
+                    <Input {...field} disabled />
+                  </FormControl>
+                  <FormDescription>
+                    Verified primary email address
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-                <FormField
-                  control={form.control}
-                  name="status"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>
-                        Account Status (User Service Domain)
-                      </FormLabel>
-                      <Select
-                        onValueChange={field.onChange}
-                        defaultValue={field.value}
-                      >
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select status" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="ACTIVE">
-                            ACTIVE (Normal customer access)
-                          </SelectItem>
-                          <SelectItem value="SUSPENDED">
-                            SUSPENDED (Restricted access)
-                          </SelectItem>
-                          <SelectItem value="DEACTIVATED">
-                            DEACTIVATED (Account closed)
-                          </SelectItem>
-                          <SelectItem value="PENDING_VERIFICATION">
-                            PENDING_VERIFICATION
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormDescription>
-                        Directly controls customer status in user-service
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+            <FormField
+              control={form.control}
+              name="status"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Account Status (User Service Domain)</FormLabel>
+                  <Select
+                    onValueChange={field.onChange}
+                    defaultValue={field.value}
+                  >
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select status" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value="ACTIVE">
+                        ACTIVE (Normal customer access)
+                      </SelectItem>
+                      <SelectItem value="SUSPENDED">
+                        SUSPENDED (Restricted access)
+                      </SelectItem>
+                      <SelectItem value="DEACTIVATED">
+                        DEACTIVATED (Account closed)
+                      </SelectItem>
+                      <SelectItem value="PENDING_VERIFICATION">
+                        PENDING_VERIFICATION
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <FormDescription>
+                    Directly controls customer status in user-service
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-                <FormField
-                  control={form.control}
-                  name="isSeller"
-                  render={({ field }) => (
-                    <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-sm">
-                      <div className="space-y-0.5">
-                        <FormLabel>Seller Privilege (isSeller)</FormLabel>
-                        <FormDescription>
-                          Controls isSeller flag in database to enable or
-                          disable seller access
-                        </FormDescription>
-                      </div>
-                      <FormControl>
-                        <Checkbox
-                          checked={field.value}
-                          onCheckedChange={field.onChange}
-                        />
-                      </FormControl>
-                    </FormItem>
-                  )}
-                />
+            <FormField
+              control={form.control}
+              name="isSeller"
+              render={({ field }) => (
+                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-sm">
+                  <div className="space-y-0.5">
+                    <FormLabel>Seller Privilege (isSeller)</FormLabel>
+                    <FormDescription>
+                      Controls isSeller flag in database to enable or disable
+                      seller access
+                    </FormDescription>
+                  </div>
+                  <FormControl>
+                    <Checkbox
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
 
-              <Button type="submit" disabled={loading} className="w-full">
-                {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                Save Status
-              </Button>
-            </form>
-          </Form>
-        </div>
+            <Button type="submit" disabled={loading} className="w-full">
+              {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Save Status
+            </Button>
+          </form>
+        </Form>
+      </div>
     </SheetContent>
   );
 };

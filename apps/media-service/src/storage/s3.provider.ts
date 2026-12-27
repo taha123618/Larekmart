@@ -41,6 +41,7 @@ export class S3StorageProvider implements ObjectStorage {
       region: options.region,
       endpoint: options.endpoint,
       forcePathStyle: options.forcePathStyle,
+      maxAttempts: 3,
       credentials: {
         accessKeyId: options.accessKeyId,
         secretAccessKey: options.secretAccessKey,
@@ -106,6 +107,7 @@ export class S3StorageProvider implements ObjectStorage {
       try {
         const response = await this.client.send(
           new HeadObjectCommand({ Bucket: bucket, Key: key }),
+          { abortSignal: AbortSignal.timeout(15_000) },
         );
         return {
           exists: true,
@@ -129,6 +131,7 @@ export class S3StorageProvider implements ObjectStorage {
     await this.withMetrics("delete_object", () =>
       this.client.send(
         new DeleteObjectCommand({ Bucket: this.bucket, Key: key }),
+        { abortSignal: AbortSignal.timeout(15_000) },
       ),
     );
   }
@@ -137,6 +140,7 @@ export class S3StorageProvider implements ObjectStorage {
     return this.withMetrics("get_object", async () => {
       const response = await this.client.send(
         new GetObjectCommand({ Bucket: bucket, Key: key }),
+        { abortSignal: AbortSignal.timeout(30_000) },
       );
       const bytes = await response.Body?.transformToByteArray();
       if (!bytes) throw new StorageError("Empty object body");
@@ -158,13 +162,16 @@ export class S3StorageProvider implements ObjectStorage {
           Body: body,
           ContentType: contentType,
         }),
+        { abortSignal: AbortSignal.timeout(30_000) },
       ),
     );
   }
 
   async checkConnectivity(): Promise<boolean> {
     try {
-      await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
+      await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }), {
+        abortSignal: AbortSignal.timeout(5_000),
+      });
       return true;
     } catch {
       return false;

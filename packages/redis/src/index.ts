@@ -44,6 +44,13 @@ export {
   closeRedisClient,
   closeAllRedisClients,
   checkRedisConnection,
+  isClusterClient,
+  isRedisClientUsable,
+  asRedisEventSource,
+  parseRedisSentinelUrls,
+  parseRedisClusterNodes,
+  resolveCacheRedisConfig,
+  resolveStateRedisConfig,
 } from "./client.js";
 
 // Rate limiting
@@ -90,7 +97,11 @@ export {
   acquireIdempotencyLock,
   commitIdempotencyResponse,
   releaseIdempotencyLock,
+  renewIdempotencyLease,
+  startIdempotencyLeaseRenewal,
   claimEventIdempotency,
+  computeRequestHash,
+  IdempotencyLeaseLostError,
   DEFAULT_LOCK_TTL_MS,
   DEFAULT_RETENTION_TTL_SEC,
 } from "./idempotency.js";
@@ -100,6 +111,8 @@ export type {
   StoredIdempotencyRecord,
   AcquireLockResult,
   IdempotencyOptions,
+  LeaseRenewalOptions,
+  LeaseRenewalHandle,
 } from "./idempotency.js";
 
 // Distributed cluster lock & Redlock consensus
@@ -172,10 +185,20 @@ export type {
   CuckooFilterOptions,
 } from "./probabilistic.js";
 
+// Bounded state-backed stores (FIFO/LRU cap + optional Redis-state Hash/List persistence)
+export { BoundedStateMap, BoundedStateList } from "./state-store.js";
+export type {
+  BoundedStateMapOptions,
+  BoundedStateListOptions,
+} from "./state-store.js";
+
 // Shared types
 export type {
+  RedisClient,
   RedisClientConfig,
+  RedisEventSource,
   RedisLogger,
+  RedisSentinelNode,
   RateLimitOptions,
   RateLimitResult,
 } from "./types.js";
@@ -184,4 +207,4 @@ export type {
  * The underlying ioredis client type, re-exported so consumers never need
  * `ioredis` in their own `package.json` just to annotate a variable.
  */
-export type { Redis } from "ioredis";
+export type { Cluster, Redis } from "ioredis";

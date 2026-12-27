@@ -6,7 +6,6 @@ from app.consumers.interaction_consumer import process_interaction_event
 from app.consumers.order_consumer import process_order_event
 from app.consumers.product_consumer import process_product_event
 from app.consumers.review_consumer import process_review_event
-from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.services.trending_service import get_trending_sketch
 
@@ -59,8 +58,6 @@ async def handle_review_event(topic: str, payload: dict[str, Any]) -> None:
 def register_all_consumers() -> None:
     """Registers topic handlers with the global kafka manager."""
     from app.messaging.kafka import kafka_manager
-
-    settings = get_settings()
 
     # Product topics
     kafka_manager.register_handler("product.created", handle_product_event)

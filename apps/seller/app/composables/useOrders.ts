@@ -16,16 +16,24 @@ export function useOrders(params: MaybeRef<OrderListParams> = {}) {
   const p = computed(() => unref(params));
 
   return useQuery({
-    queryKey: computed(() => ["seller-orders", sellerStore.activeSellerId, p.value]),
+    queryKey: computed(() => [
+      "seller-orders",
+      sellerStore.activeSellerId,
+      p.value,
+    ]),
     queryFn: () =>
-      apiFetch<PaginatedResponse<SellerOrder> | SellerOrder[]>("/api/v1/seller-orders", {
-        query: {
-          sellerId: p.value.sellerId ?? sellerStore.activeSellerId ?? undefined,
-          page: p.value.page ?? 1,
-          limit: p.value.limit ?? 20,
-          status: p.value.status,
+      apiFetch<PaginatedResponse<SellerOrder> | SellerOrder[]>(
+        "/api/v1/seller-orders",
+        {
+          query: {
+            sellerId:
+              p.value.sellerId ?? sellerStore.activeSellerId ?? undefined,
+            page: p.value.page ?? 1,
+            limit: p.value.limit ?? 20,
+            status: p.value.status,
+          },
         },
-      }),
+      ),
   });
 }
 

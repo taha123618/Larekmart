@@ -69,7 +69,8 @@ export class TaxCategoryRepository {
           .where(eq(taxCategories.isActive, true));
       }
       return await db.select().from(taxCategories);
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       let results = Array.from(this.inMemoryCategories.values());
       if (activeOnly) {
         results = results.filter((c) => c.isActive);
@@ -87,7 +88,8 @@ export class TaxCategoryRepository {
         .where(eq(taxCategories.id, id))
         .limit(1);
       return rows[0];
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       return Array.from(this.inMemoryCategories.values()).find(
         (c) => c.id === id,
       );
@@ -104,7 +106,8 @@ export class TaxCategoryRepository {
         .where(eq(taxCategories.code, normalized))
         .limit(1);
       return rows[0];
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       return this.inMemoryCategories.get(normalized);
     }
   }
@@ -118,7 +121,8 @@ export class TaxCategoryRepository {
         .select()
         .from(taxCategories)
         .where(inArray(taxCategories.code, normalized));
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       return normalized
         .map((c) => this.inMemoryCategories.get(c))
         .filter((c): c is TaxCategory => !!c);
@@ -141,7 +145,8 @@ export class TaxCategoryRepository {
       await db.insert(taxCategories).values(record);
       const created = await this.findById(data.id);
       if (created) return created;
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV === "production") throw err;
       // Fallback
     }
 

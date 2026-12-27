@@ -1,4 +1,5 @@
 import { producer } from "../../utils/kafka.js";
+import { enqueueTaxOutboxEvent } from "../../outbox/outbox.js";
 import type {
   TaxCalculationCompletedEventPayload,
   TaxCalculationFailedEventPayload,
@@ -22,15 +23,33 @@ export class TaxEventProducer {
 
   private async send(topic: string, payload: object): Promise<void> {
     try {
-      if (!this.connected) {
-        await this.connect();
-      }
-      await producer.send(topic, { value: payload });
+      await enqueueTaxOutboxEvent({
+        topic,
+        payload: payload as Record<string, unknown>,
+      });
     } catch (err) {
+      if (process.env.NODE_ENV === "production") {
+        console.error(
+          `[Kafka] Failed to enqueue event for topic '${topic}':`,
+          err,
+        );
+        throw err;
+      }
       console.warn(
-        `[Kafka] Warning: Failed to publish event to topic '${topic}':`,
+        `[Kafka] Warning: Outbox unavailable for topic '${topic}', falling back to direct publish:`,
         err,
       );
+      try {
+        if (!this.connected) {
+          await this.connect();
+        }
+        await producer.send(topic, { value: payload });
+      } catch (sendErr) {
+        console.warn(
+          `[Kafka] Warning: Failed to publish event to topic '${topic}':`,
+          sendErr,
+        );
+      }
     }
   }
 

@@ -1,0 +1,216 @@
+{
+  "schemaVersion": "1.0.0",
+  "description": "Canonical cross-language Kafka event contract fixtures validated in CI across Node.js (@repo/kafka + @repo/types), Go (notification-service, analytic-service), and Python (fraud-service, recommendation-service).",
+  "events": {
+    "order.created": {
+      "schemaId": 101,
+      "payload": {
+        "orderId": "ord_contract_001",
+        "userId": "user_contract_001",
+        "email": "buyer@larekmart.test",
+        "amount": 25000,
+        "taxAmount": 2500,
+        "taxCalculationId": "tax_calc_001",
+        "reservationId": "res_contract_001",
+        "paymentSessionId": "cs_contract_001",
+        "currency": "PKR",
+        "status": "pending_confirmation",
+        "paymentMethod": "card",
+        "isCod": false,
+        "deviceFingerprint": "fp_contract_abc123",
+        "products": [
+          {
+            "productId": 42,
+            "name": "Wireless Headphones",
+            "quantity": 1,
+            "price": 22500
+          }
+        ],
+        "createdAt": "2026-12-15T12:00:00.000Z"
+      }
+    },
+    "order.confirmed": {
+      "schemaId": 102,
+      "payload": {
+        "orderId": "ord_contract_001",
+        "userId": "user_contract_001",
+        "email": "buyer@larekmart.test",
+        "paymentSessionId": "cs_contract_001",
+        "reservationId": "res_contract_001",
+        "amount": 25000,
+        "products": [
+          {
+            "productId": 42,
+            "name": "Wireless Headphones",
+            "quantity": 1,
+            "price": 22500
+          }
+        ],
+        "confirmedAt": "2026-12-15T12:00:02.000Z"
+      }
+    },
+    "order.cancelled": {
+      "schemaId": 103,
+      "payload": {
+        "orderId": "ord_contract_002",
+        "userId": "user_contract_001",
+        "reason": "INVENTORY_TIMEOUT",
+        "paymentSessionId": "cs_contract_002",
+        "reservationId": "res_contract_002",
+        "cancelledAt": "2026-12-15T12:01:00.000Z"
+      }
+    },
+    "payment.successful": {
+      "schemaId": 104,
+      "payload": {
+        "sessionId": "cs_contract_001",
+        "referenceId": "ref_contract_001",
+        "reservationId": "res_contract_001",
+        "orderId": "ord_contract_001",
+        "paymentIntentId": "pi_contract_001",
+        "amount": 25000,
+        "currency": "PKR",
+        "userId": "user_contract_001",
+        "email": "buyer@larekmart.test",
+        "status": "success",
+        "paymentMethod": "card",
+        "deviceFingerprint": "fp_contract_abc123",
+        "products": [
+          {
+            "productId": 42,
+            "name": "Wireless Headphones",
+            "quantity": 1,
+            "price": 22500
+          }
+        ],
+        "timestamp": "2026-12-15T12:00:00.000Z"
+      }
+    },
+    "payment.failed": {
+      "schemaId": 105,
+      "payload": {
+        "userId": "user_contract_001",
+        "sessionId": "cs_failed_001",
+        "referenceId": "ref_failed_001",
+        "amount": 15000,
+        "error": "card_declined",
+        "message": "Insufficient funds",
+        "timestamp": "2026-12-15T12:00:00.000Z"
+      }
+    },
+    "inventory.stock.sold": {
+      "schemaId": 106,
+      "payload": {
+        "inventoryItemId": "inv_001",
+        "productId": 42,
+        "variantId": "var_42_blk",
+        "warehouseId": "wh_khi_01",
+        "quantity": 1,
+        "availableQuantity": 19,
+        "reservedQuantity": 0,
+        "soldQuantity": 1,
+        "status": "SOLD",
+        "reservationId": "res_contract_001",
+        "referenceType": "ORDER",
+        "referenceId": "ord_contract_001",
+        "occurredAt": "2026-12-15T12:00:01.000Z"
+      }
+    },
+    "payout.scheduled": {
+      "schemaId": 107,
+      "payload": {
+        "payoutId": "po_contract_001",
+        "payoutNumber": "PO-2026-0001",
+        "sellerId": "seller_contract_001",
+        "batchId": "batch_2026_12",
+        "amount": 18500,
+        "netAmount": 17500,
+        "currency": "PKR",
+        "idempotencyKey": "idemp_po_001",
+        "timestamp": "2026-12-15T12:05:00.000Z"
+      }
+    },
+    "payout.completed": {
+      "schemaId": 108,
+      "payload": {
+        "payoutId": "po_contract_001",
+        "payoutNumber": "PO-2026-0001",
+        "sellerId": "seller_contract_001",
+        "providerReference": "tr_stripe_001",
+        "amount": 17500,
+        "currency": "PKR",
+        "settledAt": "2026-12-15T12:10:00.000Z",
+        "timestamp": "2026-12-15T12:10:00.000Z"
+      }
+    },
+    "commission.calculated": {
+      "schemaId": 109,
+      "payload": {
+        "calculationId": "comm_contract_001",
+        "orderId": "ord_contract_001",
+        "sellerId": "seller_contract_001",
+        "totalCommission": 2500,
+        "netVendorPayout": 22500,
+        "currency": "PKR",
+        "timestamp": "2026-12-15T12:00:03.000Z"
+      }
+    },
+    "notification.dispatch": {
+      "schemaId": 110,
+      "payload": {
+        "type": "order_update",
+        "title": "Order Confirmed",
+        "body": "Your order ord_contract_001 is confirmed.",
+        "userId": "user_contract_001",
+        "metadata": {
+          "orderId": "ord_contract_001"
+        },
+        "timestamp": "2026-12-15T12:00:04.000Z"
+      }
+    },
+    "email.dispatch": {
+      "schemaId": 111,
+      "payload": {
+        "recipient": "buyer@larekmart.test",
+        "subject": "Order Confirmation - Larekmart",
+        "body": "Thank you for your order ord_contract_001.",
+        "template": "order-confirmed",
+        "timestamp": "2026-12-15T12:00:04.000Z"
+      }
+    },
+    "user.registered": {
+      "schemaId": 112,
+      "payload": {
+        "userId": "user_contract_002",
+        "email": "newuser@larekmart.test",
+        "username": "newuser",
+        "firstName": "Amina",
+        "timestamp": "2026-12-15T12:00:00.000Z"
+      }
+    },
+    "product.created": {
+      "schemaId": 113,
+      "payload": {
+        "id": 42,
+        "name": "Wireless Headphones",
+        "price": 22500,
+        "description": "Active noise-cancelling studio headphones",
+        "shortDescription": "ANC Studio Headphones",
+        "categorySlug": "audio",
+        "sizes": ["one-size"],
+        "colors": ["black", "silver"]
+      }
+    },
+    "product.viewed": {
+      "schemaId": 114,
+      "payload": {
+        "productId": 42,
+        "userId": "user_contract_001",
+        "visitorId": "vis_contract_001",
+        "sessionId": "sess_contract_001",
+        "entityType": "product",
+        "timestamp": "2026-12-15T11:55:00.000Z"
+      }
+    }
+  }
+}

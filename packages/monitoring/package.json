@@ -4,7 +4,7 @@
   "main": "src/index.ts",
   "type": "module",
   "scripts": {
-    "test": "tsx tests/canary-prober.test.ts && tsx tests/tracing-hooks.test.ts",
+    "test": "tsx tests/canary-prober.test.ts && tsx tests/tracing-hooks.test.ts && tsx tests/metrics-cardinality.test.ts && tsx tests/logger-redaction.test.ts",
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
@@ -12,7 +12,7 @@
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "^24.3.1",
+    "@types/node": "^24.5.2",
     "tsx": "^4.20.5"
   },
   "exports": {

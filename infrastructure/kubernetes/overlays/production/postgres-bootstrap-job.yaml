@@ -1,0 +1,106 @@
+# =============================================================================
+# Production PostgreSQL service database bootstrap
+#
+# The in-cluster Postgres StatefulSet runs
+# docker/postgres/init-multiple-databases.sh on first boot to create the 20
+# per-service databases (and pgvector on recommendation_db). RDS only creates
+# the single `larekmart_main` database, so this idempotent Job provisions the
+# rest once the writer endpoint is reachable.
+#
+# Safe to re-run on every sync: each database is created only when missing and
+# the pgvector extension step is best-effort.
+# =============================================================================
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: postgres-bootstrap
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: postgres-bootstrap
+    app.kubernetes.io/component: database-bootstrap
+    app.kubernetes.io/part-of: larekmart
+spec:
+  backoffLimit: 12
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres-bootstrap
+        app.kubernetes.io/component: database-bootstrap
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: psql
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+              DATABASES="product_db catalog_db shipping_db notification_db recommendation_db user_db media_db review_db wishlist_db promotion_db vendor_db seller_db commission_db payment_db fraud_db support_db chat_db analytics_db order_db cart_db"
+              for db in $DATABASES; do
+                exists="$(psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$db'")"
+                if [ "$exists" != "1" ]; then
+                  echo "creating database $db"
+                  psql -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"$db\""
+                else
+                  echo "database $db already exists"
+                fi
+              done
+              psql -d recommendation_db -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector" \
+                || echo "WARN: pgvector extension unavailable on this RDS instance; enable it before using embeddings"
+          env:
+            - name: PGHOST
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: POSTGRES_HOST
+            - name: PGPORT
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: POSTGRES_PORT
+            - name: PGUSER
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: POSTGRES_USER
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: larekmart-secrets
+                  key: POSTGRES_PASSWORD
+            - name: PGSSLMODE
+              value: "require"
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi

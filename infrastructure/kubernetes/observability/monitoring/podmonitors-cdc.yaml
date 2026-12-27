@@ -1,0 +1,59 @@
+# Debezium CDC servers expose Quarkus metrics on /q/metrics (container port 8080
+# named `http`) and have no Service, so they are scraped through a PodMonitor.
+# jobLabel app.kubernetes.io/name yields job="debezium-inventory" /
+# job="debezium-payout", matching the `up{job=~"debezium.*"}` alert.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: debezium-inventory
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: debezium-inventory
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: debezium-inventory
+  podMetricsEndpoints:
+    - port: http
+      path: /q/metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+          targetLabel: service
+        - sourceLabels: [__meta_kubernetes_namespace]
+          targetLabel: namespace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: debezium-payout
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: debezium-payout
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - larekmart
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: debezium-payout
+  podMetricsEndpoints:
+    - port: http
+      path: /q/metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+          targetLabel: service
+        - sourceLabels: [__meta_kubernetes_namespace]
+          targetLabel: namespace

@@ -9,13 +9,68 @@
  * storage — binaries never traverse media-service's API).
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const MEDIA_BASE = getApiGatewayUrl();
-
+const MAX_MEDIA_CACHE_ENTRIES = 2_000;
 const cache = new Map<string, string | null>();
 
-/** Batch-resolves media references; results are memoized for the session. */
+function setMediaCache(ref: string, url: string | null): void {
+  if (cache.has(ref)) {
+    cache.delete(ref);
+  } else if (cache.size >= MAX_MEDIA_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(ref, url);
+}
+
+// Micro-batch coalescer: collapses concurrent <MediaImage> mounts within 16ms into one POST
+let pendingIds = new Set<string>();
+let pendingResolvers: Array<() => void> = [];
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleBatchFlush(): Promise<void> {
+  return new Promise((resolve) => {
+    pendingResolvers.push(resolve);
+    if (flushTimer !== null) return;
+
+    flushTimer = setTimeout(async () => {
+      flushTimer = null;
+      const idsToFetch = Array.from(pendingIds);
+      const resolvers = pendingResolvers;
+      pendingIds = new Set<string>();
+      pendingResolvers = [];
+
+      if (idsToFetch.length > 0) {
+        try {
+          const res = await fetchWithTimeout(
+            `${getApiGatewayUrl()}/api/v1/media/resolve`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ ids: idsToFetch }),
+              signal: AbortSignal.timeout(8_000),
+            },
+          );
+          if (res.ok) {
+            const data: { items: Record<string, string | null> } =
+              await res.json();
+            for (const [ref, url] of Object.entries(data.items ?? {})) {
+              setMediaCache(ref, url);
+            }
+          }
+        } catch {
+          // media-service unavailable → fall through to cached/legacy values.
+        }
+      }
+
+      for (const done of resolvers) done();
+    }, 16);
+  });
+}
+
+/** Batch-resolves media references; concurrent calls coalesce and results memoize for the session. */
 export async function resolveMediaUrls(
   refs: string[],
 ): Promise<Record<string, string | null>> {
@@ -26,21 +81,8 @@ export async function resolveMediaUrls(
   );
 
   if (missing.length > 0) {
-    try {
-      const res = await fetch(`${MEDIA_BASE}/api/v1/media/resolve`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: missing }),
-      });
-      if (res.ok) {
-        const data: { items: Record<string, string | null> } = await res.json();
-        for (const [ref, url] of Object.entries(data.items ?? {})) {
-          cache.set(ref, url);
-        }
-      }
-    } catch {
-      // media-service unavailable → fall through to cached/legacy values.
-    }
+    for (const ref of missing) pendingIds.add(ref);
+    await scheduleBatchFlush();
   }
 
   const result: Record<string, string | null> = {};
@@ -73,22 +115,25 @@ export async function uploadAvatar(
 ): Promise<AvatarUploadResult> {
   const token = await getToken();
 
-  const createRes = await fetch(`${MEDIA_BASE}/api/v1/media/uploads`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+  const createRes = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/media/uploads`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        ownerType: "user",
+        ownerId,
+        filename: file.name,
+        contentType: file.type,
+        size: file.size,
+        category: "avatar",
+        visibility: "PUBLIC",
+      }),
     },
-    body: JSON.stringify({
-      ownerType: "user",
-      ownerId,
-      filename: file.name,
-      contentType: file.type,
-      size: file.size,
-      category: "avatar",
-      visibility: "PUBLIC",
-    }),
-  });
+  );
 
   if (!createRes.ok) {
     const detail = await createRes.json().catch(() => null);
@@ -100,7 +145,7 @@ export async function uploadAvatar(
     uploadUrl: string;
   };
 
-  const putRes = await fetch(session.uploadUrl, {
+  const putRes = await fetchWithTimeout(session.uploadUrl, {
     method: "PUT",
     body: file,
     headers: { "Content-Type": file.type },
@@ -109,8 +154,8 @@ export async function uploadAvatar(
     throw new Error("Direct upload to storage failed");
   }
 
-  const completeRes = await fetch(
-    `${MEDIA_BASE}/api/v1/media/${session.mediaId}/complete`,
+  const completeRes = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/media/${session.mediaId}/complete`,
     { method: "POST", headers: { Authorization: `Bearer ${token}` } },
   );
   if (!completeRes.ok) {
@@ -137,22 +182,25 @@ export async function uploadReviewPhoto(
 ): Promise<ReviewMediaUploadResult> {
   const token = await getToken();
 
-  const createRes = await fetch(`${MEDIA_BASE}/api/v1/media/uploads`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+  const createRes = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/media/uploads`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        ownerType: "review",
+        ownerId: productId,
+        filename: file.name,
+        contentType: file.type,
+        size: file.size,
+        category: "review_attachment",
+        visibility: "PUBLIC",
+      }),
     },
-    body: JSON.stringify({
-      ownerType: "review",
-      ownerId: productId,
-      filename: file.name,
-      contentType: file.type,
-      size: file.size,
-      category: "review_attachment",
-      visibility: "PUBLIC",
-    }),
-  });
+  );
 
   if (!createRes.ok) {
     const detail = await createRes.json().catch(() => null);
@@ -164,7 +212,7 @@ export async function uploadReviewPhoto(
     uploadUrl: string;
   };
 
-  const putRes = await fetch(session.uploadUrl, {
+  const putRes = await fetchWithTimeout(session.uploadUrl, {
     method: "PUT",
     body: file,
     headers: { "Content-Type": file.type },
@@ -173,8 +221,8 @@ export async function uploadReviewPhoto(
     throw new Error("Direct upload to storage failed");
   }
 
-  const completeRes = await fetch(
-    `${MEDIA_BASE}/api/v1/media/${session.mediaId}/complete`,
+  const completeRes = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/media/${session.mediaId}/complete`,
     { method: "POST", headers: { Authorization: `Bearer ${token}` } },
   );
   if (!completeRes.ok) {
@@ -184,7 +232,7 @@ export async function uploadReviewPhoto(
 
   return {
     mediaId: session.mediaId,
-    mediaUrl: `${MEDIA_BASE}/api/v1/media/${session.mediaId}`,
+    mediaUrl: `${getApiGatewayUrl()}/api/v1/media/${session.mediaId}`,
     mediaType: file.type,
   };
 }

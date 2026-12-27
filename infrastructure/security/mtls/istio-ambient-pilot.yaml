@@ -1,0 +1,37 @@
+# =============================================================================
+# Reference pilot — mTLS STRICT mode for a single cell (opt-in, not base-wired)
+#
+# Requires Istio ambient mode (ztunnel + istiod) installed in the cluster.
+# Pilot in cell-b per docs/adr/0008-zero-trust-workload-identity.md.
+# See docs/VAULT-DYNAMIC-SECRETS-AND-MTLS-EVALUATION.md § mTLS for the rollout.
+# =============================================================================
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: larekmart-strict-mtls-pilot
+  namespace: larekmart-cell-b
+  labels:
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/mtls-pilot: "true"
+spec:
+  mtls:
+    mode: STRICT
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: larekmart-allow-gateway-to-services-pilot
+  namespace: larekmart-cell-b
+  labels:
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/mtls-pilot: "true"
+spec:
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/larekmart-cell-b/sa/api-gateway"
+      to:
+        - operation:
+            methods: ["GET", "POST", "PUT", "PATCH", "DELETE"]

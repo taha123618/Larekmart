@@ -1,0 +1,126 @@
+# =============================================================================
+# Production data-plane wiring (hybrid: managed AWS for durable stores)
+#
+# In development/staging the base manifests run Postgres, Redis, OpenSearch and
+# MinIO in-cluster. In production those durable stores are the managed
+# resources provisioned by infrastructure/terraform/modules/database:
+#   - postgres-cluster  -> RDS writer endpoint
+#   - postgres-reader   -> RDS reader endpoint (used by POSTGRES_READ_*)
+#   - redis-master      -> ElastiCache primary endpoint
+#   - opensearch        -> managed OpenSearch domain
+#   - minio             -> AWS S3 (media-service S3_ENDPOINT)
+#
+# Replace the `replace-me` hostnames with the Terraform outputs listed in
+# infrastructure/terraform/README.md before syncing to a production cluster.
+# The in-cluster StatefulSets stay in Git (so dev/staging stay self-contained)
+# but are scaled to zero here. ClickHouse remains in-cluster.
+# =============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-cluster
+  namespace: larekmart
+spec:
+  $patch: replace
+  type: ExternalName
+  externalName: larekmart-postgres.replace-me.us-east-1.rds.amazonaws.com
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-replica
+  namespace: larekmart
+spec:
+  $patch: replace
+  type: ExternalName
+  externalName: larekmart-postgres-reader.replace-me.us-east-1.rds.amazonaws.com
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-master
+  namespace: larekmart
+spec:
+  $patch: replace
+  type: ExternalName
+  externalName: larekmart-redis.replace-me.use1.cache.amazonaws.com
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opensearch
+  namespace: larekmart
+spec:
+  $patch: replace
+  type: ExternalName
+  externalName: search-larekmart.replace-me.us-east-1.es.amazonaws.com
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio
+  namespace: larekmart
+spec:
+  $patch: replace
+  type: ExternalName
+  externalName: s3.us-east-1.amazonaws.com
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: larekmart-common-config
+  namespace: larekmart
+data:
+  MINIO_ENDPOINT: "https://s3.us-east-1.amazonaws.com"
+  POSTGRES_READ_HOST: "larekmart-postgres-reader.replace-me.us-east-1.rds.amazonaws.com"
+  POSTGRES_READ_REPLICA_HOST: "larekmart-postgres-reader.replace-me.us-east-1.rds.amazonaws.com"
+  # RDS master user is created by module.database (larekmart_admin), not the
+  # in-cluster `postgres` superuser. Keep in sync with `terraform output
+  # postgres_admin_username`.
+  POSTGRES_USER: "larekmart_admin"
+  # ElastiCache requires TLS in transit (transit_encryption_enabled = true) and
+  # its certificate matches the AWS endpoint hostname, so connect directly with
+  # rediss:// rather than through the redis-master Service alias.
+  REDIS_HOST: "larekmart-redis.replace-me.use1.cache.amazonaws.com"
+  REDIS_URL: "rediss://larekmart-redis.replace-me.use1.cache.amazonaws.com:6379"
+  REDIS_CACHE_URL: "rediss://larekmart-redis.replace-me.use1.cache.amazonaws.com:6379"
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres-cluster
+  namespace: larekmart
+spec:
+  replicas: 0
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres-read-replica
+  namespace: larekmart
+spec:
+  replicas: 0
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis-master
+  namespace: larekmart
+spec:
+  replicas: 0
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: opensearch
+  namespace: larekmart
+spec:
+  replicas: 0
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: minio
+  namespace: larekmart
+spec:
+  replicas: 0

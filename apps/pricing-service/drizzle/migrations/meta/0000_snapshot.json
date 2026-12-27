@@ -214,12 +214,8 @@
           "name": "price_history_product_price_id_product_prices_id_fk",
           "tableFrom": "price_history",
           "tableTo": "product_prices",
-          "columnsFrom": [
-            "product_price_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["product_price_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -382,9 +378,7 @@
         "price_lists_code_unique": {
           "name": "price_lists_code_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "code"
-          ]
+          "columns": ["code"]
         }
       },
       "policies": {},
@@ -505,9 +499,7 @@
         "price_quotes_quote_id_unique": {
           "name": "price_quotes_quote_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "quote_id"
-          ]
+          "columns": ["quote_id"]
         }
       },
       "policies": {},
@@ -688,12 +680,8 @@
           "name": "price_rules_price_list_id_price_lists_id_fk",
           "tableFrom": "price_rules",
           "tableTo": "price_lists",
-          "columnsFrom": [
-            "price_list_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["price_list_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -977,12 +965,8 @@
           "name": "product_prices_price_list_id_price_lists_id_fk",
           "tableFrom": "product_prices",
           "tableTo": "price_lists",
-          "columnsFrom": [
-            "price_list_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["price_list_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1105,12 +1089,8 @@
           "name": "variant_prices_product_price_id_product_prices_id_fk",
           "tableFrom": "variant_prices",
           "tableTo": "product_prices",
-          "columnsFrom": [
-            "product_price_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["product_price_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }

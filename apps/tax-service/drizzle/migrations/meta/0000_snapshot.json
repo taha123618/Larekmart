@@ -100,12 +100,8 @@
           "name": "tax_calculation_lines_calculation_id_tax_calculations_id_fk",
           "tableFrom": "tax_calculation_lines",
           "tableTo": "tax_calculations",
-          "columnsFrom": [
-            "calculation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["calculation_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -113,9 +109,7 @@
       "compositePrimaryKeys": {
         "tax_calculation_lines_id": {
           "name": "tax_calculation_lines_id",
-          "columns": [
-            "id"
-          ]
+          "columns": ["id"]
         }
       },
       "uniqueConstraints": {},
@@ -209,10 +203,7 @@
       "indexes": {
         "tax_calc_ref_idx": {
           "name": "tax_calc_ref_idx",
-          "columns": [
-            "reference_type",
-            "reference_id"
-          ],
+          "columns": ["reference_type", "reference_id"],
           "isUnique": false
         }
       },
@@ -220,9 +211,7 @@
       "compositePrimaryKeys": {
         "tax_calculations_id": {
           "name": "tax_calculations_id",
-          "columns": [
-            "id"
-          ]
+          "columns": ["id"]
         }
       },
       "uniqueConstraints": {},
@@ -290,17 +279,13 @@
       "compositePrimaryKeys": {
         "tax_categories_id": {
           "name": "tax_categories_id",
-          "columns": [
-            "id"
-          ]
+          "columns": ["id"]
         }
       },
       "uniqueConstraints": {
         "tax_categories_code_unique": {
           "name": "tax_categories_code_unique",
-          "columns": [
-            "code"
-          ]
+          "columns": ["code"]
         }
       },
       "checkConstraint": {}
@@ -389,12 +374,8 @@
           "name": "tax_exemptions_jurisdiction_id_tax_jurisdictions_id_fk",
           "tableFrom": "tax_exemptions",
           "tableTo": "tax_jurisdictions",
-          "columnsFrom": [
-            "jurisdiction_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["jurisdiction_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -402,9 +383,7 @@
       "compositePrimaryKeys": {
         "tax_exemptions_id": {
           "name": "tax_exemptions_id",
-          "columns": [
-            "id"
-          ]
+          "columns": ["id"]
         }
       },
       "uniqueConstraints": {},
@@ -484,11 +463,7 @@
       "indexes": {
         "tax_jur_geo_idx": {
           "name": "tax_jur_geo_idx",
-          "columns": [
-            "country_code",
-            "region_code",
-            "is_active"
-          ],
+          "columns": ["country_code", "region_code", "is_active"],
           "isUnique": false
         }
       },
@@ -496,17 +471,13 @@
       "compositePrimaryKeys": {
         "tax_jurisdictions_id": {
           "name": "tax_jurisdictions_id",
-          "columns": [
-            "id"
-          ]
+          "columns": ["id"]
         }
       },
       "uniqueConstraints": {
         "tax_jurisdictions_jurisdiction_code_unique": {
           "name": "tax_jurisdictions_jurisdiction_code_unique",
-          "columns": [
-            "jurisdiction_code"
-          ]
+          "columns": ["jurisdiction_code"]
         }
       },
       "checkConstraint": {}
@@ -572,9 +543,7 @@
       "compositePrimaryKeys": {
         "tax_provider_logs_id": {
           "name": "tax_provider_logs_id",
-          "columns": [
-            "id"
-          ]
+          "columns": ["id"]
         }
       },
       "uniqueConstraints": {},
@@ -686,11 +655,7 @@
       "indexes": {
         "tax_rules_lookup_idx": {
           "name": "tax_rules_lookup_idx",
-          "columns": [
-            "jurisdiction_id",
-            "category_id",
-            "is_active"
-          ],
+          "columns": ["jurisdiction_id", "category_id", "is_active"],
           "isUnique": false
         }
       },
@@ -699,12 +664,8 @@
           "name": "tax_rules_jurisdiction_id_tax_jurisdictions_id_fk",
           "tableFrom": "tax_rules",
           "tableTo": "tax_jurisdictions",
-          "columnsFrom": [
-            "jurisdiction_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["jurisdiction_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -712,12 +673,8 @@
           "name": "tax_rules_category_id_tax_categories_id_fk",
           "tableFrom": "tax_rules",
           "tableTo": "tax_categories",
-          "columnsFrom": [
-            "category_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["category_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -725,9 +682,7 @@
       "compositePrimaryKeys": {
         "tax_rules_id": {
           "name": "tax_rules_id",
-          "columns": [
-            "id"
-          ]
+          "columns": ["id"]
         }
       },
       "uniqueConstraints": {},

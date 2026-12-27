@@ -404,7 +404,9 @@ export default function VendorVerificationPage() {
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbLink href="/vendors">Marketplace & Merchants</BreadcrumbLink>
+            <BreadcrumbLink href="/vendors">
+              Marketplace & Merchants
+            </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>

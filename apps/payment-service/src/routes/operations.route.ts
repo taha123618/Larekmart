@@ -58,12 +58,19 @@ operationsRoute.post("/reconcile", shouldBeAdmin, async (c) => {
       400,
     );
   }
-  const result = reconcilePaymentBatch(parsed.data.records);
+  const idempotencyKey =
+    c.req.header("idempotency-key") ||
+    c.req.header("x-idempotency-key") ||
+    undefined;
+  const result = await reconcilePaymentBatch(
+    parsed.data.records,
+    idempotencyKey,
+  );
   return c.json(result, 200);
 });
 
 operationsRoute.get("/reconcile/summary", shouldBeAdmin, async (c) => {
-  const history = getReconciliationHistory();
+  const history = await getReconciliationHistory();
   return c.json({ count: history.length, items: history });
 });
 
@@ -86,19 +93,33 @@ operationsRoute.post("/cod/collect", shouldBeAdmin, async (c) => {
   ) {
     return c.json({ message: "Invalid COD collection payload" }, 400);
   }
-  const record = recordCodCollection({
-    orderId,
-    courierId,
-    userId: body.userId ? String(body.userId) : undefined,
-    sellerId: body.sellerId ? String(body.sellerId) : undefined,
-    expectedAmount,
-    collectedAmount,
-    currency: String(body.currency || "PKR"),
-    receiptReference: body.receiptReference
-      ? String(body.receiptReference)
-      : undefined,
-  });
-  return c.json({ record }, 201);
+  const idempotencyKey =
+    c.req.header("idempotency-key") ||
+    c.req.header("x-idempotency-key") ||
+    (body.idempotencyKey ? String(body.idempotencyKey) : undefined);
+  try {
+    const record = await recordCodCollection({
+      orderId,
+      courierId,
+      userId: body.userId ? String(body.userId) : undefined,
+      sellerId: body.sellerId ? String(body.sellerId) : undefined,
+      expectedAmount,
+      collectedAmount,
+      currency: String(body.currency || "PKR"),
+      receiptReference: body.receiptReference
+        ? String(body.receiptReference)
+        : undefined,
+      idempotencyKey,
+    });
+    return c.json({ record }, 201);
+  } catch (err: unknown) {
+    return c.json(
+      {
+        message: err instanceof Error ? err.message : "COD collection failed",
+      },
+      409,
+    );
+  }
 });
 
 operationsRoute.post("/cod/remit", shouldBeAdmin, async (c) => {
@@ -117,11 +138,16 @@ operationsRoute.post("/cod/remit", shouldBeAdmin, async (c) => {
   ) {
     return c.json({ message: "Invalid COD remittance payload" }, 400);
   }
+  const idempotencyKey =
+    c.req.header("idempotency-key") ||
+    c.req.header("x-idempotency-key") ||
+    (body.idempotencyKey ? String(body.idempotencyKey) : undefined);
   try {
-    const record = remitCodCollection({
+    const record = await remitCodCollection({
       orderId,
       remittedAmount,
       settlementBatchId,
+      idempotencyKey,
     });
     return c.json({ record }, 200);
   } catch (err: unknown) {
@@ -134,7 +160,7 @@ operationsRoute.post("/cod/remit", shouldBeAdmin, async (c) => {
 
 operationsRoute.get("/cod/:orderId", shouldBeUser, async (c) => {
   const orderId = c.req.param("orderId");
-  const record = getCodCollection(orderId);
+  const record = await getCodCollection(orderId);
   if (!record) {
     return c.json({ message: "COD record not found" }, 404);
   }

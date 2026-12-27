@@ -366,6 +366,253 @@ async function runConsumerBatchTests(): Promise<void> {
       "  ✓ Terminal batch failure safely forwarded all items to DLQ topic",
     );
 
+    // -------------------------------------------------------------------------
+    // TEST 5: Deterministic Poison-Pill Error in Batch Handler MUST Route to DLQ
+    // -------------------------------------------------------------------------
+    console.log(
+      "\n5. Testing deterministic ZodError in batch handler routes chunk to DLQ without retry...",
+    );
+    sentDlqMessages.length = 0;
+    resolvedOffsets.length = 0;
+    let deterministicBatchAttempts = 0;
+
+    const poisonHandlerConsumer = createConsumer(
+      mockKafka,
+      "test-batch-zod-group",
+      {
+        maxRetries: 3,
+        initialRetryDelayMs: 10,
+      },
+    );
+
+    await poisonHandlerConsumer.subscribeBatch([
+      {
+        topicName: "zod.batch.topic",
+        batchSize: 10,
+        topicHandler: async () => {
+          deterministicBatchAttempts++;
+          const zodErr = new Error("Batch schema validation failed");
+          zodErr.name = "ZodError";
+          throw zodErr;
+        },
+      },
+    ]);
+
+    const zodBatchMessages = [
+      {
+        key: Buffer.from("z_1"),
+        value: Buffer.from(JSON.stringify({ badField: 1 })),
+        offset: "700",
+        timestamp: "7000",
+        attributes: 0,
+        headers: {},
+      },
+      {
+        key: Buffer.from("z_2"),
+        value: Buffer.from(JSON.stringify({ badField: 2 })),
+        offset: "701",
+        timestamp: "7001",
+        attributes: 0,
+        headers: {},
+      },
+    ];
+
+    await invokeBatch({
+      batch: {
+        topic: "zod.batch.topic",
+        partition: 0,
+        highWatermark: "710",
+        messages: zodBatchMessages as any,
+        isEmpty: () => false,
+        firstOffset: () => "700",
+        lastOffset: () => "701",
+        offsetLag: () => "0",
+        offsetLagLow: () => "0",
+      },
+      resolveOffset: (offset: string) => {
+        resolvedOffsets.push(offset);
+      },
+      heartbeat: async () => {},
+      commitOffsetsIfNecessary: async () => {},
+      uncommittedOffsets: () => ({ topics: [] }),
+      isRunning: () => true,
+      isStale: () => false,
+      pause: () => () => {},
+    });
+
+    assert.equal(
+      deterministicBatchAttempts,
+      1,
+      "Deterministic ZodError in batch handler must bypass retries",
+    );
+    assert.equal(
+      sentDlqMessages.length,
+      2,
+      "Every item in deterministic poison-pill chunk MUST be routed to DLQ (regression fix)",
+    );
+    assert.equal(sentDlqMessages[0]?.topic, "zod.batch.topic.dlq");
+    assert.equal(
+      sentDlqMessages[0]?.messages[0]?.headers["x-is-poison-pill"],
+      "true",
+    );
+    assert.equal(
+      sentDlqMessages[0]?.messages[0]?.headers["x-attempt-count"],
+      "1",
+    );
+    assert.deepEqual(
+      resolvedOffsets,
+      ["700", "701"],
+      "Offsets resolved only after durable DLQ write",
+    );
+    console.log(
+      "  ✓ Deterministic batch ZodError routed all chunk items to DLQ on attempt 1",
+    );
+
+    // -------------------------------------------------------------------------
+    // TEST 6: DLQ Producer Failure in Batch MUST Prevent Offset Resolution & Commit
+    // -------------------------------------------------------------------------
+    console.log(
+      "\n6. Testing DLQ producer failure in batch prevents offset resolution and commit...",
+    );
+    resolvedOffsets.length = 0;
+    let dlqFailCommits = 0;
+
+    const failingDlqBatchKafka: Kafka = {
+      consumer: () => mockConsumer,
+      producer: () =>
+        ({
+          connect: async () => {},
+          disconnect: async () => {},
+          send: async () => {
+            throw new Error("DLQ Kafka cluster unavailable");
+          },
+        }) as unknown as Producer,
+    } as unknown as Kafka;
+
+    const dlqFailBatchConsumer = createConsumer(
+      failingDlqBatchKafka,
+      "test-batch-dlq-fail-group",
+      {
+        maxRetries: 2,
+        initialRetryDelayMs: 5,
+      },
+    );
+
+    await dlqFailBatchConsumer.subscribeBatch([
+      {
+        topicName: "dlqfail.batch.topic",
+        batchSize: 10,
+        topicHandler: async () => {
+          const zodErr = new Error("Invalid batch payload");
+          zodErr.name = "ZodError";
+          throw zodErr;
+        },
+      },
+    ]);
+
+    await assert.rejects(
+      () =>
+        invokeBatch({
+          batch: {
+            topic: "dlqfail.batch.topic",
+            partition: 0,
+            highWatermark: "810",
+            messages: [
+              {
+                key: Buffer.from("df_1"),
+                value: Buffer.from(JSON.stringify({ bad: true })),
+                offset: "800",
+                timestamp: "8000",
+                attributes: 0,
+                headers: {},
+              },
+            ] as any,
+            isEmpty: () => false,
+            firstOffset: () => "800",
+            lastOffset: () => "800",
+            offsetLag: () => "0",
+            offsetLagLow: () => "0",
+          },
+          resolveOffset: (offset: string) => {
+            resolvedOffsets.push(offset);
+          },
+          heartbeat: async () => {},
+          commitOffsetsIfNecessary: async () => {
+            dlqFailCommits++;
+          },
+          uncommittedOffsets: () => ({ topics: [] }),
+          isRunning: () => true,
+          isStale: () => false,
+          pause: () => () => {},
+        }),
+      /DLQ Kafka cluster unavailable/,
+      "eachBatch MUST reject when DLQ publish fails",
+    );
+
+    assert.equal(
+      resolvedOffsets.length,
+      0,
+      "ZERO offsets may be resolved when DLQ publish fails",
+    );
+    assert.equal(
+      dlqFailCommits,
+      0,
+      "commitOffsetsIfNecessary MUST NOT be called when DLQ publish fails",
+    );
+
+    // Also test malformed-JSON parse-error DLQ failure in batch
+    await assert.rejects(
+      () =>
+        invokeBatch({
+          batch: {
+            topic: "dlqfail.batch.topic",
+            partition: 0,
+            highWatermark: "811",
+            messages: [
+              {
+                key: Buffer.from("df_bad_json"),
+                value: Buffer.from("{not-valid-json"),
+                offset: "801",
+                timestamp: "8001",
+                attributes: 0,
+                headers: {},
+              },
+            ] as any,
+            isEmpty: () => false,
+            firstOffset: () => "801",
+            lastOffset: () => "801",
+            offsetLag: () => "0",
+            offsetLagLow: () => "0",
+          },
+          resolveOffset: (offset: string) => {
+            resolvedOffsets.push(offset);
+          },
+          heartbeat: async () => {},
+          commitOffsetsIfNecessary: async () => {
+            dlqFailCommits++;
+          },
+          uncommittedOffsets: () => ({ topics: [] }),
+          isRunning: () => true,
+          isStale: () => false,
+          pause: () => () => {},
+        }),
+      /DLQ Kafka cluster unavailable/,
+      "eachBatch MUST reject when malformed-JSON DLQ publish fails",
+    );
+    assert.equal(
+      resolvedOffsets.length,
+      0,
+      "Malformed-JSON offset MUST NOT be resolved if DLQ publish fails",
+    );
+    assert.equal(
+      dlqFailCommits,
+      0,
+      "Zero commits on malformed-JSON DLQ failure",
+    );
+    console.log(
+      "  ✓ DLQ producer failure aborted eachBatch with zero resolved/committed offsets",
+    );
+
     console.log("\n==================================================");
     console.log("🎉 All Kafka Consumer Batch Tests Passed Cleanly!");
     console.log("==================================================");

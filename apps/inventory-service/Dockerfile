@@ -27,7 +27,25 @@ COPY --from=builder /app/out/full/ .
 RUN pnpm --filter @repo/inventory-db db:generate
 RUN pnpm turbo run build --filter=inventory-service... || true
 
-# Stage 4: Minimal hardened production runner (clean runtime, no corepack/pnpm)
+# Stage 4: Development environment (hot-reload, dev dependencies; never used in production)
+FROM installer AS development
+WORKDIR /app
+ENV NODE_ENV=development
+
+# Security: Same unprivileged UID as the production runner
+RUN (getent group nodejs || addgroup -g 1001 -S nodejs 2>/dev/null || addgroup --system --gid 1001 nodejs) && \
+    (getent passwd honojs || adduser -u 1001 -S -G nodejs honojs 2>/dev/null || adduser --system --uid 1001 --ingroup nodejs honojs 2>/dev/null || adduser --system --uid 1001 -G nodejs honojs)
+RUN chown -R honojs:nodejs /app/apps/inventory-service
+USER honojs
+
+WORKDIR /app/apps/inventory-service
+
+EXPOSE 8007
+
+# Source directories are bind-mounted by docker-compose.dev.yml for hot reload
+CMD ["./node_modules/.bin/tsx", "watch", "src/index.ts"]
+
+# Stage 5: Minimal hardened production runner (clean runtime, no corepack/pnpm)
 FROM ${BASE_IMAGE} AS runner
 WORKDIR /app
 ENV NODE_ENV=production
@@ -44,4 +62,6 @@ COPY --from=installer --chown=honojs:nodejs /app/apps/inventory-service ./apps/i
 WORKDIR /app/apps/inventory-service
 
 EXPOSE 8007
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8007/health || exit 1
 CMD ["node", "--import", "tsx", "src/index.ts"]

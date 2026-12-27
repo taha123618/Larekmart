@@ -19,29 +19,33 @@ groups:
       - alert: HighErrorRate
         expr: |
           (
-            rate(http_requests_total{status=~"5.."}[5m])
+            sum by (job, service) (rate(http_requests_total{status=~"5.."}[5m]))
             /
-            rate(http_requests_total[5m])
+            clamp_min(sum by (job, service) (rate(http_requests_total[5m])), 1e-6)
           ) > 0.05
         for: 2m
         labels:
           severity: critical
         annotations:
-          summary: "High HTTP 5xx error rate on {{ $labels.service }}"
+          summary: "High HTTP 5xx error rate on {{ $labels.service | default $labels.job }}"
           description: |
-            {{ $labels.service }} is returning 5xx errors at {{ $value | humanizePercentage }} for 2+ minutes.
+            {{ $labels.service | default $labels.job }} is returning 5xx errors at {{ $value | humanizePercentage }} for 2+ minutes.
             Remediation: inspect application logs, check downstream dependencies.
 
       - alert: HighLatencyP99
         expr: |
-          histogram_quantile(0.99, rate(http_request_duration_seconds_bucket[5m])) > 2
+          (
+            (max by (job, service) (http_request_duration_ms{quantile="0.99"}) / 1000) > 2
+          ) or (
+            histogram_quantile(0.99, sum by (le, job, service) (rate(http_request_duration_seconds_bucket[5m]))) > 2
+          )
         for: 3m
         labels:
           severity: warning
         annotations:
-          summary: "P99 latency above 2s on {{ $labels.service }}"
+          summary: "P99 latency above 2s on {{ $labels.service | default $labels.job }}"
           description: |
-            99th-percentile request latency for {{ $labels.service }} is {{ $value | humanizeDuration }}.
+            99th-percentile request latency for {{ $labels.service | default $labels.job }} is {{ $value | humanizeDuration }}.
             Possible causes: slow DB query, cache miss, upstream service degradation, resource exhaustion.
 
   # ══════════════════════════════════════════════════════
@@ -150,6 +154,26 @@ groups:
           summary: "PostgreSQL connections at {{ $value | humanizePercentage }} of limit"
           description: "Connection pool near saturation. Review PgBouncer / connection limits."
 
+      - alert: PgBouncerClientWaitHigh
+        expr: pgbouncer_pools_client_waiting_connections > 20
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PgBouncer has {{ $value }} clients waiting for a backend connection on {{ $labels.database }}"
+          description: "Clients are queueing in PgBouncer for >2m. Inspect slow queries, long-running transactions, or per-service connection_limit budgets before query_wait_timeout (15s) trips."
+
+      - alert: PgBouncerPoolSaturated
+        expr: |
+          (pgbouncer_pools_server_active_connections / clamp_min(pgbouncer_pools_server_active_connections + pgbouncer_pools_server_idle_connections, 1)) > 0.90
+          and pgbouncer_pools_client_waiting_connections > 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PgBouncer backend pool saturated on {{ $labels.database }}"
+          description: "Backend server pool is >90% active with waiting clients. Do not blindly raise Postgres max_connections; inspect lock waits, long transactions, and Tier-1 isolation."
+
       - alert: MongoDBDown
         expr: mongodb_up == 0
         for: 1m
@@ -160,23 +184,71 @@ groups:
           description: "MongoDB exporter cannot connect. Order service and cart service affected."
 
       - alert: RedisDown
-        expr: redis_up == 0
+        expr: redis_up{job="redis"} == 0
         for: 1m
         labels:
           severity: critical
         annotations:
-          summary: "Redis is DOWN"
-          description: "Redis is unreachable. Cart, recommendation caching, and session state will degrade."
+          summary: "Cache Redis is DOWN"
+          description: "Cache Redis (:6379) is unreachable. Cart, recommendation caching, and rate-limiting will degrade."
+
+      - alert: RedisStateDown
+        expr: redis_up{job="redis-state"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "CRITICAL: State Redis (noeviction) is DOWN"
+          description: "State Redis (:6380) is unreachable. Distributed locks, idempotency leases, inventory stock gatekeeper, fraud replay guards, and payment outbox buffering are degraded."
 
       - alert: RedisMemoryUsageHigh
         expr: |
-          (redis_memory_used_bytes / redis_memory_max_bytes) > 0.90
+          (redis_memory_used_bytes{job="redis"} / redis_memory_max_bytes{job="redis"}) > 0.90
+          and redis_memory_max_bytes{job="redis"} > 0
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "Redis memory at {{ $value | humanizePercentage }}"
-          description: "Redis is near the memory limit. Evictions may start and cached data may be lost."
+          summary: "Cache Redis memory at {{ $value | humanizePercentage }}"
+          description: "Cache Redis is near the memory limit. Evictions may start and cached data may be lost."
+
+      - alert: RedisStateMemoryCritical
+        expr: |
+          (redis_memory_used_bytes{job="redis-state"} / redis_memory_max_bytes{job="redis-state"}) > 0.80
+          and redis_memory_max_bytes{job="redis-state"} > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "State Redis (noeviction) memory at {{ $value | humanizePercentage }}"
+          description: "State Redis runs with maxmemory-policy=noeviction for locks, idempotency, fraud replay guards, and payment outbox buffers. Reaching 100% will fail writes with OOM; scale memory or inspect payment:outbox:dead / stale lock keys immediately."
+
+      - alert: PaymentOutboxDeadLettered
+        expr: increase(payment_outbox_events_total{outcome="dead_lettered"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "CRITICAL: Payment outbox events parked in payment:outbox:dead"
+          description: "One or more verified Stripe payment/refund events exceeded max retry attempts and were moved to payment:outbox:dead in State Redis. Inspect payment-service logs and replay immediately."
+
+      - alert: PaymentOutboxBufferingActive
+        expr: increase(payment_outbox_events_total{outcome="queued"}[5m]) > 10
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Payment service buffering events into State Redis outbox"
+          description: "More than 10 payment events fell back to State Redis outbox over 5m, indicating degraded Kafka broker connectivity from payment-service."
+
+      - alert: InventoryOutboxFallbackSpike
+        expr: increase(inventory_outbox_events_total{outcome="outbox"}[5m]) > 25
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Inventory service falling back to PostgreSQL outbox_events"
+          description: "More than 25 inventory events were written to inventory_db.outbox_events in 5m (expected in CDC mode; indicates Kafka publish degradation in direct mode)."
 
   # ══════════════════════════════════════════════════════
   # KAFKA
@@ -237,6 +309,28 @@ groups:
         annotations:
           summary: "Debezium CDC server {{ $labels.job }} is DOWN"
           description: "Debezium standalone server container is unresponsive. Transactional outbox event streaming is paused."
+
+      - alert: PollingOutboxPublishFailureSpike
+        expr: increase(product_outbox_failed_total[5m]) > 5 or increase(inventory_outbox_events_total{outcome="failed"}[5m]) > 5 or increase(outbox_events_failed_total[5m]) > 5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Polling outbox publish failures detected on {{ $labels.service }}"
+          description: |
+            More than 5 polling outbox publish attempts failed over 5 minutes.
+            Parity guardrail with DebeziumServerDown: inspect Kafka broker reachability, leader lock lease in State Redis, and outbox_events retry counts.
+
+      - alert: PollingOutboxBacklogHigh
+        expr: product_outbox_pending_events > 100 or outbox_pending_backlog > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Polling outbox pending backlog exceeds 100 events on {{ $labels.service }}"
+          description: |
+            More than 100 unpublished outbox events have remained pending for >5 minutes.
+            Parity guardrail with PostgresReplicationSlotLagHigh: verify leader election, Kafka connectivity, and consumer lag.
 
   # ══════════════════════════════════════════════════════
   # SCHEMA REGISTRY (KARAPACE)
@@ -324,6 +418,7 @@ groups:
           tier: security
         annotations:
           summary: "CRITICAL: Potential Brute-Force or Credential Stuffing Attack"
+          runbook: docs/DEVSECOPS-RUNBOOKS.md#auth-failure-runbook
           description: |
             More than 20 authentication failures (401 Unauthorized) per second detected over 2 minutes.
             Remediation: Inspect API Gateway access logs for source IP distribution, trigger Cloudflare/WAF IP block, and inspect Redis rate limit triggers.
@@ -336,6 +431,7 @@ groups:
           tier: security
         annotations:
           summary: "WARNING: Abnormal Volume of Authorization Rejections (403)"
+          runbook: docs/DEVSECOPS-RUNBOOKS.md#auth-failure-runbook
           description: |
             More than 15 forbidden requests (403 Forbidden) per second detected. Possible IDOR probing or token expiration storm.
             Remediation: Review Clerk JWT token validation logs and inspect target API paths.
@@ -348,6 +444,7 @@ groups:
           tier: security
         annotations:
           summary: "WARNING: High Rate-Limit Violation Spike (429)"
+          runbook: docs/DEVSECOPS-RUNBOOKS.md#rate-limit-threshold-breached
           description: |
             More than 50 rate limit rejects per second across perimeter routes.
             Remediation: Inspect rate limiter keys in Redis and verify if malicious crawler or bot traffic is active.
@@ -360,31 +457,34 @@ groups:
           tier: security
         annotations:
           summary: "CRITICAL: Falco Runtime Intrusion Detection Event"
+          runbook: docs/DEVSECOPS-RUNBOOKS.md#falco-critical-security-event
           description: |
             Falco eBPF runtime sensor detected a critical security event in container workloads (e.g. interactive shell spawn or metadata probe).
             Remediation: Check Falco alerts in Loki (`{app="falco"}`) immediately and isolate affected pod.
 
       - alert: PaymentWebhookSignatureFailureSpike
-        expr: sum(rate(http_requests_total{service="payment-service",url=~".*webhook.*",status="400"}[5m])) > 5
+        expr: sum(rate(http_requests_total{job=~".*payment-service.*",route=~".*webhook.*",status="400"}[5m])) * 60 > 5
         for: 2m
         labels:
           severity: critical
           tier: security
         annotations:
           summary: "CRITICAL: Payment Webhook Signature Tampering Detected"
+          runbook: docs/DEVSECOPS-RUNBOOKS.md#payment-webhook-signature-failure-spike
           description: |
             More than 5 invalid Stripe webhook signatures per minute detected on payment-service.
             Possible replay attack or tampered webhook payload in transit.
             Remediation: Verify Stripe signing secret in External Secrets and inspect incoming webhook headers.
 
       - alert: SSRFMetadataAccessAttempt
-        expr: sum(rate(http_requests_total{status="400",url=~".*169.254.169.254.*"}[2m])) > 0
+        expr: sum(rate(http_requests_total{status="400",route=~".*169\\.254\\.169\\.254.*"}[2m])) > 0
         for: 10s
         labels:
           severity: critical
           tier: security
         annotations:
           summary: "CRITICAL: SSRF Attempt to Cloud Metadata Service Detected"
+          runbook: docs/DEVSECOPS-RUNBOOKS.md#ssrf-metadata-access-attempt
           description: |
             Inbound or outbound attempt to reach AWS/GCP instance metadata IP (169.254.169.254) detected.
             Remediation: Inspect application caller IP, review NetworkPolicy egress blocks, and quarantine the requesting client.
@@ -441,3 +541,116 @@ groups:
           description: |
             A scheduled or manual retraining run on {{ $labels.service }} was rejected ({{ $labels.status }}).
             Remediation: Inspect MLflow experiment logs and dataset validation output before promoting any model.
+
+  # ══════════════════════════════════════════════════════
+  # SYNTHETIC UPTIME & BLACKBOX PROBES
+  # ══════════════════════════════════════════════════════
+  - name: uptime_blackbox
+    rules:
+      - alert: UptimeProbeFailed
+        expr: probe_success == 0
+        for: 2m
+        labels:
+          severity: critical
+          tier: uptime
+        annotations:
+          summary: "CRITICAL: Uptime probe failed for {{ $labels.instance }}"
+          description: |
+            Blackbox probe for {{ $labels.instance }} has been failing for 2+ minutes.
+            Remediation: Verify the target endpoint, DNS/TLS chain, ingress routing, and service health logs.
+
+      - alert: UptimeProbeDegraded
+        expr: avg_over_time(probe_success[10m]) < 0.9
+        for: 5m
+        labels:
+          severity: warning
+          tier: uptime
+        annotations:
+          summary: "WARNING: Uptime probe success below 90% for {{ $labels.instance }}"
+          description: |
+            Probe success for {{ $labels.instance }} dropped to {{ $value | humanizePercentage }} over the last 10 minutes.
+            Remediation: Inspect intermittent failures, upstream latency, and recent deployments.
+
+      - alert: UptimeProbeLatencyHigh
+        expr: probe_duration_seconds > 2
+        for: 5m
+        labels:
+          severity: warning
+          tier: uptime
+        annotations:
+          summary: "WARNING: Uptime probe latency > 2s for {{ $labels.instance }}"
+          description: |
+            Blackbox probe duration for {{ $labels.instance }} is {{ $value }}s (threshold 2s).
+            Remediation: Check upstream service latency, database saturation, and network path.
+
+      - alert: UptimeTlsCertificateExpiring
+        expr: |
+          (probe_ssl_earliest_cert_expiry - time()) / 86400 < 14
+          and probe_ssl_earliest_cert_expiry > 0
+        for: 1h
+        labels:
+          severity: warning
+          tier: uptime
+        annotations:
+          summary: "WARNING: TLS certificate for {{ $labels.instance }} expires in {{ $value | humanize }} days"
+          description: |
+            The certificate presented by {{ $labels.instance }} expires in fewer than 14 days.
+            Remediation: Verify cert-manager renewal or the ACME certificate pipeline; renew manually if renewal stalled.
+
+  # ══════════════════════════════════════════════════════
+  # FRONTEND ERROR TRACKING
+  # ══════════════════════════════════════════════════════
+  - name: client_error_telemetry
+    rules:
+      - alert: ClientErrorRateHigh
+        expr: sum by (app) (rate(gateway_client_errors_total[5m])) > 5
+        for: 10m
+        labels:
+          severity: warning
+          tier: frontend-telemetry
+        annotations:
+          summary: "WARNING: Client runtime error reports elevated for {{ $labels.app }}"
+          description: |
+            {{ $labels.app }} reported more than 5 client runtime errors per second over the last 5 minutes.
+            Remediation: Inspect gateway logs for "Client runtime error reported", group by error kind, and check the latest frontend release.
+
+  # ══════════════════════════════════════════════════════
+  # CHECKOUT & INVENTORY BUSINESS CONSISTENCY SLOS
+  # ══════════════════════════════════════════════════════
+  - name: checkout_consistency
+    rules:
+      - alert: InventoryPaymentAttestationRejectedSpike
+        expr: increase(inventory_payment_verification_rejected_total[5m]) > 5
+        for: 1m
+        labels:
+          severity: critical
+          tier: checkout-integrity
+        annotations:
+          summary: "CRITICAL: Spike in rejected/unattested payment.successful events in inventory-service"
+          description: |
+            More than 5 payment.successful events failed HMAC attestation or lacked attestation over 5 minutes and were routed to payment.successful.unattested / rejected.
+            Remediation: Verify EVENT_ATTESTATION_SECRET parity between payment-service and inventory-service, inspect payment.successful.unattested topic, and check for spoofed producer traffic.
+
+      - alert: CoreCheckoutConsumerLagHigh
+        expr: kafka_consumergroup_lag_sum{consumergroup=~"order-group|inventory-service-group|payment-group"} > 500
+        for: 2m
+        labels:
+          severity: critical
+          tier: checkout-integrity
+        annotations:
+          summary: "CRITICAL: Core checkout consumer group {{ $labels.consumergroup }} lag exceeds 500 on {{ $labels.topic }}"
+          description: |
+            Consumer group {{ $labels.consumergroup }} is {{ $value }} messages behind on {{ $labels.topic }}.
+            Remediation: Verify KEDA ScaledObjects for order-service/inventory-service/payment-service are scaling up to the 16-partition ceiling and check PostgreSQL/MongoDB latency.
+
+      - alert: InventoryOutboxDeliveryFailure
+        expr: increase(inventory_outbox_events_total{outcome="failed"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          tier: checkout-integrity
+        annotations:
+          summary: "CRITICAL: Inventory transactional outbox delivery/persistence failures detected"
+          description: |
+            One or more inventory domain events failed durable outbox persistence over 5 minutes.
+            Remediation: Inspect inventory-service logs, inventory_db.outbox_events table health, and Debezium CDC / polling relay status.

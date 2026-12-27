@@ -146,7 +146,9 @@ export default function AdminPayoutsPage(): React.JSX.Element {
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbLink href="/sellers">Marketplace & Finance</BreadcrumbLink>
+            <BreadcrumbLink href="/sellers">
+              Marketplace & Finance
+            </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
@@ -241,7 +243,11 @@ export default function AdminPayoutsPage(): React.JSX.Element {
         </Card>
 
         <Card
-          className={failedCount > 0 ? "border-rose-500/50 bg-rose-500/5 shadow-xs" : "border-border/60 bg-card text-card-foreground shadow-xs"}
+          className={
+            failedCount > 0
+              ? "border-rose-500/50 bg-rose-500/5 shadow-xs"
+              : "border-border/60 bg-card text-card-foreground shadow-xs"
+          }
         >
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
             <CardTitle className="text-sm font-medium text-muted-foreground">

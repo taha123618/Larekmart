@@ -7,6 +7,7 @@ import {
   createInventoryItem,
   expireInventoryReservation,
   expireStaleReservations,
+  getInventoryItem,
   listInventoryItems,
   listAllInventoryItems,
   listInventoryMovements,
@@ -402,11 +403,20 @@ inventoryRoute.post("/reservations", shouldBeUser, async (c) => {
       warehouseId: parsed.data.warehouseId,
     };
 
+    const userId = c.get("userId");
+
     // 1. Fast-Path Precheck via Redis Stock Gatekeeper (Lua Script)
+    // Bucketing is opt-in via INVENTORY_BUCKET_COUNT; the gatekeeper returns
+    // matching rollback/finalize keys so stock is never double-counted.
     const precheck = await redisStockGatekeeper.precheckAndClaim({
       itemKey,
       quantity: parsed.data.quantity,
       referenceId: parsed.data.referenceId,
+      referenceType: parsed.data.referenceType,
+      userId: userId ?? null,
+      claimTtlSeconds: redisStockGatekeeper.resolveClaimTtlSeconds(
+        parsed.data.expiresAt,
+      ),
     });
 
     if (!precheck.success) {
@@ -431,9 +441,18 @@ inventoryRoute.post("/reservations", shouldBeUser, async (c) => {
           404,
         );
       }
+      if (precheck.reason === "RESERVATION_CONFLICT") {
+        logger.warn(
+          "Inventory reservation rejected: referenceId reused with different attributes",
+          {
+            itemKey,
+            referenceId: parsed.data.referenceId,
+            requested: parsed.data.quantity,
+          },
+        );
+        return c.json({ message: precheck.message }, 409);
+      }
     }
-
-    const userId = c.get("userId");
 
     // 2A. Synchronous Mode (opt-in or test fallback)
     if (isSync) {
@@ -443,18 +462,38 @@ inventoryRoute.post("/reservations", shouldBeUser, async (c) => {
           ...parsed.data,
           userId,
         });
-        // Finalize Redis claim upon successful DB commit
-        await redisStockGatekeeper.finalizeClaim(
-          parsed.data.referenceId,
-          itemKey,
-        );
+        if (reservation.alreadyPersisted) {
+          // The reservation already existed in PostgreSQL. Finalize this
+          // attempt's claim and reconcile Redis to database truth so an extra
+          // deduction made after a previous claim TTL expiry is restored.
+          await redisStockGatekeeper.finalizeClaim(
+            parsed.data.referenceId,
+            itemKey,
+          );
+          const freshItem = await getInventoryItem(itemKey);
+          if (freshItem) {
+            await redisStockGatekeeper.setStockCounter(
+              itemKey,
+              freshItem.availableQuantity,
+            );
+          }
+        } else {
+          // Finalize Redis claim upon successful DB commit
+          await redisStockGatekeeper.finalizeClaim(
+            parsed.data.referenceId,
+            itemKey,
+          );
+        }
       } catch (dbError) {
-        // Rollback claimed Redis stock counter immediately
-        await redisStockGatekeeper.rollbackClaim({
-          itemKey,
-          referenceId: parsed.data.referenceId,
-          quantity: parsed.data.quantity,
-        });
+        // Rollback only the claim this request created. A duplicate claim from
+        // an earlier attempt must be left for its original owner/TTL.
+        if (!precheck.alreadyClaimed) {
+          await redisStockGatekeeper.rollbackClaim({
+            itemKey,
+            referenceId: parsed.data.referenceId,
+            quantity: parsed.data.quantity,
+          });
+        }
         throw dbError;
       }
 
@@ -487,18 +526,36 @@ inventoryRoute.post("/reservations", shouldBeUser, async (c) => {
       requestedAt: new Date().toISOString(),
     };
 
-    // Publish to Kafka keyed by `${productId}:${variantId}` to serialize all reservations for this SKU to a single partition
-    await publish(
-      "inventory.reservation.requested",
-      reservationRequest as unknown as Record<string, unknown>,
-      `${parsed.data.productId}:${parsed.data.variantId}`,
-    );
+    // Publish to Kafka keyed by `${productId}:${variantId}` to serialize all reservations for this SKU to a single partition.
+    // If both Kafka and the fallback outbox fail, the request is rejected and the
+    // Redis claim must be rolled back so the stock is not stranded.
+    try {
+      await publish(
+        "inventory.reservation.requested",
+        reservationRequest as unknown as Record<string, unknown>,
+        `${parsed.data.productId}:${parsed.data.variantId}`,
+      );
+    } catch (publishError) {
+      // Roll back only a claim created by this request. Releasing a duplicate
+      // request's claim would free stock still owned by the original attempt.
+      if (!precheck.alreadyClaimed) {
+        await redisStockGatekeeper.rollbackClaim({
+          itemKey,
+          referenceId: parsed.data.referenceId,
+          quantity: parsed.data.quantity,
+        });
+      }
+      throw publishError;
+    }
 
     inventoryMetrics.reservationsCreatedTotal.inc();
 
+    // 202 means "queued", not "reserved": the Kafka worker persists the
+    // reservation later. Report ACCEPTED so callers never treat the fast path
+    // as a durable reservation.
     return c.json(
       {
-        status: "RESERVED",
+        status: "ACCEPTED",
         referenceId: parsed.data.referenceId,
         productId: parsed.data.productId,
         variantId: parsed.data.variantId,

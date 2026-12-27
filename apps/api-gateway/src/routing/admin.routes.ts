@@ -239,4 +239,14 @@ export const adminRoutes: GatewayRouteConfig[] = [
     rewritePrefix: "/api/v1/payments",
     requireAdmin: true,
   },
+
+  // 20. Order Service Admin Financial & Checkout Saga Reconciliation
+  {
+    prefix: "/api/v1/admin/orders/reconciliation",
+    target: services.order.url,
+    serviceName: services.order.name,
+    timeoutMs: services.order.timeoutMs,
+    rewritePrefix: "/reconciliation",
+    requireAdmin: true,
+  },
 ];

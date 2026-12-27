@@ -1,4 +1,4 @@
-import type { Redis } from "ioredis";
+import type { RedisClient } from "./types.js";
 
 /**
  * Distributed cluster lock and Redlock consensus manager.
@@ -50,7 +50,7 @@ const SAFE_RENEW_LUA = `
  * Returns true if this worker successfully acquired the lease, false if held by another worker.
  */
 export async function acquireClusterLock(
-  client: Redis,
+  client: RedisClient,
   key: string,
   workerId: string,
   options: ClusterLockOptions = {},
@@ -70,7 +70,7 @@ export async function acquireClusterLock(
  * Prevents race conditions where a slow worker deletes another worker's new lock.
  */
 export async function releaseClusterLock(
-  client: Redis,
+  client: RedisClient,
   key: string,
   workerId: string,
 ): Promise<boolean> {
@@ -86,7 +86,7 @@ export async function releaseClusterLock(
  * Renews an existing cluster lock if the worker still holds it.
  */
 export async function renewClusterLock(
-  client: Redis,
+  client: RedisClient,
   key: string,
   workerId: string,
   ttlMs = 5000,
@@ -108,7 +108,7 @@ export async function renewClusterLock(
  * 3. On failure to achieve quorum, release all instances immediately.
  */
 export async function acquireRedlockConsensus(
-  clients: Redis[],
+  clients: RedisClient[],
   key: string,
   workerId: string,
   options: RedlockOptions = {},
@@ -168,7 +168,7 @@ export async function acquireRedlockConsensus(
  * Releases a Redlock across all configured Redis nodes using safe Lua evaluation.
  */
 export async function releaseRedlockConsensus(
-  clients: Redis[],
+  clients: RedisClient[],
   key: string,
   workerId: string,
 ): Promise<boolean> {
@@ -183,7 +183,7 @@ export async function releaseRedlockConsensus(
  * Evaluates SAFE_RENEW_LUA on each node and returns true if a majority quorum successfully renewed.
  */
 export async function renewRedlockConsensus(
-  clients: Redis[],
+  clients: RedisClient[],
   key: string,
   workerId: string,
   ttlMs = 5000,
@@ -210,7 +210,7 @@ export async function renewRedlockConsensus(
  * Returns null if the lock is currently held by another worker.
  */
 export async function withClusterLock<T>(
-  client: Redis,
+  client: RedisClient,
   key: string,
   workerId: string,
   fn: () => Promise<T>,
@@ -234,7 +234,7 @@ export async function withClusterLock<T>(
  * Returns null if quorum could not be achieved or lease was not acquired.
  */
 export async function withRedlockConsensus<T>(
-  clients: Redis[],
+  clients: RedisClient[],
   key: string,
   workerId: string,
   fn: (lease: RedlockLease) => Promise<T>,

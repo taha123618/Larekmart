@@ -232,7 +232,9 @@ export default function FeatureFlagsDashboardPage() {
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbLink href="/feature-flags">Platform & Infrastructure</BreadcrumbLink>
+            <BreadcrumbLink href="/feature-flags">
+              Platform & Infrastructure
+            </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
@@ -415,15 +417,21 @@ export default function FeatureFlagsDashboardPage() {
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/30">
-                  <TableHead className="font-semibold min-w-[200px]">Flag Key</TableHead>
-                  <TableHead className="font-semibold min-w-[100px]">Status</TableHead>
+                  <TableHead className="font-semibold min-w-[200px]">
+                    Flag Key
+                  </TableHead>
+                  <TableHead className="font-semibold min-w-[100px]">
+                    Status
+                  </TableHead>
                   <TableHead className="font-semibold min-w-[180px]">
                     Canary Rollout
                   </TableHead>
                   <TableHead className="font-semibold min-w-[160px]">
                     Targeting Rules
                   </TableHead>
-                  <TableHead className="font-semibold min-w-[120px]">Default Value</TableHead>
+                  <TableHead className="font-semibold min-w-[120px]">
+                    Default Value
+                  </TableHead>
                   <TableHead className="font-semibold min-w-[100px] text-right">
                     Actions
                   </TableHead>

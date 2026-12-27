@@ -2,7 +2,13 @@
 export { getMonitoringConfig } from "./config.js";
 
 // Logger
-export { Logger, createLogger } from "./logger.js";
+export {
+  Logger,
+  createLogger,
+  redactSensitiveData,
+  isSensitiveLogKey,
+  isPiiLogKey,
+} from "./logger.js";
 
 // Health Checks
 export {
@@ -17,10 +23,12 @@ export {
 export {
   MetricsRegistry,
   createMetricsRegistry,
+  getSharedMetricsRegistry,
   createCounter,
   createGauge,
   createCacheMetrics,
   createHistogram,
+  normalizeMetricRoute,
 } from "./metrics.js";
 export type {
   CacheMetrics,

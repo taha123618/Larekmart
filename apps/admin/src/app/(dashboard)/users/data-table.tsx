@@ -168,7 +168,8 @@ export function DataTable<TData extends RowData = any>({
             onClick={() => setRoleFilter("SELLER")}
           >
             <Store className="w-3.5 h-3.5 mr-1 text-indigo-500" />
-            <span className="hidden sm:inline">Verified </span>Sellers ({sellerCount})
+            <span className="hidden sm:inline">Verified </span>Sellers (
+            {sellerCount})
           </Button>
           <Button
             type="button"

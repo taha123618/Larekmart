@@ -4,7 +4,8 @@ import { initProducer } from "./publishers/review.publisher.js";
 import { startKafkaConsumers } from "./consumers/index.js";
 import { runMigrations } from "./db/migrate.js";
 import { pool } from "./db/connection.js";
-import { redis } from "./utils/redis.js";
+import { redis, stateRedis } from "./utils/redis.js";
+import { producer, consumer } from "./utils/kafka.js";
 import { startReviewOutboxRelay } from "./workers/outbox-relay.js";
 
 async function main() {
@@ -53,8 +54,12 @@ async function main() {
       try {
         stopOutboxRelay();
         await app.close();
+        await Promise.allSettled([
+          consumer.disconnect(),
+          producer.disconnect(),
+        ]);
         await pool.end();
-        await redis.close();
+        await Promise.allSettled([redis.close(), stateRedis.close()]);
         console.log("[review-service] Graceful shutdown complete.");
         process.exit(0);
       } catch (err) {

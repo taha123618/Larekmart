@@ -60,13 +60,16 @@ const ProductPage = async () => {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="font-bold text-xl tracking-tight">Product Catalog</h1>
+              <h1 className="font-bold text-xl tracking-tight">
+                Product Catalog
+              </h1>
               <Badge variant="outline" className="text-xs">
                 {data.length} Products
               </Badge>
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Live catalog inventory synchronized with PostgreSQL and OpenSearch indexing engine.
+              Live catalog inventory synchronized with PostgreSQL and OpenSearch
+              indexing engine.
             </p>
           </div>
         </div>

@@ -1,0 +1,26 @@
+# Blackbox Exporter probe modules for Larekmart synthetic uptime monitoring.
+# Scraped by Prometheus through the `blackbox-http` and `blackbox-tcp` jobs.
+modules:
+  http_2xx:
+    prober: http
+    timeout: 5s
+    http:
+      valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
+      valid_status_codes: [200]
+      method: GET
+      preferred_ip_protocol: "ip4"
+      follow_redirects: true
+
+  http_2xx_follow_3xx:
+    prober: http
+    timeout: 5s
+    http:
+      valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
+      valid_status_codes: [200, 301, 302, 307, 308]
+      method: GET
+      preferred_ip_protocol: "ip4"
+      follow_redirects: false
+
+  tcp_connect:
+    prober: tcp
+    timeout: 3s

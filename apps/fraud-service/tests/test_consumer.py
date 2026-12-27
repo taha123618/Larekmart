@@ -249,7 +249,7 @@ async def test_concurrent_batch_message_processing():
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
         assert len(results) == 5
-        assert all(r is None for r in results)
+        assert all(r is True for r in results)
         assert mock_assess.call_count == 5
 
 

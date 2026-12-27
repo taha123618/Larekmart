@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BoundedStateList, BoundedStateMap } from "@repo/redis";
 
 export interface StockTransferRecord {
   transferId: string;
@@ -66,11 +67,24 @@ export const SafetyStockPolicySchema = z.object({
   maxExtensions: z.number().int().min(0).max(5).default(1),
 });
 
-const transferLedger: StockTransferRecord[] = [];
-const cycleCountLedger: CycleCountRecord[] = [];
-const policyStore = new Map<string, SafetyStockAndExpiryPolicy>();
+const transferLedger = new BoundedStateList<StockTransferRecord>({
+  maxEntries: 2_000,
+  redisListKey: "state:inventory:transfers",
+});
+const cycleCountLedger = new BoundedStateList<CycleCountRecord>({
+  maxEntries: 2_000,
+  redisListKey: "state:inventory:cycle_counts",
+});
+const policyStore = new BoundedStateMap<string, SafetyStockAndExpiryPolicy>({
+  maxEntries: 10_000,
+  redisHashKey: "state:inventory:policies",
+});
 
-function policyKey(productId: number, variantId: string, warehouseId: string): string {
+function policyKey(
+  productId: number,
+  variantId: string,
+  warehouseId: string,
+): string {
   return `${productId}:${variantId}:${warehouseId}`;
 }
 
@@ -131,7 +145,10 @@ export function upsertSafetyStockPolicy(
     ...input,
     updatedAt: new Date().toISOString(),
   };
-  policyStore.set(policyKey(input.productId, input.variantId, input.warehouseId), policy);
+  policyStore.set(
+    policyKey(input.productId, input.variantId, input.warehouseId),
+    policy,
+  );
   return policy;
 }
 

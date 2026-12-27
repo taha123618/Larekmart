@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from "uuid";
-import { eq, and, desc, asc, lt, gt } from "drizzle-orm";
+import { eq, and, ne, desc, asc, lt, gt, inArray, sql } from "drizzle-orm";
 import { db } from "../db/connection.js";
 import {
   conversations,
@@ -14,11 +14,10 @@ import {
   MessageFilterDto,
   ReportMessageDto,
   BlockUserDto,
+  CHAT_KAFKA_TOPICS,
 } from "@repo/types";
-import {
-  publishChatMessageCreated,
-  publishChatMessageReported,
-} from "../kafka/producer.js";
+import { chatOutboxRelay } from "../kafka/producer.js";
+import { enqueueChatOutboxEvent } from "../outbox/outbox.js";
 import { ConversationService } from "./conversation.service.js";
 
 export class MessageService {
@@ -49,7 +48,9 @@ export class MessageService {
           })
           .onConflictDoNothing();
       } else {
-        throw new Error("Forbidden: You are not a participant in this conversation.");
+        throw new Error(
+          "Forbidden: You are not a participant in this conversation.",
+        );
       }
     }
 
@@ -76,105 +77,105 @@ export class MessageService {
 
     for (const p of participants) {
       if (p.userId !== senderUserId) {
-        const blocked = await ConversationService.isBlocked(senderUserId, p.userId);
+        const blocked = await ConversationService.isBlocked(
+          senderUserId,
+          p.userId,
+        );
         if (blocked) {
-          throw new Error("Cannot send message: A participant has blocked communication.");
+          throw new Error(
+            "Cannot send message: A participant has blocked communication.",
+          );
         }
       }
     }
 
-    // 4. Insert message
+    // 4-6. Atomically insert message, attachments, conversation timestamp, and unread counters
     const messageId = uuidv4();
     const role =
       senderRole === "seller"
         ? "SELLER"
         : senderRole === "admin"
-        ? "ADMIN"
-        : "BUYER";
+          ? "ADMIN"
+          : "BUYER";
 
-    const [createdMsg] = await db
-      .insert(messages)
-      .values({
-        id: messageId,
-        conversationId: dto.conversationId,
-        senderId: senderUserId,
-        senderRole: role,
-        messageType: dto.messageType || "TEXT",
-        content: dto.content,
-        replyToMessageId: dto.replyToMessageId || null,
-        metadata: dto.metadata || {},
-      })
-      .returning();
+    const createdMsg = await db.transaction(async (tx) => {
+      const [inserted] = await tx
+        .insert(messages)
+        .values({
+          id: messageId,
+          conversationId: dto.conversationId,
+          senderId: senderUserId,
+          senderRole: role,
+          messageType: dto.messageType || "TEXT",
+          content: dto.content,
+          replyToMessageId: dto.replyToMessageId || null,
+          metadata: dto.metadata || {},
+        })
+        .returning();
 
-    // 5. Insert attachments if provided
-    if (dto.attachments && dto.attachments.length > 0) {
-      for (const att of dto.attachments) {
-        await db.insert(messageAttachments).values({
-          id: uuidv4(),
+      if (dto.attachments && dto.attachments.length > 0) {
+        await tx.insert(messageAttachments).values(
+          dto.attachments.map((att) => ({
+            id: uuidv4(),
+            messageId,
+            mediaFileId: att.mediaFileId,
+            fileName: att.fileName,
+            fileUrl: att.fileUrl,
+            fileSize: att.fileSize,
+            mimeType: att.mimeType,
+          })),
+        );
+      }
+
+      const now = new Date();
+      await tx
+        .update(conversations)
+        .set({
+          lastMessageId: messageId,
+          lastMessageAt: now,
+          updatedAt: now,
+        })
+        .where(eq(conversations.id, dto.conversationId));
+
+      await tx
+        .update(conversationParticipants)
+        .set({
+          unreadCount: sql`${conversationParticipants.unreadCount} + 1`,
+        })
+        .where(
+          and(
+            eq(conversationParticipants.conversationId, dto.conversationId),
+            ne(conversationParticipants.userId, senderUserId),
+          ),
+        );
+
+      const recipientUserIds = participants
+        .map((p) => p.userId)
+        .filter((uid) => uid !== senderUserId);
+
+      await enqueueChatOutboxEvent(tx, {
+        topic: CHAT_KAFKA_TOPICS.MESSAGE_CREATED,
+        payload: {
           messageId,
-          mediaFileId: att.mediaFileId,
-          fileName: att.fileName,
-          fileUrl: att.fileUrl,
-          fileSize: att.fileSize,
-          mimeType: att.mimeType,
-        });
-      }
-    }
+          conversationId: dto.conversationId,
+          conversationType: conv.type as any,
+          senderId: senderUserId,
+          senderRole: role as any,
+          content: dto.content,
+          messageType: (dto.messageType || "TEXT") as any,
+          recipientUserIds,
+          sellerId: conv.sellerId || undefined,
+          ticketId: conv.ticketId || undefined,
+          orderId: conv.orderId || undefined,
+          createdAt: now.toISOString(),
+        },
+      });
 
-    // 6. Update conversation last message timestamp & increment unread counts
-    await db
-      .update(conversations)
-      .set({
-        lastMessageId: messageId,
-        lastMessageAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(conversations.id, dto.conversationId));
-
-    for (const p of participants) {
-      if (p.userId !== senderUserId) {
-        const [part] = await db
-          .select({ unreadCount: conversationParticipants.unreadCount })
-          .from(conversationParticipants)
-          .where(
-            and(
-              eq(conversationParticipants.conversationId, dto.conversationId),
-              eq(conversationParticipants.userId, p.userId),
-            ),
-          )
-          .limit(1);
-
-        await db
-          .update(conversationParticipants)
-          .set({ unreadCount: (part?.unreadCount || 0) + 1 })
-          .where(
-            and(
-              eq(conversationParticipants.conversationId, dto.conversationId),
-              eq(conversationParticipants.userId, p.userId),
-            ),
-          );
-      }
-    }
-
-    // 7. Publish to Kafka
-    const recipientUserIds = participants
-      .map((p) => p.userId)
-      .filter((uid) => uid !== senderUserId);
-
-    await publishChatMessageCreated({
-      messageId,
-      conversationId: dto.conversationId,
-      conversationType: conv.type as any,
-      senderId: senderUserId,
-      senderRole: role as any,
-      content: dto.content,
-      messageType: (dto.messageType || "TEXT") as any,
-      recipientUserIds,
-      sellerId: conv.sellerId || undefined,
-      ticketId: conv.ticketId || undefined,
-      orderId: conv.orderId || undefined,
-      createdAt: new Date().toISOString(),
+      return inserted;
     });
+
+    // Relay the committed outbox row immediately (latency shaping).
+    if (process.env.NODE_ENV !== "test") chatOutboxRelay.trigger();
 
     return createdMsg;
   }
@@ -194,7 +195,9 @@ export class MessageService {
         userId,
       );
       if (!isParticipant) {
-        throw new Error("Forbidden: You are not a participant in this conversation.");
+        throw new Error(
+          "Forbidden: You are not a participant in this conversation.",
+        );
       }
     }
 
@@ -229,26 +232,41 @@ export class MessageService {
       .orderBy(asc(messages.createdAt))
       .limit(filter.limit);
 
-    // Attach receipts and media attachments
-    const enriched = await Promise.all(
-      rows.map(async (msg) => {
-        const atts = await db
-          .select()
-          .from(messageAttachments)
-          .where(eq(messageAttachments.messageId, msg.id));
+    // Batch-load receipts and media attachments in 2 queries (eliminating 2N N+1 queries)
+    const messageIds = rows.map((m) => m.id);
+    const [allAttachments, allReceipts] =
+      messageIds.length > 0
+        ? await Promise.all([
+            db
+              .select()
+              .from(messageAttachments)
+              .where(inArray(messageAttachments.messageId, messageIds)),
+            db
+              .select()
+              .from(messageReceipts)
+              .where(inArray(messageReceipts.messageId, messageIds)),
+          ])
+        : [[], []];
 
-        const receipts = await db
-          .select()
-          .from(messageReceipts)
-          .where(eq(messageReceipts.messageId, msg.id));
+    const attachmentsByMsg = new Map<string, typeof allAttachments>();
+    for (const att of allAttachments) {
+      const list = attachmentsByMsg.get(att.messageId) ?? [];
+      list.push(att);
+      attachmentsByMsg.set(att.messageId, list);
+    }
 
-        return {
-          ...msg,
-          attachments: atts,
-          receipts,
-        };
-      }),
-    );
+    const receiptsByMsg = new Map<string, typeof allReceipts>();
+    for (const r of allReceipts) {
+      const list = receiptsByMsg.get(r.messageId) ?? [];
+      list.push(r);
+      receiptsByMsg.set(r.messageId, list);
+    }
+
+    const enriched = rows.map((msg) => ({
+      ...msg,
+      attachments: attachmentsByMsg.get(msg.id) ?? [],
+      receipts: receiptsByMsg.get(msg.id) ?? [],
+    }));
 
     return {
       messages: enriched,
@@ -269,7 +287,9 @@ export class MessageService {
       userId,
     );
     if (!isParticipant) {
-      throw new Error("Forbidden: You are not a participant in this conversation.");
+      throw new Error(
+        "Forbidden: You are not a participant in this conversation.",
+      );
     }
 
     // Reset unread count for this participant
@@ -330,26 +350,34 @@ export class MessageService {
       reporterUserId,
     );
     if (!isParticipant) {
-      throw new Error("Forbidden: You must be a participant in the conversation to report its messages.");
+      throw new Error(
+        "Forbidden: You must be a participant in the conversation to report its messages.",
+      );
     }
-
-    await db
-      .update(messages)
-      .set({ isReported: true, updatedAt: new Date() })
-      .where(eq(messages.id, messageId));
 
     const reportId = uuidv4();
 
-    await publishChatMessageReported({
-      reportId,
-      messageId,
-      conversationId: msg.conversationId,
-      reporterUserId,
-      reportedUserId: msg.senderId,
-      reason: dto.reason,
-      category: dto.category,
-      reportedAt: new Date().toISOString(),
+    await db.transaction(async (tx) => {
+      await tx
+        .update(messages)
+        .set({ isReported: true, updatedAt: new Date() })
+        .where(eq(messages.id, messageId));
+
+      await enqueueChatOutboxEvent(tx, {
+        topic: CHAT_KAFKA_TOPICS.MESSAGE_REPORTED,
+        payload: {
+          reportId,
+          messageId,
+          conversationId: msg.conversationId,
+          reporterUserId,
+          reportedUserId: msg.senderId,
+          reason: dto.reason,
+          category: dto.category,
+          reportedAt: new Date().toISOString(),
+        },
+      });
     });
+    if (process.env.NODE_ENV !== "test") chatOutboxRelay.trigger();
 
     return { success: true, reportId };
   }

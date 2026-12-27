@@ -22,11 +22,13 @@ export async function bulkIndexProducts(
   targetIndex: string,
   batchSize = 250,
   logger?: Logger,
+  options?: { refresh?: boolean },
 ): Promise<BulkOperationResult> {
   const startTime = Date.now();
   let indexed = 0;
   let failed = 0;
   const errors: Array<{ id: string; error: string }> = [];
+  const shouldRefresh = options?.refresh ?? false;
 
   for (let i = 0; i < products.length; i += batchSize) {
     const batch = products.slice(i, i + batchSize);
@@ -38,7 +40,10 @@ export async function bulkIndexProducts(
     }
 
     try {
-      const response = await client.bulk({ body, refresh: true });
+      const response = await client.bulk({
+        body,
+        ...(shouldRefresh ? { refresh: true } : {}),
+      });
       const items: any[] = response.body?.items ?? [];
 
       for (const item of items) {

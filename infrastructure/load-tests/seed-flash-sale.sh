@@ -24,27 +24,38 @@ echo "  • Initial Stock: ${INITIAL_STOCK} units"
 echo "  • Target Redis : ${REDIS_HOST}:${REDIS_PORT}"
 echo "================================================================================"
 
-STOCK_KEY="inventory:stock:${PRODUCT_ID}:${VARIANT_ID}:${WAREHOUSE_ID}"
-PARTITION_BASE="inventory:bucket:${PRODUCT_ID}:${VARIANT_ID}:${WAREHOUSE_ID}"
+TENANT_ID="${TENANT_ID:-larekmart}"
+BUCKET_COUNT="${INVENTORY_BUCKET_COUNT:-1}"
+HASH_TAG="{${TENANT_ID}:${WAREHOUSE_ID}}"
+STOCK_BASE="stock:available:${HASH_TAG}:${PRODUCT_ID}:${VARIANT_ID}"
 
-# Set single stock counter if Redis is accessible via redis-cli
-if command -v redis-cli &>/dev/null; then
-  echo "📡 Initializing stock counter via local redis-cli..."
-  redis-cli -h "${REDIS_HOST}" -p "${REDIS_PORT}" SET "${STOCK_KEY}" "${INITIAL_STOCK}" >/dev/null
-  # Partition into 10 distributed micro-buckets (10 units per bucket)
-  BUCKET_SIZE=$((INITIAL_STOCK / 10))
-  for i in $(seq 0 9); do
-    redis-cli -h "${REDIS_HOST}" -p "${REDIS_PORT}" SET "${PARTITION_BASE}:${i}" "${BUCKET_SIZE}" >/dev/null
-  done
-  echo "✅ Redis Gatekeeper stock counter initialized: ${INITIAL_STOCK} units across 10 buckets."
-elif command -v docker &>/dev/null; then
-  echo "🐳 Initializing stock counter via Docker redis container..."
-  docker exec -i larekmart-redis redis-cli SET "${STOCK_KEY}" "${INITIAL_STOCK}" >/dev/null || true
-  BUCKET_SIZE=$((INITIAL_STOCK / 10))
-  for i in $(seq 0 9); do
-    docker exec -i larekmart-redis redis-cli SET "${PARTITION_BASE}:${i}" "${BUCKET_SIZE}" >/dev/null || true
-  done
-  echo "✅ Redis Gatekeeper stock counter initialized via docker: ${INITIAL_STOCK} units."
+redis_set() {
+  local key="$1"
+  local value="$2"
+  if command -v redis-cli &>/dev/null; then
+    redis-cli -h "${REDIS_HOST}" -p "${REDIS_PORT}" SET "${key}" "${value}" >/dev/null
+  else
+    docker exec -i larekmart-redis redis-cli SET "${key}" "${value}" >/dev/null || true
+  fi
+}
+
+if command -v redis-cli &>/dev/null || command -v docker &>/dev/null; then
+  if [ "${BUCKET_COUNT}" -gt 1 ] 2>/dev/null; then
+    BASE_QTY=$((INITIAL_STOCK / BUCKET_COUNT))
+    REMAINDER=$((INITIAL_STOCK % BUCKET_COUNT))
+    for i in $(seq 0 $((BUCKET_COUNT - 1))); do
+      QTY=${BASE_QTY}
+      if [ "${REMAINDER}" -gt 0 ]; then
+        QTY=$((QTY + 1))
+        REMAINDER=$((REMAINDER - 1))
+      fi
+      redis_set "${STOCK_BASE}:b${i}" "${QTY}"
+    done
+    echo "✅ Gatekeeper stock initialized: ${INITIAL_STOCK} units across ${BUCKET_COUNT} buckets."
+  else
+    redis_set "${STOCK_BASE}" "${INITIAL_STOCK}"
+    echo "✅ Gatekeeper stock initialized: ${INITIAL_STOCK} units (single-key mode)."
+  fi
 else
   echo "⚠️ Neither redis-cli nor docker CLI detected. Assuming Redis is pre-seeded."
 fi

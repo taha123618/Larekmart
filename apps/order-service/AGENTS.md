@@ -34,10 +34,11 @@ It consumes `payment.successful` to create orders and publishes `order.created` 
 ## Persistence
 
 - Mongoose via `@repo/order-db`. Use `Order`, `OrderStatus`, `OrderSchemaType`, `OutboxEvent`,
-  and `connectOrderDB` as the public surface.
-- Horizontal Sharding & Indexes: `Order` collection enforces horizontal hashed sharding on `{ userId: "hashed" }`.
+  `SagaEarlyAck`, and `connectOrderDB` as the public surface.
+- Horizontal Sharding & Indexes: `Order` collection enforces horizontal hashed sharding on `{ userId: "hashed" }` and a partial unique index on `{ paymentSessionId: 1 }` (`unique: true`, `partialFilterExpression: { paymentSessionId: { $type: "string" } }`) for atomic race-safe Stripe idempotency (allowing unlimited `null` COD orders).
   Multi-seller queries and saga status queries are protected by compound scatter-gather mitigation indexes
   (`{ sellerId: 1, createdAt: -1 }`, `{ "products.sellerId": 1, createdAt: -1 }`, and `{ status: 1, createdAt: -1 }`).
+- Durable Early-ACK Inbox (`SagaEarlyAck`): Persists early `inventory.stock.sold` and `tax.calculation.completed` confirmations durably in MongoDB (with State Redis as best-effort fast cache only) so confirmations arriving prior to order creation or during Redis outages are never lost, and enables timeout sweeper reconciliation (`reconcilePendingOrder`) before triggering refunds.
 - Outbox collection (`OutboxEvent`) records all lifecycle events inside atomic MongoDB transactions
   alongside `Order` document changes to guarantee zero event loss (Transactional Outbox pattern).
 - Do not create ad-hoc Mongo clients or bypass the shared model.
@@ -75,7 +76,7 @@ It consumes `payment.successful` to create orders and publishes `order.created` 
   - Retention: Events are automatically pruned after 7 days via MongoDB TTL index on `publishedAt`.
 - This service publishes `order.created`, `order.confirmed`, `order.cancelled`, `payment.refund.requested`, `inventory.reservation.cancelled`, and `tax.calculation.voided`.
 - Use the `{ value: payload }` envelope and read `message.value` in handlers.
-- Because subscriptions use `fromBeginning: true`, handlers must be tolerant of re-processing.
+- Subscriptions default to `fromBeginning: false` via `@repo/kafka`, and all saga handlers remain idempotent with atomic conditional `findOneAndUpdate` transitions and Mongo `E11000` duplicate-key recovery.
 - If you change a payload, update the producer, every consumer, `@repo/types`, and
   `docs/EVENT-DRIVEN-ARCHITECTURE.md` together.
 
@@ -87,11 +88,13 @@ It consumes `payment.successful` to create orders and publishes `order.created` 
   - In-flight execution sets atomic lease lock; concurrent duplicates receive `409 Conflict`.
   - Completed execution caches `{ statusCode, body }` with 24h TTL; subsequent retries transparently replay the response with `Idempotent-Replayed: true` without duplicating database writes or Kafka events.
   - Handler errors release the lock, allowing legitimate retries.
+  - The key is bound to the request payload via `computeRequestHash()`; replaying a key with a different body is rejected as a conflict.
+  - The lock lease is renewed with owner-token-fenced `renewIdempotencyLease` while the handler runs, so a long-running mutation cannot lose its lock.
 
 ## Error handling
 
 - Return `{ message }` JSON with the correct status.
-- Kafka handlers must catch and log so a bad message does not kill the consumer loop.
+- Kafka saga handlers MUST propagate retryable database, durable-inbox, and outbox errors to `@repo/kafka` (never swallow failures and silently commit offsets); `@repo/kafka` handles exponential retries and durable `<topic>.dlq` routing.
 - Outbox events retry with exponential backoff up to 5 attempts before remaining in `FAILED` state for dead-letter review.
 
 ## Health and observability
@@ -111,3 +114,9 @@ It consumes `payment.successful` to create orders and publishes `order.created` 
 - `pnpm --filter order-service check-types`
 - `pnpm --filter order-service test` (runs `order-security`, `checkout-saga`, `transactional-outbox`, `sharding`, `idempotency`, and `chaos-saga-resilience` test suites)
 - Manual flows against running MongoDB + Kafka.
+
+## Hyperscale Notes
+
+- Seller-order projection is controlled by `ORDER_SELLER_PROJECTION_ENABLED`; HTTP idempotency and claim freshness use `ORDER_CLAIM_STALE_MS` and `ORDER_HTTP_IDEMPOTENCY_STALE_MS`; early-ack lease uses `EARLY_ACK_CLAIM_LEASE_MS`.
+- Outbox relay batching uses `OUTBOX_BATCH_SIZE`; MongoDB pool/index tuning uses `MONGO_MAX_POOL_SIZE`, `MONGO_MIN_POOL_SIZE`, `MONGO_READ_PREFERENCE`, and `MONGO_SYNC_INDEXES`.
+- Redis keys use the versioned `REDIS_KEY_PREFIX` (`order:v1:` by default). See `docs/DATA-PLANE-SCALING.md` and `docs/EVENT-DRIVEN-ARCHITECTURE.md`.

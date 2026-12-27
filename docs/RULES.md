@@ -70,6 +70,8 @@ This document is the authoritative standard for all engineering practices, archi
 6. **Distributed Mutation Idempotency**:
    - High-impact state-mutating HTTP requests (e.g., checkout mutations, order creations, payments) must enforce client-supplied `Idempotency-Key` headers.
    - Mutual exclusion must be acquired via Redis atomic leases (`acquireIdempotencyLock`) to prevent duplicate writes and safely replay cached responses with `Idempotent-Replayed: true`.
+   - Replaying a key with a different request body must be rejected as a conflict. Bind the key to the payload with `computeRequestHash()` and `{ requestHash }` (see `docs/plans/distributed-mutation-idempotency-key.md`).
+   - Long-running in-progress mutations must renew their lease with owner-token-fenced renewal (`renewIdempotencyLease`) so a slow operation cannot lose its lock while still running.
 7. **Thundering Herd Shielding (`SingleFlight`)**:
    - Aggregation routes and high-velocity read endpoints prone to cache misses must coalesce concurrent in-flight promises via `SingleFlightGroup` before initiating downstream network fetches.
 
@@ -215,3 +217,4 @@ Whenever a new feature or service is built (e.g. `review-service`, customer retu
 - **Constant-Time Verification**: Microservice internal endpoints must verify `x-internal-secret` using constant-time string comparisons.
 - **Input & Asset Sanitization**: Validate media URLs against authorized S3/MinIO bucket domains; sanitize freeform text inputs.
 - **CI/CD & Documentation**: Update `AGENTS.md`, `README.md`, OpenAPI/plans, and ensure GitHub Actions workflow checks pass cleanly.
+- **Hyperscale & Environment Hygiene**: New environment variables are added to the owning `.env.example` with safe defaults (secret/optional keys commented) and synced append-only into local `.env` files without printing or overwriting existing values. Topology headers (`x-cell-id`, `x-region`) are stripped at the gateway and injected only from trusted routing configuration. Run the M1–M6 verification gates (`AGENTS.md § 4.7`) after changing infrastructure, delivery, or hyperscale docs, and report unexecuted runtime checks as `runtime-validation-required`.

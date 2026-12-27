@@ -1,0 +1,27 @@
+{
+  "required_status_checks": {
+    "strict": true,
+    "contexts": [
+      "Code Quality & Security Gate",
+      "Workspace Unit & Integration Tests",
+      "Go Race & Concurrency Tests (Notification & Analytic Services)",
+      "Python Quality & ML Tests (Recommendation & Fraud Services)",
+      "Production Build Validation",
+      "Infrastructure & Manifest Validation",
+      "Playwright E2E Tests"
+    ]
+  },
+  "enforce_admins": true,
+  "required_pull_request_reviews": {
+    "dismiss_stale_reviews": true,
+    "require_code_owner_reviews": true,
+    "required_approving_review_count": 2,
+    "require_last_push_approval": true
+  },
+  "required_linear_history": true,
+  "allow_force_pushes": false,
+  "allow_deletions": false,
+  "block_creations": false,
+  "required_conversation_resolution": true,
+  "restrictions": null
+}

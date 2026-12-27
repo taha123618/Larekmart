@@ -327,7 +327,9 @@ export default function VendorsAdminPage() {
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbLink href="/sellers">Marketplace & Merchants</BreadcrumbLink>
+            <BreadcrumbLink href="/sellers">
+              Marketplace & Merchants
+            </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
@@ -777,7 +779,9 @@ export default function VendorsAdminPage() {
               {/* Status Header */}
               <div className="flex items-center justify-between p-3 rounded-lg bg-muted/40 border border-border/60">
                 <div>
-                  <div className="text-xs text-muted-foreground">Current Status</div>
+                  <div className="text-xs text-muted-foreground">
+                    Current Status
+                  </div>
                   <div className="mt-1">
                     {getStatusBadge(selectedVendorDetails.status)}
                   </div>
@@ -806,19 +810,25 @@ export default function VendorsAdminPage() {
                     </p>
                   </div>
                   <div>
-                    <span className="text-muted-foreground">Trade Name (DBA):</span>
+                    <span className="text-muted-foreground">
+                      Trade Name (DBA):
+                    </span>
                     <p className="font-semibold">
                       {selectedVendorDetails.tradeName || "None"}
                     </p>
                   </div>
                   <div>
-                    <span className="text-muted-foreground">Registration #:</span>
+                    <span className="text-muted-foreground">
+                      Registration #:
+                    </span>
                     <p className="font-mono font-semibold">
                       {selectedVendorDetails.registrationNumber}
                     </p>
                   </div>
                   <div>
-                    <span className="text-muted-foreground">Tax Identifier:</span>
+                    <span className="text-muted-foreground">
+                      Tax Identifier:
+                    </span>
                     <p className="font-mono font-semibold">
                       {selectedVendorDetails.taxIdentifier}
                     </p>
@@ -832,7 +842,9 @@ export default function VendorsAdminPage() {
                     </p>
                   </div>
                   <div>
-                    <span className="text-muted-foreground">Clerk Owner ID:</span>
+                    <span className="text-muted-foreground">
+                      Clerk Owner ID:
+                    </span>
                     <div className="flex items-center gap-1.5 mt-0.5">
                       <p className="font-mono truncate">
                         {selectedVendorDetails.ownerUserId}
@@ -982,7 +994,7 @@ export default function VendorsAdminPage() {
                                 variant="outline"
                                 className="h-7 px-2 text-emerald-600"
                                 disabled={
-                                   !canManageSellers ||
+                                  !canManageSellers ||
                                   verifyDocMutation.isPending
                                 }
                                 title={

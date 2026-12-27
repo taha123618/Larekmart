@@ -1,8 +1,13 @@
+import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import Stripe from "stripe";
 import stripe from "../utils/stripe";
-import { producer } from "../utils/kafka";
 import { redis } from "../utils/redis";
+import { publishPaymentEventDurably } from "../outbox/payment-redis-outbox.js";
+import {
+  getPaymentLedgerStore,
+  type WebhookInboxClaim,
+} from "../db/payment-ledger.store.js";
 import { createEventAttestation } from "@repo/kafka";
 import { createLogger, captureError } from "@repo/monitoring";
 
@@ -37,31 +42,51 @@ webhookRoute.post("/stripe", async (c) => {
 
   logger.info(`Received Stripe webhook event: ${event.type}`);
 
-  const idempotencyKey = `stripe:event:${event.id}`;
-  let leaseAcquired = false;
+  // Durable PostgreSQL inbox is the source of truth for webhook dedupe and
+  // claim fencing. Redis is only a best-effort coordination marker.
+  const store = getPaymentLedgerStore();
+  const claimToken = randomUUID();
+  const inboxLeaseMs = Number.parseInt(
+    process.env.PAYMENT_WEBHOOK_INBOX_LEASE_MS ?? "60000",
+    10,
+  );
+  const markerKey = `stripe:event:${event.id}`;
 
+  let claim: WebhookInboxClaim;
   try {
-    // Acquire atomic idempotency lease in State Redis (24-hour TTL)
-    const setRes = await redis.client.set(
-      idempotencyKey,
-      "PROCESSING",
-      "EX",
-      86400,
-      "NX",
+    claim = await store.claimWebhookEvent("stripe", event.id, claimToken, {
+      leaseTtlMs: inboxLeaseMs,
+    });
+  } catch (inboxErr) {
+    // Fail closed: without the durable inbox we cannot guarantee idempotent
+    // processing, so return 500 and let Stripe retry safely.
+    captureError(inboxErr, {
+      serviceName: "payment-service",
+      logger,
+      context: "stripe.webhook.inboxClaim",
+    });
+    return c.json({ error: "Failed to claim Stripe webhook event" }, 500);
+  }
+
+  if (claim.outcome === "DUPLICATE") {
+    logger.info(
+      `Duplicate Stripe webhook event detected and skipped: ${event.id} (type: ${event.type})`,
     );
-    if (!setRes) {
-      logger.info(
-        `Duplicate Stripe webhook event detected and skipped: ${event.id} (type: ${event.type})`,
-      );
-      return c.json({ received: true, duplicate: true });
-    }
-    leaseAcquired = true;
-  } catch (redisErr) {
+    return c.json({ received: true, duplicate: true });
+  }
+  if (claim.outcome === "IN_FLIGHT") {
     logger.warn(
-      `Redis idempotency lease check failed for event ${event.id}; proceeding with fail-open fallback`,
-      { error: String(redisErr) },
+      `Stripe webhook event ${event.id} is already in-flight in the durable inbox; returning 503 so Stripe retries safely`,
+    );
+    return c.json(
+      { error: "Webhook event currently processing; please retry" },
+      503,
     );
   }
+
+  await redis.client
+    .set(markerKey, "PROCESSING", "EX", 60)
+    .catch(() => { });
 
   try {
     switch (event.type) {
@@ -80,33 +105,32 @@ webhookRoute.post("/stripe", async (c) => {
           userId: session.client_reference_id,
         });
 
-        await producer.send(
+        await publishPaymentEventDurably(
           "payment.successful",
           {
-            value: {
-              sessionId: session.id,
-              referenceId: session.id,
-              cartId: session.metadata?.cartId || null,
-              reservationId: session.metadata?.reservationId || null,
-              couponCode: session.metadata?.couponCode || null,
-              taxCalculationId: session.metadata?.taxCalculationId || null,
-              taxAmount: session.metadata?.taxAmount
-                ? parseFloat(session.metadata.taxAmount)
-                : 0,
-              userId: session.client_reference_id,
-              email: session.customer_details?.email,
-              deviceFingerprint: session.metadata?.deviceFingerprint || null,
-              amount,
-              status: session.payment_status === "paid" ? "success" : "failed",
-              products: lineItems.data.map((item) => ({
-                name: item.description,
-                quantity: item.quantity,
-                price: item.price?.unit_amount,
-              })),
-              attestation,
-            },
+            sessionId: session.id,
+            referenceId: session.id,
+            cartId: session.metadata?.cartId || null,
+            reservationId: session.metadata?.reservationId || null,
+            couponCode: session.metadata?.couponCode || null,
+            taxCalculationId: session.metadata?.taxCalculationId || null,
+            taxAmount: session.metadata?.taxAmount
+              ? parseFloat(session.metadata.taxAmount)
+              : 0,
+            userId: session.client_reference_id,
+            email: session.customer_details?.email,
+            deviceFingerprint: session.metadata?.deviceFingerprint || null,
+            amount,
+            status: session.payment_status === "paid" ? "success" : "failed",
+            products: lineItems.data.map((item) => ({
+              name: item.description,
+              quantity: item.quantity,
+              price: item.price?.unit_amount,
+            })),
+            attestation,
           },
-          { key: session.id },
+          session.id,
+          { store, eventKey: `stripe:${event.id}:payment.successful` },
         );
         logger.info(
           `Dispatched payment.successful event for session: ${session.id}`,
@@ -116,21 +140,20 @@ webhookRoute.post("/stripe", async (c) => {
 
       case "checkout.session.expired": {
         const session = event.data.object as Stripe.Checkout.Session;
-        await producer.send(
+        await publishPaymentEventDurably(
           "payment.failed",
           {
-            value: {
-              sessionId: session.id,
-              referenceId: session.id,
-              cartId: session.metadata?.cartId || null,
-              reservationId: session.metadata?.reservationId || null,
-              userId: session.client_reference_id || null,
-              deviceFingerprint: session.metadata?.deviceFingerprint || null,
-              reason: "checkout_session_expired",
-              timestamp: new Date().toISOString(),
-            },
+            sessionId: session.id,
+            referenceId: session.id,
+            cartId: session.metadata?.cartId || null,
+            reservationId: session.metadata?.reservationId || null,
+            userId: session.client_reference_id || null,
+            deviceFingerprint: session.metadata?.deviceFingerprint || null,
+            reason: "checkout_session_expired",
+            timestamp: new Date().toISOString(),
           },
-          { key: session.id },
+          session.id,
+          { store, eventKey: `stripe:${event.id}:payment.failed` },
         );
         logger.info(
           `Dispatched payment.failed event for expired checkout session: ${session.id}`,
@@ -140,20 +163,19 @@ webhookRoute.post("/stripe", async (c) => {
 
       case "payment_intent.payment_failed": {
         const intent = event.data.object as Stripe.PaymentIntent;
-        await producer.send(
+        await publishPaymentEventDurably(
           "payment.failed",
           {
-            value: {
-              paymentIntentId: intent.id,
-              referenceId: intent.id,
-              reservationId: intent.metadata?.reservationId || null,
-              userId: intent.metadata?.userId || null,
-              reason:
-                intent.last_payment_error?.message || "payment_intent_failed",
-              timestamp: new Date().toISOString(),
-            },
+            paymentIntentId: intent.id,
+            referenceId: intent.id,
+            reservationId: intent.metadata?.reservationId || null,
+            userId: intent.metadata?.userId || null,
+            reason:
+              intent.last_payment_error?.message || "payment_intent_failed",
+            timestamp: new Date().toISOString(),
           },
-          { key: intent.id },
+          intent.id,
+          { store, eventKey: `stripe:${event.id}:payment.failed` },
         );
         logger.info(
           `Dispatched payment.failed event for failed payment_intent: ${intent.id}`,
@@ -172,8 +194,9 @@ webhookRoute.post("/stripe", async (c) => {
             ? dispute.payment_intent
             : dispute.payment_intent?.id;
 
-        await producer.send("payment.dispute.created", {
-          value: {
+        await publishPaymentEventDurably(
+          "payment.dispute.created",
+          {
             stripeDisputeId: dispute.id,
             chargeId: chargeId || null,
             paymentIntentId: paymentIntentId || null,
@@ -183,7 +206,9 @@ webhookRoute.post("/stripe", async (c) => {
             status: dispute.status,
             timestamp: new Date().toISOString(),
           },
-        });
+          dispute.id,
+          { store, eventKey: `stripe:${event.id}:payment.dispute.created` },
+        );
         logger.info(
           `Dispatched payment.dispute.created event for stripeDisputeId: ${dispute.id}`,
         );
@@ -192,14 +217,17 @@ webhookRoute.post("/stripe", async (c) => {
 
       case "charge.dispute.closed": {
         const dispute = event.data.object as Stripe.Dispute;
-        await producer.send("payment.dispute.closed", {
-          value: {
+        await publishPaymentEventDurably(
+          "payment.dispute.closed",
+          {
             stripeDisputeId: dispute.id,
             status: dispute.status,
             won: dispute.status === "won",
             timestamp: new Date().toISOString(),
           },
-        });
+          dispute.id,
+          { store, eventKey: `stripe:${event.id}:payment.dispute.closed` },
+        );
         logger.info(
           `Dispatched payment.dispute.closed event for stripeDisputeId: ${dispute.id} (status: ${dispute.status})`,
         );
@@ -209,17 +237,32 @@ webhookRoute.post("/stripe", async (c) => {
       default:
         break;
     }
-    if (leaseAcquired) {
-      await redis.client
-        .set(idempotencyKey, "COMPLETED", "EX", 86400)
-        .catch(() => {});
+
+    const completed = await store.completeWebhookEvent(
+      "stripe",
+      event.id,
+      claimToken,
+    );
+    if (!completed) {
+      logger.warn(
+        `Stripe webhook event ${event.id} lost its durable inbox claim before completion; a newer delivery owns the event`,
+      );
     }
+    await redis.client
+      .set(markerKey, "COMPLETED", "EX", 86400)
+      .catch(() => { });
     return c.json({ received: true });
   } catch (err) {
-    if (leaseAcquired) {
-      // Release lease on error so Stripe retry can be re-processed
-      await redis.client.del(idempotencyKey).catch(() => {});
-    }
+    const errorMsg = err instanceof Error ? err.message : String(err);
+    await store
+      .releaseWebhookEventClaim("stripe", event.id, claimToken, errorMsg)
+      .catch((releaseErr) => {
+        logger.error(
+          `Failed to release Stripe webhook inbox claim for ${event.id}`,
+          releaseErr,
+        );
+      });
+    await redis.client.del(markerKey).catch(() => { });
     captureError(err, {
       serviceName: "payment-service",
       logger,

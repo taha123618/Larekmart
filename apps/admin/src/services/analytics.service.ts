@@ -5,6 +5,7 @@
  * through the API Gateway reverse-proxy (/api/v1/analytics or /analytics).
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import { getApiGatewayUrl } from "./gateway.service";
 import type {
   AnalyticsDailyChartType,
@@ -29,7 +30,7 @@ export async function fetchAnalyticsSummary(
 ): Promise<AnalyticsSummaryType | null> {
   try {
     const url = `${getBaseUrl()}/summary`;
-    const res = await fetch(url, {
+    const res = await fetchWithTimeout(url, {
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
@@ -54,7 +55,7 @@ export async function fetchOperationsAnalytics(
 ): Promise<OperationsAnalyticsMetricsType | null> {
   try {
     const url = `${getBaseUrl()}/operations`;
-    const res = await fetch(url, {
+    const res = await fetchWithTimeout(url, {
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
@@ -79,7 +80,7 @@ export async function fetchCommerceAnalytics(
 ): Promise<CommerceAnalyticsMetricsType | null> {
   try {
     const url = `${getBaseUrl()}/commerce`;
-    const res = await fetch(url, {
+    const res = await fetchWithTimeout(url, {
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
@@ -104,7 +105,7 @@ export async function fetchMerchantAnalytics(
 ): Promise<MerchantAnalyticsMetricsType | null> {
   try {
     const url = `${getBaseUrl()}/merchants`;
-    const res = await fetch(url, {
+    const res = await fetchWithTimeout(url, {
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
@@ -132,7 +133,7 @@ export async function fetchDailyAnalyticsChart(
   try {
     const safeDays = Math.max(1, Math.min(365, days));
     const url = `${getBaseUrl()}/daily-chart?days=${safeDays}`;
-    const res = await fetch(url, {
+    const res = await fetchWithTimeout(url, {
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
@@ -160,7 +161,7 @@ export async function fetchAnalyticsEvents(
   try {
     const safeLimit = Math.max(1, Math.min(100, limit));
     const url = `${getBaseUrl()}/events?limit=${safeLimit}`;
-    const res = await fetch(url, {
+    const res = await fetchWithTimeout(url, {
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },

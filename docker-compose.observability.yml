@@ -14,14 +14,14 @@ name: larekmart-observability
 #       * Observability Stack: Full-spectrum metrics, health dashboards, and alert triggers.
 #
 # Provides:
-#   - Prometheus: Metrics scraper & TSDB storage (port 9090)
+#   - Prometheus: Agent mode scraper & remote_write forwarder (port 9090)
 #   - Grafana: Unified dashboards & visualization (port 3001)
 #   - Alertmanager: Alert routing & deduplication (port 9093)
 #   - Loki + Promtail: LogQL stream aggregation (port 3100)
 #   - Tempo: Distributed tracing storage & TraceQL engine (port 3200)
 #   - cAdvisor: Per-container resource utilization (port 8087)
 #   - OpenTelemetry Collector: Distributed traces & metrics ingestion (ports 4317/4318)
-#   - Exporters: Node (9100), Redis (9121), Postgres (9187), Mongo (9216)
+#   - Exporters: Node (9100), Redis Cache (9121), Redis State (9122), Postgres (9187), Mongo (9216), Blackbox (9115)
 #
 # Access:
 #   - Grafana UI:           http://localhost:3001 (admin / grafana_admin_secret)
@@ -77,7 +77,8 @@ x-obs-light-deploy: &obs-light-deploy
 
 services:
   # ────────────────────────────────────────────────────────────────────────────
-  # Prometheus — Metrics collection and alerting engine
+  # Prometheus — Agent mode: scrapes targets and forwards via remote_write
+  # (no local TSDB storage; central Prometheus handles retention/alerting)
   # ────────────────────────────────────────────────────────────────────────────
   prometheus:
     image: prom/prometheus:v2.53.0
@@ -86,8 +87,7 @@ services:
     restart: unless-stopped
     command:
       - --config.file=/etc/prometheus/prometheus.yml
-      - --storage.tsdb.path=/prometheus
-      - --storage.tsdb.retention.time=15d
+      - --enable-feature=agent
       - --web.console.libraries=/etc/prometheus/console_libraries
       - --web.console.templates=/etc/prometheus/consoles
       - --web.enable-lifecycle
@@ -96,7 +96,6 @@ services:
     volumes:
       - ./infrastructure/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./infrastructure/observability/prometheus/rules:/etc/prometheus/rules:ro
-      - prometheus_data:/prometheus
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:
@@ -118,6 +117,10 @@ services:
     command:
       - --config.file=/etc/alertmanager/alertmanager.yml
       - --storage.path=/alertmanager
+      - --config.expand-env-vars
+    environment:
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-http://localhost:9093}
+      PAGERDUTY_INTEGRATION_KEY: ${PAGERDUTY_INTEGRATION_KEY:-local-dev-key}
     ports:
       - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:9093:9093"
     volumes:
@@ -175,6 +178,7 @@ services:
     command: -config.file=/etc/loki/local-config.yaml
     volumes:
       - ./infrastructure/observability/loki/loki.yml:/etc/loki/local-config.yaml:ro
+      - ./infrastructure/observability/loki/rules:/etc/loki/rules:ro
       - loki_data:/loki
     networks:
       - larekmart-network
@@ -255,7 +259,32 @@ services:
       - larekmart-network
 
   # ────────────────────────────────────────────────────────────────────────────
-  # Redis Exporter — Redis metrics → Prometheus
+  # CloudWatch Exporter — AWS WAF v2 blocked/allowed request metrics
+  # Exports aws_wafv2_blocked_requests_sum for the security-posture WAF panel.
+  # Requires AWS credentials with cloudwatch:ListMetrics/GetMetricStatistics;
+  # without them the exporter stays up but reports cloudwatch_exporter_scrape_error.
+  # ────────────────────────────────────────────────────────────────────────────
+  cloudwatch-exporter:
+    image: prom/cloudwatch-exporter:v0.18.0
+    container_name: larekmart-cloudwatch-exporter
+    deploy: *obs-light-deploy
+    restart: unless-stopped
+    command:
+      - "9106"
+      - /config/config.yml
+    environment:
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    ports:
+      - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:9106:9106"
+    volumes:
+      - ./infrastructure/observability/cloudwatch-exporter/config.yml:/config/config.yml:ro
+    networks:
+      - larekmart-network
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # Redis Exporters — Cache Redis (:6379) & State Redis (:6380) → Prometheus
   # ────────────────────────────────────────────────────────────────────────────
   redis-exporter:
     image: oliver006/redis_exporter:v1.62.0
@@ -266,6 +295,19 @@ services:
       REDIS_ADDR: redis://redis:6379
     ports:
       - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:9121:9121"
+    networks:
+      - larekmart-network
+
+  redis-state-exporter:
+    image: oliver006/redis_exporter:v1.62.0
+    container_name: larekmart-redis-state-exporter
+    deploy: *obs-light-deploy
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: redis://redis-state:6380
+      REDIS_EXPORTER_WEB_LISTEN_ADDRESS: ":9122"
+    ports:
+      - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:9122:9122"
     networks:
       - larekmart-network
 
@@ -285,6 +327,21 @@ services:
       - larekmart-network
 
   # ────────────────────────────────────────────────────────────────────────────
+  # PgBouncer Exporter — Connection Pooler saturation & client wait → Prometheus
+  # ────────────────────────────────────────────────────────────────────────────
+  pgbouncer-exporter:
+    image: prometheuscommunity/pgbouncer-exporter:v0.7.0
+    container_name: larekmart-pgbouncer-exporter
+    deploy: *obs-light-deploy
+    restart: unless-stopped
+    command:
+      - "--pgBouncer.connectionString=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/pgbouncer?sslmode=disable"
+    ports:
+      - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:9127:9127"
+    networks:
+      - larekmart-network
+
+  # ────────────────────────────────────────────────────────────────────────────
   # MongoDB Exporter — MongoDB metrics → Prometheus
   # ────────────────────────────────────────────────────────────────────────────
   mongodb-exporter:
@@ -300,6 +357,28 @@ services:
       - larekmart-network
 
   # ────────────────────────────────────────────────────────────────────────────
+  # Blackbox Exporter — HTTP/TCP synthetic uptime probes
+  # ────────────────────────────────────────────────────────────────────────────
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.25.0
+    container_name: larekmart-blackbox-exporter
+    deploy: *obs-light-deploy
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/blackbox_exporter/config.yml
+    volumes:
+      - ./infrastructure/observability/blackbox/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    ports:
+      - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:9115:9115"
+    networks:
+      - larekmart-network
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9115/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # ────────────────────────────────────────────────────────────────────────────
   # cAdvisor — Per-container CPU, memory, network & I/O metrics → Prometheus
   # ────────────────────────────────────────────────────────────────────────────
   cadvisor:
@@ -308,6 +387,8 @@ services:
     deploy: *obs-light-deploy
     restart: unless-stopped
     privileged: true
+    command:
+      - "--port=8087"
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro
@@ -318,7 +399,30 @@ services:
     networks:
       - larekmart-network
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8087/health"]
+      test: ["CMD", "wget", "-qO-", "http://localhost:8087/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # Kafka Exporter — Consumer group lag & partition metrics → Prometheus
+  # ────────────────────────────────────────────────────────────────────────────
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.8.0
+    container_name: larekmart-kafka-exporter
+    deploy: *obs-light-deploy
+    restart: unless-stopped
+    command:
+      - "--kafka.server=kafka:9092"
+      - "--kafka.server=kafka-broker-2:9092"
+      - "--kafka.server=kafka-broker-3:9092"
+      - "--web.listen-address=:9308"
+    ports:
+      - "${DEV_TOOLS_BIND_IP:-127.0.0.1}:9308:9308"
+    networks:
+      - larekmart-network
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9308/metrics"]
       interval: 15s
       timeout: 5s
       retries: 3

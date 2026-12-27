@@ -6,7 +6,7 @@ Real-time communications microservice powering buyer-to-seller messaging and liv
 
 - **Runtime**: Node.js 20+, Fastify 5, TypeScript
 - **Real-Time Gateway**: Socket.IO 4 + `@socket.io/redis-adapter`
-- **Database**: PostgreSQL (`larekmart_chat_db`) via Drizzle ORM
+- **Database**: PostgreSQL (`chat_db`) via Drizzle ORM
 - **Cache & Presence**: Redis (ioredis)
 - **Messaging Pipeline**: Kafka (`@repo/kafka`)
 - **Validation**: Zod + `@repo/types`
@@ -40,3 +40,7 @@ pnpm --filter chat-service dev
 ```bash
 pnpm --filter chat-service test
 ```
+
+## Environment Variables
+
+See `.env.example` for the full list. Notable keys: `DATABASE_URL`/`DIRECT_URL` (PgBouncer and direct URLs), `REDIS_URL`, `REDIS_STATE_URL`, `KAFKA_BROKERS`, `INTERNAL_SERVICE_SECRET` (placeholder in examples — never commit real secrets), Clerk keys, and CORS origin URLs. Redis state plane and cell/region topology setup are documented in [docs/DATA-PLANE-SCALING.md](../../docs/DATA-PLANE-SCALING.md) and [docs/CELL-ARCHITECTURE.md](../../docs/CELL-ARCHITECTURE.md).

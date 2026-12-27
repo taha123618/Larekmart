@@ -17,12 +17,18 @@ const ALLOWED_STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   REFUNDED: [],
 };
 
-export function canTransitionOrderStatus(current: OrderStatus, next: OrderStatus): boolean {
+export function canTransitionOrderStatus(
+  current: OrderStatus,
+  next: OrderStatus,
+): boolean {
   const allowed = ALLOWED_STATUS_TRANSITIONS[current] || [];
   return allowed.includes(next);
 }
 
-export function formatCarrierTrackingUrl(carrier: string, trackingNumber: string): string | null {
+export function formatCarrierTrackingUrl(
+  carrier: string,
+  trackingNumber: string,
+): string | null {
   const trimmed = trackingNumber.trim();
   if (!trimmed) return null;
 
@@ -50,9 +56,16 @@ export function calculateSellerNetReceivable(params: {
   commissionAmount: number;
   netReceivable: number;
 } {
-  const grossTotal = Math.round((params.subtotal + params.taxAmount) * 100) / 100;
-  const commissionAmount = Math.round((params.subtotal * params.commissionRate + params.fixedFee) * 100) / 100;
-  const netReceivable = Math.max(0, Math.round((grossTotal - commissionAmount) * 100) / 100);
+  const grossTotal =
+    Math.round((params.subtotal + params.taxAmount) * 100) / 100;
+  const commissionAmount =
+    Math.round(
+      (params.subtotal * params.commissionRate + params.fixedFee) * 100,
+    ) / 100;
+  const netReceivable = Math.max(
+    0,
+    Math.round((grossTotal - commissionAmount) * 100) / 100,
+  );
 
   return {
     grossTotal,
@@ -84,10 +97,18 @@ describe("Order Lifecycle & Settlement Calculations (Unit)", () => {
 
   describe("Carrier Tracking URL Resolution", () => {
     it("generates correct tracking links for supported carriers", () => {
-      expect(formatCarrierTrackingUrl("TCS", "99182371")).toContain("tcsexpress.com/tracking?track=99182371");
-      expect(formatCarrierTrackingUrl("DHL", "AWB-44910")).toContain("dhl.com/en/express/tracking.html?AWB=AWB-44910");
-      expect(formatCarrierTrackingUrl("LEOPARDS", "LEO-7718")).toContain("leopardscourier.com/tracking?track=LEO-7718");
-      expect(formatCarrierTrackingUrl("FEDEX", "789123456789")).toContain("fedex.com/fedextrack/?trknbr=789123456789");
+      expect(formatCarrierTrackingUrl("TCS", "99182371")).toContain(
+        "tcsexpress.com/tracking?track=99182371",
+      );
+      expect(formatCarrierTrackingUrl("DHL", "AWB-44910")).toContain(
+        "dhl.com/en/express/tracking.html?AWB=AWB-44910",
+      );
+      expect(formatCarrierTrackingUrl("LEOPARDS", "LEO-7718")).toContain(
+        "leopardscourier.com/tracking?track=LEO-7718",
+      );
+      expect(formatCarrierTrackingUrl("FEDEX", "789123456789")).toContain(
+        "fedex.com/fedextrack/?trknbr=789123456789",
+      );
     });
 
     it("returns null for unknown carriers or blank tracking numbers", () => {
@@ -101,21 +122,21 @@ describe("Order Lifecycle & Settlement Calculations (Unit)", () => {
       const result = calculateSellerNetReceivable({
         subtotal: 100,
         taxAmount: 5,
-        commissionRate: 0.10, // 10% = $10.00
-        fixedFee: 0.30, // $0.30
+        commissionRate: 0.1, // 10% = $10.00
+        fixedFee: 0.3, // $0.30
       });
 
       expect(result.grossTotal).toBe(105);
-      expect(result.commissionAmount).toBe(10.30);
-      expect(result.netReceivable).toBe(94.70); // 105 - 10.30
+      expect(result.commissionAmount).toBe(10.3);
+      expect(result.netReceivable).toBe(94.7); // 105 - 10.30
     });
 
     it("ensures net receivable does not drop below zero", () => {
       const result = calculateSellerNetReceivable({
-        subtotal: 0.20,
+        subtotal: 0.2,
         taxAmount: 0,
-        commissionRate: 0.10,
-        fixedFee: 5.00, // fee higher than order value
+        commissionRate: 0.1,
+        fixedFee: 5.0, // fee higher than order value
       });
 
       expect(result.netReceivable).toBe(0);

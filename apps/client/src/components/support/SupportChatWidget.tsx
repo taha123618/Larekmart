@@ -13,17 +13,21 @@ import {
   LifeBuoy,
   ArrowRight,
 } from "lucide-react";
-import { askAiSupportAssistant } from "@/services/support.service";
-import type { AiSupportResponse } from "@repo/types";
+import {
+  askAiSupportAssistant,
+  streamAiSupportAssistant,
+} from "@/services/support.service";
+import type { AiSupportHistoryMessage, AiSupportResponse } from "@repo/types";
 import OpenSupportTicketModal from "./OpenSupportTicketModal";
 
 interface ChatMessage {
   id: string;
   sender: "user" | "bot";
   text: string;
-  timestamp: Date;
+  timestamp?: Date;
   suggestedAction?: AiSupportResponse["suggestedAction"];
   canEscalate?: boolean;
+  streaming?: boolean;
 }
 
 const QUICK_SUGGESTIONS = [
@@ -33,6 +37,33 @@ const QUICK_SUGGESTIONS = [
   "Accepted payment methods",
 ];
 
+const MAX_STREAM_HISTORY_MESSAGES = 8;
+
+function createConversationId(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  return `conv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function buildChatHistory(messages: ChatMessage[]): AiSupportHistoryMessage[] {
+  return messages
+    .filter(
+      (msg) =>
+        msg.id !== "initial-msg" &&
+        !msg.streaming &&
+        msg.text.trim().length > 0,
+    )
+    .slice(-MAX_STREAM_HISTORY_MESSAGES)
+    .map((msg) => ({
+      role: msg.sender === "user" ? ("user" as const) : ("assistant" as const),
+      content: msg.text.slice(0, 2000),
+    }));
+}
+
 export default function SupportChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -40,13 +71,13 @@ export default function SupportChatWidget() {
       id: "initial-msg",
       sender: "bot",
       text: "Hi there! 👋 I am your Larekmart AI Assistant. Ask me anything about tracking orders, shipping times, returns, or payment methods!",
-      timestamp: new Date(),
     },
   ]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isTicketModalOpen, setIsTicketModalOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const conversationIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -58,37 +89,81 @@ export default function SupportChatWidget() {
     const textToSend = (queryText || input).trim();
     if (!textToSend || isLoading) return;
 
+    const conversationId = conversationIdRef.current ?? createConversationId();
+    conversationIdRef.current = conversationId;
+    const history = buildChatHistory(messages);
+
     const userMsg: ChatMessage = {
       id: `usr-${Date.now()}`,
       sender: "user",
       text: textToSend,
       timestamp: new Date(),
     };
+    const botId = `bot-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const pendingBotMsg: ChatMessage = {
+      id: botId,
+      sender: "bot",
+      text: "",
+      timestamp: new Date(),
+      streaming: true,
+    };
 
-    setMessages((prev) => [...prev, userMsg]);
+    setMessages((prev) => [...prev, userMsg, pendingBotMsg]);
     if (!queryText) setInput("");
     setIsLoading(true);
 
+    let streamedText = "";
+
+    const finalizeBotMessage = (update: Partial<ChatMessage>) => {
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg.id === botId ? { ...msg, ...update, streaming: false } : msg,
+        ),
+      );
+    };
+
     try {
-      const response = await askAiSupportAssistant(textToSend);
-      const botMsg: ChatMessage = {
-        id: `bot-${Date.now()}`,
-        sender: "bot",
-        text: response.answer,
-        timestamp: new Date(),
+      const response = await streamAiSupportAssistant(
+        textToSend,
+        { conversationId, history },
+        {
+          onDelta: (delta) => {
+            streamedText += delta;
+            setMessages((prev) =>
+              prev.map((msg) =>
+                msg.id === botId ? { ...msg, text: streamedText } : msg,
+              ),
+            );
+          },
+        },
+      );
+      finalizeBotMessage({
+        text: response.answer || streamedText,
         suggestedAction: response.suggestedAction,
         canEscalate: response.canEscalate,
-      };
-      setMessages((prev) => [...prev, botMsg]);
+      });
     } catch {
-      const errorMsg: ChatMessage = {
-        id: `bot-${Date.now()}`,
-        sender: "bot",
-        text: "Sorry, I ran into an issue finding that answer. Would you like to create a support ticket with our care team?",
-        timestamp: new Date(),
-        canEscalate: true,
-      };
-      setMessages((prev) => [...prev, errorMsg]);
+      // Streaming failed (e.g. proxy/network issue): retry once without
+      // streaming before surfacing an error state with recovery options.
+      try {
+        const response = await askAiSupportAssistant(textToSend, {
+          conversationId,
+          history,
+        });
+        finalizeBotMessage({
+          text: response.answer,
+          suggestedAction: response.suggestedAction,
+          canEscalate: response.canEscalate,
+        });
+      } catch {
+        finalizeBotMessage({
+          text:
+            streamedText.trim().length > 0
+              ? `${streamedText}\n\nI lost the connection before finishing. Please retry or open a support ticket with our care team.`
+              : "Sorry, I ran into an issue finding that answer. Would you like to create a support ticket with our care team?",
+          canEscalate: true,
+        });
+      }
     } finally {
       setIsLoading(false);
     }
@@ -176,7 +251,9 @@ export default function SupportChatWidget() {
                   <Sparkles className="w-4 h-4 text-white" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold leading-tight">Larek AI Assistant</h3>
+                  <h3 className="text-sm font-bold leading-tight">
+                    Larek AI Assistant
+                  </h3>
                   <div className="flex items-center gap-1.5 mt-0.5">
                     <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
                     <p className="text-[11px] text-white/80">Always Instant</p>
@@ -196,93 +273,107 @@ export default function SupportChatWidget() {
             </div>
 
             {/* Conversation Messages */}
-            <div className="flex-1 p-4 overflow-y-auto space-y-3.5 text-sm bg-zinc-50 dark:bg-zinc-950/50">
-              {messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`flex gap-2.5 ${
-                    msg.sender === "user" ? "flex-row-reverse" : "flex-row"
-                  }`}
-                >
+            <div
+              className="flex-1 p-4 overflow-y-auto space-y-3.5 text-sm bg-zinc-50 dark:bg-zinc-950/50"
+              role="log"
+              aria-live="polite"
+              aria-relevant="additions text"
+              aria-busy={isLoading}
+              aria-label="Support chat messages"
+            >
+              {messages
+                .filter(
+                  (msg) =>
+                    !(
+                      msg.sender === "bot" &&
+                      msg.text.length === 0 &&
+                      !msg.streaming
+                    ),
+                )
+                .map((msg) => (
                   <div
-                    className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
-                      msg.sender === "user"
-                        ? "bg-zinc-800 text-white dark:bg-zinc-700"
-                        : "bg-orange-600 text-white"
-                    }`}
-                  >
-                    {msg.sender === "user" ? (
-                      <User className="w-4 h-4" />
-                    ) : (
-                      <Bot className="w-4 h-4" />
-                    )}
-                  </div>
-                  <div
-                    className={`max-w-[78%] space-y-2 ${
-                      msg.sender === "user" ? "text-right" : "text-left"
+                    key={msg.id}
+                    className={`flex gap-2.5 ${
+                      msg.sender === "user" ? "flex-row-reverse" : "flex-row"
                     }`}
                   >
                     <div
-                      className={`p-3 rounded-2xl ${
+                      className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
                         msg.sender === "user"
-                          ? "bg-orange-600 text-white rounded-tr-none"
-                          : "bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700/80 shadow-xs rounded-tl-none"
+                          ? "bg-zinc-800 text-white dark:bg-zinc-700"
+                          : "bg-orange-600 text-white"
                       }`}
                     >
-                      <p className="leading-relaxed whitespace-pre-wrap">{msg.text}</p>
+                      {msg.sender === "user" ? (
+                        <User className="w-4 h-4" />
+                      ) : (
+                        <Bot className="w-4 h-4" />
+                      )}
                     </div>
-
-                    {/* Action buttons / links if available */}
-                    {msg.sender === "bot" && (
-                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                        {renderActionButton(msg.suggestedAction)}
-                        {msg.canEscalate && msg.suggestedAction !== "OPEN_TICKET" && (
-                          <button
-                            type="button"
-                            onClick={() => setIsTicketModalOpen(true)}
-                            className="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400 transition"
-                          >
-                            <LifeBuoy className="w-3.5 h-3.5" />
-                            Need human agent?
-                          </button>
+                    <div
+                      className={`max-w-[78%] space-y-2 ${
+                        msg.sender === "user" ? "text-right" : "text-left"
+                      }`}
+                    >
+                      <div
+                        className={`p-3 rounded-2xl ${
+                          msg.sender === "user"
+                            ? "bg-orange-600 text-white rounded-tr-none"
+                            : "bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700/80 shadow-xs rounded-tl-none"
+                        }`}
+                      >
+                        {msg.sender === "bot" && msg.text.length === 0 ? (
+                          <span className="inline-flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                            <Loader2 className="w-4 h-4 text-orange-600 animate-spin" />
+                            Thinking...
+                          </span>
+                        ) : (
+                          <p className="leading-relaxed whitespace-pre-wrap">
+                            {msg.text}
+                          </p>
                         )}
                       </div>
-                    )}
-                  </div>
-                </div>
-              ))}
 
-              {isLoading && (
-                <div className="flex gap-2.5">
-                  <div className="w-7 h-7 rounded-full bg-orange-600 text-white flex items-center justify-center shrink-0">
-                    <Bot className="w-4 h-4" />
+                      {/* Action buttons / links if available */}
+                      {msg.sender === "bot" && (
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                          {renderActionButton(msg.suggestedAction)}
+                          {msg.canEscalate &&
+                            msg.suggestedAction !== "OPEN_TICKET" && (
+                              <button
+                                type="button"
+                                onClick={() => setIsTicketModalOpen(true)}
+                                className="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400 transition"
+                              >
+                                <LifeBuoy className="w-3.5 h-3.5" />
+                                Need human agent?
+                              </button>
+                            )}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div className="p-3 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/80 rounded-2xl rounded-tl-none shadow-xs flex items-center gap-2">
-                    <Loader2 className="w-4 h-4 text-orange-600 animate-spin" />
-                    <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                      Thinking...
-                    </span>
-                  </div>
-                </div>
-              )}
+                ))}
+
               <div ref={messagesEndRef} />
             </div>
 
             {/* Quick Suggestions */}
-            {messages.length <= 2 && (
-              <div className="px-3.5 py-2 bg-zinc-100/70 dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800 flex gap-1.5 overflow-x-auto scrollbar-none">
-                {QUICK_SUGGESTIONS.map((suggestion) => (
-                  <button
-                    key={suggestion}
-                    type="button"
-                    onClick={() => handleSendMessage(suggestion)}
-                    className="whitespace-nowrap px-2.5 py-1 rounded-full text-xs bg-white dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-orange-500 hover:text-orange-600 transition"
-                  >
-                    {suggestion}
-                  </button>
-                ))}
-              </div>
-            )}
+            {!isLoading &&
+              messages.filter((msg) => msg.sender === "user").length === 0 && (
+                <div className="px-3.5 py-2 bg-zinc-100/70 dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800 flex gap-1.5 overflow-x-auto scrollbar-none">
+                  {QUICK_SUGGESTIONS.map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      onClick={() => handleSendMessage(suggestion)}
+                      className="whitespace-nowrap px-2.5 py-1 rounded-full text-xs bg-white dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-orange-500 hover:text-orange-600 transition"
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
+              )}
 
             {/* Input Bar */}
             <form

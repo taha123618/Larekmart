@@ -5,7 +5,7 @@ import * as schema from "./schema/index.js";
 
 export type MediaDb = NodePgDatabase<typeof schema>;
 
-const pool = new Pool({
+export const pool = new Pool({
   connectionString: env.DATABASE_URL,
   max: 10,
   idleTimeoutMillis: 30_000,

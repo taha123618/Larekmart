@@ -50,3 +50,7 @@ pnpm --filter review-service test
 # Database migrations
 pnpm --filter review-service db:migrate
 ```
+
+## Environment Variables
+
+See `.env.example` for defaults. New/updated keys: `CORS_ORIGIN` (optional `ALLOWED_ORIGINS` alias, commented), `AUTO_MIGRATE` (default `false`), `REDIS_KEY_PREFIX` (`review:v1:`), and `REVIEW_OUTBOX_POLL_INTERVAL_MS`.

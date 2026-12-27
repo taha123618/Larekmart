@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,6 +22,7 @@ type DomainEventHandler struct {
 	notificationSvc *services.NotificationService
 	templateSvc     *services.TemplateService
 	eventRepo       *repositories.EventRepository
+	erasureRepo     *repositories.ErasureRepository
 	wsHub           *websocket.Hub
 	logger          *observability.Logger
 	metrics         *observability.Metrics
@@ -47,11 +49,28 @@ func (h *DomainEventHandler) SetWebSocketHub(hub *websocket.Hub) {
 	h.wsHub = hub
 }
 
+// SetErasureRepository assigns the GDPR erasure repository used for user deletion events.
+func (h *DomainEventHandler) SetErasureRepository(repo *repositories.ErasureRepository) {
+	h.erasureRepo = repo
+}
+
+// stripConfluentWireHeader strips the 5-byte Confluent/Karapace Schema Registry wire
+// header ([0x00 magic byte][4-byte big-endian schema ID]) when present, returning the
+// raw UTF-8 JSON payload bytes. Plain JSON payloads are returned unchanged.
+func stripConfluentWireHeader(raw []byte) []byte {
+	if len(raw) >= 5 && raw[0] == 0x00 {
+		return raw[5:]
+	}
+	return raw
+}
+
 // HandleEvent processes raw JSON message bytes from a Kafka topic.
 func (h *DomainEventHandler) HandleEvent(ctx context.Context, topic string, msgKey, rawValue []byte) error {
 	tracer := observability.GetTracer("notification-consumer")
 	ctx, span := tracer.Start(ctx, fmt.Sprintf("kafka.consume %s", topic), trace.WithSpanKind(trace.SpanKindConsumer))
 	defer span.End()
+
+	rawValue = stripConfluentWireHeader(rawValue)
 
 	// 1. Unpack standard monorepo envelope: { "value": payload }
 	var envelope models.KafkaEnvelope
@@ -119,6 +138,8 @@ func (h *DomainEventHandler) HandleEvent(ctx context.Context, topic string, msgK
 		status = "failed"
 		msg := err.Error()
 		errMsg = &msg
+		// Clear Redis fast-dedup so Kafka retries are not poisoned as false duplicates
+		h.eventRepo.ClearFastDeduplication(ctx, eventID)
 		h.logger.Error(ctx, fmt.Sprintf("Failed processing domain event for topic '%s'", topic), err, map[string]interface{}{
 			"event_id": eventID,
 		})
@@ -139,6 +160,8 @@ func (h *DomainEventHandler) dispatchDomainNotification(ctx context.Context, top
 		return h.handleUserCreated(ctx, payload)
 	case "order.created":
 		return h.handleOrderCreated(ctx, payload)
+	case "order.confirmed":
+		return h.handleOrderConfirmed(ctx, payload)
 	case "payment.successful":
 		return h.handlePaymentSuccessful(ctx, payload)
 	case "inventory.low_stock":
@@ -181,6 +204,8 @@ func (h *DomainEventHandler) dispatchDomainNotification(ctx context.Context, top
 		return h.handleChatConversationCreated(ctx, payload)
 	case "notification.dispatch":
 		return h.handleDirectDispatch(ctx, payload)
+	case "user.deletion_requested", "user.deleted":
+		return h.handleUserDeletion(ctx, payload)
 	default:
 		h.logger.Debug(ctx, fmt.Sprintf("Ignoring unhandled topic '%s'", topic))
 		return nil
@@ -213,9 +238,9 @@ func (h *DomainEventHandler) handleShippingTrackingUpdated(ctx context.Context, 
 		Priority: models.PriorityHigh,
 	})
 
-	// Also directly broadcast real-time telemetry to all active tracking WebSocket clients
-	if h.wsHub != nil {
-		h.wsHub.BroadcastAll(map[string]interface{}{
+	// Deliver real-time shipment tracking telemetry strictly to the owning user (never BroadcastAll PII)
+	if h.wsHub != nil && userID != "" && userID != "public" {
+		h.wsHub.SendEventToUser(userID, map[string]interface{}{
 			"type":            "shipment_tracking_update",
 			"shipment_id":     payload["shipmentId"],
 			"tracking_number": trackingNumber,
@@ -298,6 +323,68 @@ func (h *DomainEventHandler) handleInventoryLowStock(ctx context.Context, payloa
 	return err
 }
 
+func (h *DomainEventHandler) handleUserDeletion(ctx context.Context, payload map[string]interface{}) error {
+	identifiers := extractDeletionUserIDs(payload)
+	if len(identifiers) == 0 {
+		h.logger.Warn(ctx, "User deletion event missing user identifiers", map[string]interface{}{})
+		return nil
+	}
+	if h.erasureRepo == nil {
+		h.logger.Warn(ctx, "Erasure repository not configured; skipping notification erasure", map[string]interface{}{
+			"identifier_count": len(identifiers),
+		})
+		return nil
+	}
+
+	result, err := h.erasureRepo.AnonymizeUserData(ctx, identifiers)
+	if err != nil {
+		return err
+	}
+
+	h.logger.Info(ctx, "Anonymized notification data for deleted user", map[string]interface{}{
+		"notifications_anonymized": result.NotificationsAnonymized,
+		"deliveries_anonymized":    result.DeliveriesAnonymized,
+		"devices_removed":          result.DevicesRemoved,
+		"preferences_removed":      result.PreferencesRemoved,
+		"events_redacted":          result.EventsRedacted,
+	})
+	return nil
+}
+
+// extractDeletionUserIDs collects unique identifiers from user.deletion_requested
+// (top-level authUserId/userId plus data.authUserId/data.userId/data.email) and
+// user.deleted (userId) payloads.
+func extractDeletionUserIDs(payload map[string]interface{}) []string {
+	seen := make(map[string]struct{})
+	var ids []string
+	add := func(v interface{}) {
+		s, ok := v.(string)
+		if !ok {
+			return
+		}
+		trimmed := strings.TrimSpace(s)
+		if trimmed == "" {
+			return
+		}
+		if _, exists := seen[trimmed]; exists {
+			return
+		}
+		seen[trimmed] = struct{}{}
+		ids = append(ids, trimmed)
+	}
+
+	add(payload["authUserId"])
+	add(payload["userId"])
+	add(payload["email"])
+	add(payload["id"])
+	if data, ok := payload["data"].(map[string]interface{}); ok {
+		add(data["authUserId"])
+		add(data["userId"])
+		add(data["email"])
+	}
+	return ids
+}
+
 func (h *DomainEventHandler) handleUserCreated(ctx context.Context, payload map[string]interface{}) error {
 	username, _ := payload["username"].(string)
 	email, _ := payload["email"].(string)
@@ -362,6 +449,33 @@ func (h *DomainEventHandler) handleOrderCreated(ctx context.Context, payload map
 		Type:           "order_update",
 		Title:          rendered.Subject,
 		Body:           rendered.Body,
+		RecipientEmail: email,
+		Metadata:       payload,
+		Priority:       models.PriorityHigh,
+	})
+	return err
+}
+
+func (h *DomainEventHandler) handleOrderConfirmed(ctx context.Context, payload map[string]interface{}) error {
+	email, _ := payload["email"].(string)
+	userID, _ := payload["userId"].(string)
+	if userID == "" {
+		userID = email
+	}
+
+	orderID, _ := payload["orderId"].(string)
+	if orderID == "" {
+		orderID = "ORD-" + uuid.New().String()[:8]
+	}
+
+	title := fmt.Sprintf("Order %s Confirmed", orderID)
+	body := fmt.Sprintf("Your order %s has been confirmed and is being prepared for shipment.", orderID)
+
+	_, err := h.notificationSvc.ProcessAndDispatch(ctx, services.CreateNotificationInput{
+		UserID:         userID,
+		Type:           "order_confirmed",
+		Title:          title,
+		Body:           body,
 		RecipientEmail: email,
 		Metadata:       payload,
 		Priority:       models.PriorityHigh,
@@ -825,6 +939,10 @@ func extractSourceService(topic string) string {
 		return "auth-service"
 	case "user.registered", "user.profile_updated", "user.address_created":
 		return "user-service"
+	case "user.deletion_requested":
+		return "user-service"
+	case "user.deleted":
+		return "auth-service"
 	case "order.created":
 		return "order-service"
 	case "payment.successful":

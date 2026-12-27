@@ -1,12 +1,14 @@
-import type { Redis } from "ioredis";
+import type { RedisClient } from "./types.js";
 import {
   checkRedisConnection,
   closeRedisClient,
   createRedisClient,
+  resolveCacheRedisConfig,
+  resolveStateRedisConfig,
 } from "./client.js";
 import { createKeyBuilder } from "./key-builder.js";
 import type { KeyBuilder } from "./key-builder.js";
-import type { RedisLogger } from "./types.js";
+import type { RedisLogger, RedisSentinelNode } from "./types.js";
 
 /**
  * Options for `createRedisService`.
@@ -31,6 +33,18 @@ export interface RedisServiceOptions {
   maxRetries?: number;
   /** Maximum backoff delay in ms between reconnect attempts. Defaults to 2000. */
   maxRetryDelayMs?: number;
+  /** Optional Sentinel nodes for HA failover (State Redis). */
+  sentinels?: RedisSentinelNode[];
+  /**
+   * Optional Redis Cluster seed nodes (Cache Redis). When set, the client is an
+   * ioredis `Cluster` and `url` is only the lifecycle id. Keys that must be
+   * read/written together need a shared `{hashTag}`.
+   */
+  clusterNodes?: RedisSentinelNode[];
+  /** Sentinel master group name. Defaults to "mymaster". */
+  sentinelName?: string;
+  /** Optional password for Sentinel itself. */
+  sentinelPassword?: string;
 }
 
 /**
@@ -38,7 +52,7 @@ export interface RedisServiceOptions {
  */
 export interface RedisService {
   /** The underlying ioredis client, for the package helpers or raw commands. */
-  readonly client: Redis;
+  readonly client: RedisClient;
   /** Key builder bound to this service's prefix. */
   readonly keys: KeyBuilder;
   /** PING probe; never throws. */
@@ -72,11 +86,30 @@ export interface RedisService {
  * reuses one connection.
  */
 export function createRedisService(options: RedisServiceOptions): RedisService {
-  const { url, keyPrefix, serviceName, logger, maxRetries, maxRetryDelayMs } =
-    options;
+  const {
+    url,
+    keyPrefix,
+    serviceName,
+    logger,
+    maxRetries,
+    maxRetryDelayMs,
+    sentinels,
+    sentinelName,
+    sentinelPassword,
+    clusterNodes,
+  } = options;
 
   const client = createRedisClient(
-    { url, serviceName, maxRetries, maxRetryDelayMs },
+    {
+      url,
+      serviceName,
+      maxRetries,
+      maxRetryDelayMs,
+      sentinels,
+      sentinelName,
+      sentinelPassword,
+      clusterNodes,
+    },
     logger,
   );
 
@@ -91,19 +124,25 @@ export function createRedisService(options: RedisServiceOptions): RedisService {
 /**
  * Creates a dedicated State Redis service handle (e.g. for inventory stock gatekeeper,
  * idempotency locks, and Saga distributed state) configured with `noeviction`.
- * Falls back to REDIS_STATE_URL, then REDIS_URL, then "redis://localhost:6379".
+ * Prefers Sentinel HA (`REDIS_STATE_SENTINELS` + `REDIS_STATE_SENTINEL_NAME`),
+ * falling back to REDIS_STATE_URL, then REDIS_URL, then "redis://localhost:6379".
  */
 export function createStateRedisService(
-  options: Omit<RedisServiceOptions, "url"> & { url?: string },
+  options: Omit<RedisServiceOptions, "url" | "sentinels" | "sentinelName"> & {
+    url?: string;
+    sentinels?: RedisSentinelNode[];
+    sentinelName?: string;
+  },
 ): RedisService {
-  const url =
-    options.url ??
-    process.env.REDIS_STATE_URL ??
-    process.env.REDIS_URL ??
-    "redis://localhost:6379";
+  const fromEnv = resolveStateRedisConfig();
+  const url = options.url ?? fromEnv.url;
+  const sentinels = options.sentinels ?? fromEnv.sentinels;
+  const sentinelName = options.sentinelName ?? fromEnv.sentinelName;
   return createRedisService({
     ...options,
     url,
+    sentinels,
+    sentinelName,
   });
 }
 
@@ -115,13 +154,15 @@ export function createStateRedisService(
 export function createCacheRedisService(
   options: Omit<RedisServiceOptions, "url"> & { url?: string },
 ): RedisService {
-  const url =
-    options.url ??
-    process.env.REDIS_CACHE_URL ??
-    process.env.REDIS_URL ??
-    "redis://localhost:6379";
+  const fromEnv = resolveCacheRedisConfig();
+  const url = options.url ?? fromEnv.url;
+  // An explicit url keeps the caller on single-node mode; only the env path
+  // may switch this service to Redis Cluster via REDIS_CLUSTER_NODES.
+  const clusterNodes =
+    options.clusterNodes ?? (options.url ? undefined : fromEnv.clusterNodes);
   return createRedisService({
     ...options,
     url,
+    clusterNodes,
   });
 }

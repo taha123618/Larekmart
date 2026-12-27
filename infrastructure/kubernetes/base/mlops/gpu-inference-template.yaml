@@ -43,6 +43,8 @@ spec:
             - name: http
               containerPort: 8008
           securityContext:
+            privileged: false
+            runAsNonRoot: true
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:

@@ -25,7 +25,25 @@ RUN pnpm install --frozen-lockfile
 COPY --from=builder /app/out/full/ .
 RUN pnpm turbo run build --filter=chat-service... || true
 
-# Stage 4: Minimal hardened production runner
+# Stage 4: Development environment (hot-reload, dev dependencies; never used in production)
+FROM installer AS development
+WORKDIR /app
+ENV NODE_ENV=development
+
+# Security: Same unprivileged UID as the production runner
+RUN (getent group nodejs || addgroup -g 1001 -S nodejs 2>/dev/null || addgroup --system --gid 1001 nodejs) && \
+    (getent passwd fastify || adduser -u 1001 -S -G nodejs fastify 2>/dev/null || adduser --system --uid 1001 --ingroup nodejs fastify 2>/dev/null || adduser --system --uid 1001 -G nodejs fastify)
+RUN chown -R fastify:nodejs /app/apps/chat-service
+USER fastify
+
+WORKDIR /app/apps/chat-service
+
+EXPOSE 8026
+
+# Source directories are bind-mounted by docker-compose.dev.yml for hot reload
+CMD ["./node_modules/.bin/tsx", "watch", "src/index.ts"]
+
+# Stage 5: Minimal hardened production runner
 FROM ${BASE_IMAGE} AS runner
 WORKDIR /app
 ENV NODE_ENV=production
@@ -42,4 +60,6 @@ COPY --from=installer --chown=fastify:nodejs /app/apps/chat-service ./apps/chat-
 WORKDIR /app/apps/chat-service
 
 EXPOSE 8026
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:8026/health || exit 1
 CMD ["node", "--import", "tsx", "src/index.ts"]

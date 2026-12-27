@@ -203,7 +203,10 @@ export async function registerMessageRoutes(
     const { userId: targetUserId } = request.params as { userId: string };
     const user = request.user!;
     try {
-      const result = await MessageService.unblockUser(user.userId, targetUserId);
+      const result = await MessageService.unblockUser(
+        user.userId,
+        targetUserId,
+      );
       return reply.send(result);
     } catch (err: any) {
       return reply.status(400).send({
@@ -214,6 +217,14 @@ export async function registerMessageRoutes(
     }
   };
 
-  app.delete("/api/v1/chat/users/:userId/block", { preHandler: [requireAuth] }, handleUnblock);
-  app.post("/api/v1/chat/users/:userId/unblock", { preHandler: [requireAuth] }, handleUnblock);
+  app.delete(
+    "/api/v1/chat/users/:userId/block",
+    { preHandler: [requireAuth] },
+    handleUnblock,
+  );
+  app.post(
+    "/api/v1/chat/users/:userId/unblock",
+    { preHandler: [requireAuth] },
+    handleUnblock,
+  );
 }

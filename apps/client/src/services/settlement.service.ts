@@ -2,6 +2,7 @@
  * settlement.service.ts — Client service for merchant escrow balance, earnings ledger, and payout requests.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   VendorBalance,
   VendorEscrowTransaction,
@@ -11,8 +12,6 @@ import type {
   PayoutStatus,
 } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
-
-const API_BASE = getApiGatewayUrl();
 
 function getHeaders(authToken?: string): Record<string, string> {
   const headers: Record<string, string> = {
@@ -45,8 +44,8 @@ export async function fetchVendorBalance(
   vendorId: string,
   authToken?: string,
 ): Promise<VendorBalance> {
-  const res = await fetch(
-    `${API_BASE}/api/v1/vendors/${vendorId}/settlements/balance`,
+  const res = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/vendors/${vendorId}/settlements/balance`,
     {
       headers: getHeaders(authToken),
       cache: "no-store",
@@ -77,11 +76,11 @@ export async function fetchEscrowTransactions(
   if (options?.page) query.set("page", options.page.toString());
   if (options?.limit) query.set("limit", options.limit.toString());
 
-  const url = `${API_BASE}/api/v1/vendors/${vendorId}/settlements/escrow${
+  const url = `${getApiGatewayUrl()}/api/v1/vendors/${vendorId}/settlements/escrow${
     query.toString() ? `?${query.toString()}` : ""
   }`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -110,11 +109,11 @@ export async function fetchPayoutRequests(
   if (options?.page) query.set("page", options.page.toString());
   if (options?.limit) query.set("limit", options.limit.toString());
 
-  const url = `${API_BASE}/api/v1/vendors/${vendorId}/settlements/payouts${
+  const url = `${getApiGatewayUrl()}/api/v1/vendors/${vendorId}/settlements/payouts${
     query.toString() ? `?${query.toString()}` : ""
   }`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     headers: getHeaders(authToken),
     cache: "no-store",
   });
@@ -137,8 +136,8 @@ export async function requestVendorPayout(
   input: RequestPayoutInput,
   authToken?: string,
 ): Promise<VendorPayoutRequest> {
-  const res = await fetch(
-    `${API_BASE}/api/v1/vendors/${vendorId}/settlements/payouts/request`,
+  const res = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/vendors/${vendorId}/settlements/payouts/request`,
     {
       method: "POST",
       headers: getHeaders(authToken),

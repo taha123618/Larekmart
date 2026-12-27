@@ -5,9 +5,9 @@ import { useEffect } from "react";
 export default function PwaRegister(): null {
   useEffect(() => {
     if (
-      typeof window !== "undefined" &&
-      "serviceWorker" in navigator &&
-      window.location.protocol === "https:" ||
+      (typeof window !== "undefined" &&
+        "serviceWorker" in navigator &&
+        window.location.protocol === "https:") ||
       window.location.hostname === "localhost" ||
       window.location.hostname === "127.0.0.1"
     ) {

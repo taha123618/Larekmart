@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Larekmart commit-msg hook — enforces Conventional Commits subjects.
+# Installed via `pnpm hooks:install` (sets core.hooksPath=.githooks).
+# Emergency bypass: git commit --no-verify
+
+set -euo pipefail
+
+msg_file="${1:?commit message file path required}"
+
+header="$(
+  grep -v '^#' "$msg_file" 2>/dev/null |
+    sed -e 's/^[[:space:]]*//' -e '/^$/d' |
+    head -n 1 || true
+)"
+
+if [ -z "$header" ]; then
+  echo "[commit-msg] Commit message is empty." >&2
+  exit 1
+fi
+
+# Allow merge commits, reverts, and autosquash markers.
+case "$header" in
+  "Merge "* | "Revert "* | fixup!* | squash!* | amend!*) exit 0 ;;
+esac
+
+pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9._/-]+\))?!?: .+'
+if ! printf '%s' "$header" | grep -Eq "$pattern"; then
+  echo "[commit-msg] Commit subject does not follow Conventional Commits:" >&2
+  echo "  $header" >&2
+  echo "Expected: <type>(<scope>): <short description>" >&2
+  echo "Types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert" >&2
+  echo "See CONTRIBUTING.md > Commit Message Convention." >&2
+  exit 1
+fi
+
+if [ ${#header} -gt 100 ]; then
+  echo "[commit-msg] Subject line is ${#header} characters; keep it at 100 or fewer." >&2
+  exit 1
+fi

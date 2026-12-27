@@ -54,7 +54,8 @@ describe("Merchant Onboarding Workflow (Integration)", () => {
     it("sanitizes store name into url-friendly unique slug and prepares storefront", () => {
       const storeInput = {
         storeName: "Larek Super Electronics & Gadgets!",
-        description: "Official authorized dealer of premium electronics and accessories.",
+        description:
+          "Official authorized dealer of premium electronics and accessories.",
       };
 
       const generatedSlug = storeInput.storeName

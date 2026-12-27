@@ -36,7 +36,9 @@ export function convertToCsv<T extends Record<string, unknown>>(
     return columns
       .map((col) => {
         const rawValue = row[col.key as string];
-        const formatted = col.formatter ? col.formatter(rawValue, row) : rawValue;
+        const formatted = col.formatter
+          ? col.formatter(rawValue, row)
+          : rawValue;
         return formatCsvValue(formatted);
       })
       .join(",");
@@ -79,7 +81,11 @@ export function exportToCsv<T extends Record<string, unknown>>(
   const csvBody = convertToCsv(columns, rows);
   // Add UTF-8 BOM so Excel opens special characters correctly
   const bom = "\uFEFF";
-  triggerFileDownload(bom + csvBody, filename.endsWith(".csv") ? filename : `${filename}.csv`, "text/csv;charset=utf-8;");
+  triggerFileDownload(
+    bom + csvBody,
+    filename.endsWith(".csv") ? filename : `${filename}.csv`,
+    "text/csv;charset=utf-8;",
+  );
 }
 
 /**

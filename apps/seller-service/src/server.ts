@@ -3,6 +3,10 @@ import { env } from "./config/env.js";
 import { runMigrations } from "./db/migrate.js";
 import { closeDatabase } from "./db/connection.js";
 import { sellerEventProducer } from "./kafka/producer.js";
+import {
+  startSellerOutboxRelay,
+  stopSellerOutboxRelay,
+} from "./kafka/producer.js";
 import { cacheService } from "./services/cache.service.js";
 
 export { buildApp };
@@ -24,6 +28,7 @@ export async function startServer() {
 
   // 2. Initialize Kafka Producer
   await sellerEventProducer.connect();
+  startSellerOutboxRelay();
 
   // 3. Build & Start Fastify App
   const app = await buildApp();
@@ -50,6 +55,7 @@ export async function startServer() {
       );
       try {
         await app.close();
+        await stopSellerOutboxRelay();
         await closeDatabase();
         await cacheService.close();
         console.log("[SellerService] Graceful shutdown complete.");

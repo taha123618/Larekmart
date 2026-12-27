@@ -61,9 +61,8 @@ def get_current_actor(request: Request) -> dict[str, Any] | None:
     internal_secret = os.getenv("INTERNAL_SERVICE_SECRET") or settings.INTERNAL_SERVICE_SECRET
     provided_secret = request.headers.get("x-internal-secret")
     is_internal = False
-    if internal_secret and provided_secret:
-        if safe_timing_compare(provided_secret, internal_secret):
-            is_internal = True
+    if internal_secret and provided_secret and safe_timing_compare(provided_secret, internal_secret):
+        is_internal = True
 
     if is_internal:
         x_user_id = request.headers.get("x-user-id")

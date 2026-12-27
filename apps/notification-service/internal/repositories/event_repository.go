@@ -43,7 +43,18 @@ func (r *EventRepository) IsDuplicateFast(ctx context.Context, eventID string) (
 	return !isNew, nil
 }
 
+// ClearFastDeduplication removes the Redis fast-dedup key when event handling fails
+// transiently so Kafka retries are not falsely suppressed as duplicates.
+func (r *EventRepository) ClearFastDeduplication(ctx context.Context, eventID string) {
+	if r.redisClient == nil {
+		return
+	}
+	key := fmt.Sprintf("%sevent:%s", r.redisPrefix, eventID)
+	_ = r.redisClient.Del(ctx, key).Err()
+}
+
 // RecordEvent persists the domain event into PostgreSQL for durable audit and idempotency check.
+// Allows re-claiming rows whose previous attempt failed (`status = 'failed'`) so Kafka retries succeed.
 func (r *EventRepository) RecordEvent(ctx context.Context, event *models.NotificationEvent) (bool, error) {
 	payloadJSON, err := json.Marshal(event.Payload)
 	if err != nil {
@@ -53,7 +64,11 @@ func (r *EventRepository) RecordEvent(ctx context.Context, event *models.Notific
 	query := `
 		INSERT INTO notification_events (id, event_id, event_type, source_service, payload, status, error_message, processed_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		ON CONFLICT (event_id) DO NOTHING
+		ON CONFLICT (event_id) DO UPDATE
+		SET status = EXCLUDED.status,
+		    error_message = NULL,
+		    processed_at = EXCLUDED.processed_at
+		WHERE notification_events.status = 'failed'
 	`
 	tag, err := r.db.Exec(ctx, query,
 		event.ID, event.EventID, event.EventType, event.SourceService,

@@ -5,16 +5,37 @@ description: Use when asked to test, verify, or add tests to Larekmart — inclu
 
 # Testing & Quality Assurance Guide — Larekmart
 
+Full SQA standards: `docs/DEVOPS-SQA-STANDARDS.md` (Part B).
+
 This skill provides the authoritative reference for running, authoring, and maintaining automated test suites and quality gates in the Larekmart monorepo.
+
+## Purpose
+
+Use this skill whenever you are:
+
+- Adding, modifying, expanding, or reviewing any feature, service, workflow, or behavior in Larekmart
+- Writing, expanding, or refactoring automated tests
+- Verifying changes before merge or release (Definition of Done)
+- Debugging test failures or flaky suites
+- Running security, load, E2E, real-time, or queue validation
+
+### When NOT to Use This Skill
+
+- Pure documentation, copy-only, or visual-asset changes that cannot affect runtime behavior (still run `pnpm test` if any suite is affected).
+- Infrastructure-only changes with no application behavior delta may use `docker-devops` instead, but test gates in §5 still apply when code or manifests under test change.
 
 ---
 
-## 0. Mandatory Pre-Test Analysis & Critical-Flow Prioritization
+## 0. Mandatory Pre-Test Analysis, QA Strategy & Final Deliverables
 
-Before implementing tests for any new feature or service change:
+Every new feature, service, workflow, or behavior change **MUST** execute this workflow in order (full standards: `docs/DEVOPS-SQA-STANDARDS.md` Part B):
 
-1. **Analyze the Entire Scope First**: Inspect frontend/backend architecture, modules, auth/RBAC, APIs/integrations, DB schemas/migrations, business logic/workflows, UI/UX flows, state management, error handling/validation, real-time/WebSockets, background jobs/queues, third-party services, env/Docker config, existing test coverage, and `.agents/skills/*`.
-2. **Prioritize Critical Business Flows**: Create a practical QA plan covering all 15 pillars below, prioritizing high-impact revenue, security, and data-integrity flows (checkout, payment/webhooks, inventory reservation, order saga, returns/refunds, auth/RBAC) before secondary UI polish.
+1. **Analyze the Entire Scope First**: Inspect frontend/backend architecture, project structure/modules, auth/RBAC, APIs/integrations, DB schemas/migrations/relationships, business logic/workflows, UI/UX flows, state management/data fetching, error handling/validation, real-time/WebSockets, background jobs/queues, third-party services, env/config/Docker/deployment, existing tests and coverage, documentation, and `.agents/skills/*`. Do not start implementing tests blindly.
+2. **Create a Comprehensive QA Strategy**: Plan coverage across all 15 testing pillars below — Unit, Integration, API, E2E, Frontend component, Database, Authentication/Authorization, Validation/error-handling, Security, Performance/load, Edge-case/negative, Regression, Cross-browser/responsive, Real-time/WebSocket, and Queue/background-job testing — following the order in `docs/DEVOPS-SQA-STANDARDS.md` Part B.
+3. **Prioritize Critical Business Flows**: Rank checkout, payment/webhooks, inventory reservation, order saga, returns/refunds, auth/RBAC, and any revenue, security, or data-integrity path touched by the change ahead of secondary UI polish; focus on business value and risk, not arbitrary line coverage.
+4. **Establish Test Architecture & Coverage Plan**: Map core business logic, endpoints, UI workflows, DB operations, auth flows, integrations, background jobs, and real-time features to the owning workspace test runner (§1); identify untested and high-risk areas; avoid testing trivial implementation details.
+5. **Implement, Execute & Validate**: Implement tests across the applicable pillars (§3), run the complete suite and affected gates (§2 and §5 DoD), verify critical flows, security paths, error handling, DB/migration behavior, real-time/queues, and CI execution, fix flaky or failing tests, and re-run affected tests. Never claim completion without executed evidence; mark unexecuted runtime/load/failover checks `runtime-validation-required`.
+6. **Final Deliverable — QA Assessment Report**: End every new-feature or testing task with a concise report covering: overall project health; architecture and codebase evaluation; feature and workflow coverage; test coverage findings; critical gaps; high-risk areas; security findings; performance findings; reliability findings; technical debt; critical/high/medium/low priority issues; tests added or updated; validation performed; remaining risks; recommended next steps.
 
 ---
 
@@ -111,7 +132,21 @@ pnpm lint
 
 # 9. Production builds
 pnpm build
+
+# 10. Hyperscale static verification gates (docs/HYPERSCALE-VALIDATION-EVIDENCE.md)
+bash scripts/verify-karpenter.sh
+node scripts/verify-capacity-budgets.mjs
+node scripts/verify-scaling-policies.mjs
+node scripts/verify-slo-and-chaos.mjs
+node scripts/verify-progressive-delivery.mjs
+node scripts/verify-benchmark-harness.mjs
+node scripts/verify-cells.mjs
+node scripts/verify-multi-region.mjs
+node scripts/verify-hyperscale-evidence.mjs
+node scripts/verify-ci-governance.mjs
 ```
+
+Hyperscale test suites and dry-runs that require a deployed cluster (load benchmarks, failover, restore drills) are executed manually and recorded under `infrastructure/evidence/`. Static verification scripts validate manifests, docs tokens, and evidence shape only — never report a runtime check as measured unless it was actually executed.
 
 ---
 
@@ -238,3 +273,31 @@ Before submitting or merging code changes:
 - [ ] Negative and boundary test cases are included for any new business logic.
 - [ ] Independent test fixtures with clean teardown (zero database pollution).
 - [ ] `pnpm audit:mlops` passes (K8s MLOps manifests, Trivy, `fraud-service` & `recommendation-service` ML suites, and Ruff lint) when touching AI/ML services.
+- [ ] Hyperscale static gates pass (`verify-karpenter.sh`, `verify-capacity-budgets.mjs`, `verify-scaling-policies.mjs`, `verify-slo-and-chaos.mjs`, `verify-progressive-delivery.mjs`, `verify-benchmark-harness.mjs`, `verify-cells.mjs`, `verify-multi-region.mjs`, `verify-hyperscale-evidence.mjs`, `verify-ci-governance.mjs`) when touching infrastructure, delivery, or docs.
+- [ ] Benchmark/evidence output distinguishes measured results from `runtime-validation-required` status; no fabricated metrics.
+- [ ] **Architecture & Cross-Language Contract Gates**:
+  - `pnpm --filter @repo/kafka test` passes all 10 suites including `partition-keda-alignment.test.ts`, `cross-language-contracts.test.ts`, `outbox-cdc-consistency.test.ts`, and `architecture-governance.test.ts`.
+  - `pnpm --filter @repo/monitoring test` passes `metrics-cardinality.test.ts`.
+  - Go `-race` tests (`apps/notification-service`, `apps/analytic-service`) and Python `pytest` (`apps/fraud-service`, `apps/recommendation-service`) pass cross-language contract compatibility suites against `packages/kafka/schemas/fixtures/cross-language-events.json`.
+  - `pnpm --filter order-service test` passes Tests 1–11 in `saga-durability-and-reconciliation.test.ts` (atomic confirmation TX, two-phase early ACK lease recovery, stuck-refund reconciliation).
+
+---
+
+## 6. Common Pitfalls & Troubleshooting
+
+### Common Pitfalls
+
+- **Shared mutable state**: suites that depend on global DB rows or execution order fail intermittently — provision isolated fixtures per suite and clean up after execution.
+- **Claiming completion without observed output**: never report a suite as passing unless it was executed after the last relevant change.
+- **Testing implementation trivia**: assert domain outcomes and user-visible behavior, not private helpers or call counts.
+- **Wrong test runner**: each workspace owns its runner (`tsx`/Node test runner, Go `go test -race`, Pytest via `uv`, Vitest/Playwright); use `pnpm --filter <workspace> test`, never a global runner.
+- **Cross-language contract drift**: when event contracts change, update `@repo/types`, `docs/EVENT-DRIVEN-ARCHITECTURE.md`, and `packages/kafka/schemas/fixtures/cross-language-events.json` together.
+- **Tight timing assertions**: replace wall-clock sleeps with deterministic waits; fix flaky timing tests rather than muting them.
+- **Fabricated benchmark evidence**: always distinguish measured results from `runtime-validation-required`; never invent metrics.
+
+### Troubleshooting
+
+- **Suite hangs or fails without Docker**: live DB/container suites (`chat-service:test:integration`, `support-service:test:integration`, `@repo/e2e`) require Docker Desktop; unit suites must stay offline.
+- **Type errors in tests**: run `pnpm --filter <workspace> check-types` and fix strictness (`noUncheckedIndexedAccess`) instead of `any` or `@ts-ignore`.
+- **DAST phase failing**: confirm the new route is registered in the correct gateway route file and add DAST cases to `apps/api-gateway/tests/security/dast-runner.ts`.
+- **Documentation and skills drift**: update `docs/TESTING.md` and this skill after changing runners, commands, or gates, then run `pnpm skills:sync`.

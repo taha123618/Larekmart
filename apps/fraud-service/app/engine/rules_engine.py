@@ -1,4 +1,3 @@
-from typing import Any
 from app.core.logging import get_logger
 from app.observability.metrics import FRAUD_RULES_TRIGGERED_TOTAL
 from app.redis.velocity import velocity_tracker

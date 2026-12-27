@@ -18,13 +18,15 @@ logger = get_logger("fraud-service.kafka-consumer")
 def _safe_json_deserialize(v: bytes | None) -> Any:
     if not v:
         return {}
+    # Strip 5-byte Confluent/Karapace Schema Registry wire header (0x00 + uint32BE schemaId)
+    raw_bytes = v[5:] if len(v) >= 5 and v[0] == 0x00 else v
     try:
-        return json.loads(v.decode("utf-8"))
+        return json.loads(raw_bytes.decode("utf-8"))
     except Exception as e:
         logger.warning("kafka_malformed_json_poison_pill", error=str(e))
         return {
             "_poison_pill": True,
-            "_raw": v.decode("utf-8", errors="replace"),
+            "_raw": raw_bytes.decode("utf-8", errors="replace"),
             "_error": str(e),
         }
 
@@ -32,7 +34,7 @@ _consumer_task: asyncio.Task | None = None
 _running: bool = False
 
 
-async def _process_single_message(msg: Any, sem: asyncio.Semaphore) -> None:
+async def _process_single_message(msg: Any, sem: asyncio.Semaphore) -> bool:
     async with sem:
         if isinstance(msg.value, dict) and msg.value.get("_poison_pill"):
             KAFKA_EVENTS_FAILED_TOTAL.labels(
@@ -43,7 +45,7 @@ async def _process_single_message(msg: Any, sem: asyncio.Semaphore) -> None:
                 topic=msg.topic,
                 error=msg.value.get("_error"),
             )
-            return
+            return True
 
         payload = (
             msg.value.get("value", msg.value)
@@ -54,13 +56,12 @@ async def _process_single_message(msg: Any, sem: asyncio.Semaphore) -> None:
 
         # Synthetic canary probe check: Drop synthetic test orders to prevent model/velocity pollution
         is_synthetic = False
-        if isinstance(payload, dict):
-            if (
-                payload.get("userId") == "usr_synthetic_canary_daemon"
-                or payload.get("isSynthetic")
-                or payload.get("x-synthetic-probe")
-            ):
-                is_synthetic = True
+        if isinstance(payload, dict) and (
+            payload.get("userId") == "usr_synthetic_canary_daemon"
+            or payload.get("isSynthetic")
+            or payload.get("x-synthetic-probe")
+        ):
+            is_synthetic = True
         if hasattr(msg, "headers") and msg.headers:
             for k, v in msg.headers:
                 if k == "x-synthetic-probe" and (v == b"true" or v == "true"):
@@ -71,7 +72,7 @@ async def _process_single_message(msg: Any, sem: asyncio.Semaphore) -> None:
             KAFKA_EVENTS_CONSUMED_TOTAL.labels(
                 topic=topic, status="synthetic_skipped"
             ).inc()
-            return
+            return True
 
         try:
             # 1. Order Checkout Stream Processing
@@ -259,16 +260,18 @@ async def _process_single_message(msg: Any, sem: asyncio.Semaphore) -> None:
                     await fraud_service.assess_risk(assess_req)
 
             KAFKA_EVENTS_CONSUMED_TOTAL.labels(topic=topic, status="success").inc()
+            return True
 
         except Exception as handler_err:
             KAFKA_EVENTS_FAILED_TOTAL.labels(
                 topic=topic, error_type=type(handler_err).__name__
             ).inc()
-            logger.warn(
+            logger.warning(
                 "Error processing event in fraud consumer handler",
                 topic=topic,
                 error=str(handler_err),
             )
+            return False
 
 
 async def start_kafka_consumer() -> None:
@@ -305,6 +308,7 @@ async def start_kafka_consumer() -> None:
                     bootstrap_servers=bootstrap_servers,
                     group_id=settings.KAFKA_CONSUMER_GROUP,
                     auto_offset_reset="latest",
+                    enable_auto_commit=False,
                     session_timeout_ms=30000,
                     heartbeat_interval_ms=3000,
                     max_poll_interval_ms=300000,
@@ -327,17 +331,32 @@ async def start_kafka_consumer() -> None:
                         ]
                         if all_messages:
                             tasks = [_process_single_message(m, sem) for m in all_messages]
-                            await asyncio.gather(*tasks, return_exceptions=True)
+                            results = await asyncio.gather(*tasks, return_exceptions=True)
+                            all_ok = all(r is True for r in results)
+                            if all_ok:
+                                await consumer.commit()
+                            else:
+                                # Rewind each affected TopicPartition to its lowest offset in the failed batch
+                                # so the next getmany() retries instead of advancing past failed messages.
+                                for tp, tp_messages in msg_batch.items():
+                                    if tp_messages:
+                                        min_offset = min(m.offset for m in tp_messages)
+                                        consumer.seek(tp, min_offset)
+                                logger.warning(
+                                    "fraud_consumer_batch_had_failures_rewound_offsets",
+                                    batch_size=len(all_messages),
+                                )
+                                await asyncio.sleep(1)
                     except asyncio.CancelledError:
                         return
                     except Exception as e:
-                        logger.warn("Transient error in Kafka consumer loop", error=str(e))
+                        logger.warning("Transient error in Kafka consumer loop", error=str(e))
                         await asyncio.sleep(1)
 
             except asyncio.CancelledError:
                 return
             except Exception as e:
-                logger.warn(
+                logger.warning(
                     f"Could not connect to Kafka consumer; retrying in {retry_delay}s",
                     error=str(e),
                 )

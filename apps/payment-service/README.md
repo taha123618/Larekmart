@@ -5,8 +5,10 @@ Microservice responsible for Stripe checkout session management, webhook signatu
 ## Tech Stack
 
 - **Framework**: Hono 4 (running on `@hono/node-server`)
-- **Payments**: Stripe Node SDK
+- **Payments**: Stripe Node SDK, JazzCash, EasyPaisa, COD adapters
+- **Database**: PostgreSQL (`payment_db` via `pg` — durable `payment_reconciliation_records` & `cod_collections` tables with idempotent transaction keys and `SELECT ... FOR UPDATE` remittance locking)
 - **Messaging**: Apache Kafka (`@repo/kafka`)
+- **State / Outbox**: State Redis (`@repo/redis`)
 - **Auth**: Clerk (`@hono/clerk-auth`)
 - **Port**: `8002`
 
@@ -32,6 +34,7 @@ Microservice responsible for Stripe checkout session management, webhook signatu
 Copy `.env.example` to `.env`:
 
 ```env
+DATABASE_URL=postgresql://postgres:password123@localhost:6432/payment_db
 STRIPE_SECRET_KEY=sk_test_...
 STRIPE_WEBHOOK_SECRET=whsec_...
 CLERK_SECRET_KEY=sk_test_...
@@ -52,3 +55,16 @@ pnpm --filter payment-service build
 # Start production build
 pnpm --filter payment-service start
 ```
+
+## Environment Variables (Hyperscale & Webhooks)
+
+See `.env.example` for defaults. Hyperscale-related variables:
+
+- `PAYMENT_DB_OUTBOX_LEASE_MS`, `PAYMENT_DB_OUTBOX_MAX_ATTEMPTS`, `PAYMENT_DB_OUTBOX_RETRY_DELAY_MS` — durable PostgreSQL outbox lease and retry controls.
+- `PAYMENT_OUTBOX_POLL_INTERVAL_MS` — outbox poll cadence.
+- `PAYMENT_WEBHOOK_INBOX_LEASE_MS` — webhook inbox lease for exactly-once webhook processing.
+- `STRIPE_TIMEOUT_MS` — Stripe API request timeout.
+- `PG_POOL_MAX` — PostgreSQL connection pool size.
+- `REDIS_KEY_PREFIX` — versioned Redis key namespace (default `payment:v1:`).
+
+Data-plane scaling reference: [docs/DATA-PLANE-SCALING.md](../../docs/DATA-PLANE-SCALING.md).

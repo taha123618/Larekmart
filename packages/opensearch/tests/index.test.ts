@@ -207,7 +207,9 @@ async function runOpenSearchTests(): Promise<void> {
     assert.ok(knnClause, "k-NN vector clause should be present");
     assert.strictEqual(knnClause.knn.embedding.k, 15);
     assert.strictEqual(knnClause.knn.embedding.vector.length, 384);
-    console.log("  ✓ Semantic k-NN vector clause generated with 384 dimensions");
+    console.log(
+      "  ✓ Semantic k-NN vector clause generated with 384 dimensions",
+    );
 
     console.log("\n==================================================");
     console.log("🎉 All @repo/opensearch Tests Passed Cleanly!");

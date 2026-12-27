@@ -5,6 +5,7 @@ import { runMigrations } from "./db/migrate.js";
 import { sql } from "drizzle-orm";
 import { startOutboxWorker } from "./workers/outbox.worker.js";
 import { startConsumers } from "./workers/consumers.js";
+import { redis, stateRedis } from "./utils/redis.js";
 
 export async function startServer(): Promise<void> {
   // Verify DB connectivity before accepting traffic
@@ -38,8 +39,11 @@ export async function startServer(): Promise<void> {
       console.log(
         `[return-service] Received ${signal}. Shutting down gracefully…`,
       );
-      server.close(() => {
-        console.log("[return-service] HTTP server closed.");
+      server.close(async () => {
+        await Promise.allSettled([redis.close(), stateRedis.close()]);
+        console.log(
+          "[return-service] HTTP server and Redis connections closed.",
+        );
         process.exit(0);
       });
       // Give existing requests up to 10 s to complete

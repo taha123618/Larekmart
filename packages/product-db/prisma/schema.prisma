@@ -25,6 +25,9 @@ model Product {
   category         Category @relation(fields: [categorySlug], references: [slug])
 
   @@index([sellerId])
+  @@index([categorySlug])
+  @@index([createdAt])
+  @@index([price])
 }
 
 model Category {

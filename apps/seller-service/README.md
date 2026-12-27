@@ -8,7 +8,7 @@ Marketplace seller service managing storefront configuration, custom merchant sl
 
 - **Port**: `8021` (via API Gateway `:8080`)
 - **Runtime**: Node.js 22 + TypeScript + Fastify 5
-- **ORM / Database**: Drizzle ORM + PostgreSQL (`larekmart_seller_db` or `seller_db`)
+- **ORM / Database**: Drizzle ORM + PostgreSQL (`seller_db`)
 - **Caching**: Redis namespace `seller:v1:*`
 - **Event Bus**: Apache Kafka via `@repo/kafka`
 - **Authentication**: Clerk JWTs via `x-user-id`, `x-user-role`, and API Gateway internal service signature (`x-internal-secret`)
@@ -103,3 +103,7 @@ pnpm --filter seller-service check-types
 # Database migrations
 pnpm --filter seller-service db:migrate
 ```
+
+## Environment Variables
+
+See `.env.example` for defaults. New/updated keys: `CORS_ORIGIN` (optional `ALLOWED_ORIGINS` alias, commented), `AUTO_MIGRATE` (default `false`), `ALLOW_DEV_SELLER_LOGIN` (default `false`; development-only opt-in), and commented `SELLER_DEV_LOGIN_PASSWORD`, `CLERK_JWT_KEY`, `CLERK_JWT_HMAC_KEY` overrides.

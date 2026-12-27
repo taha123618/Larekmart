@@ -1,0 +1,133 @@
+# Default active-passive regional routing table.
+#
+# us-east-1 (cell-a) is the single writer for every domain; eu-west-1 (cell-b)
+# is the warm passive replica that can be promoted with the matching
+# failoverOwner entry. Each domain declares explicit RPO/RTO objectives and the
+# replication mechanism used to meet them.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: region-routing-table
+  namespace: larekmart-cell
+  labels:
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: multi-region
+data:
+  region-routing-table.json: |
+    {
+      "version": 1,
+      "mode": "active-passive",
+      "activeRegion": "us-east-1",
+      "failover": {
+        "enabled": false
+      },
+      "regions": [
+        {
+          "id": "us-east-1",
+          "role": "active",
+          "gatewayUrl": "https://api.us-east-1.larekmart.com",
+          "cells": ["cell-a"],
+          "failureDomains": ["us-east-1a", "us-east-1b", "us-east-1c"]
+        },
+        {
+          "id": "eu-west-1",
+          "role": "passive",
+          "gatewayUrl": "https://api.eu-west-1.larekmart.com",
+          "cells": ["cell-b"],
+          "failureDomains": ["eu-west-1a", "eu-west-1b", "eu-west-1c"]
+        }
+      ],
+      "dataOwnership": {
+        "orders": {
+          "owner": "us-east-1",
+          "failoverOwner": "eu-west-1",
+          "consistencyModel": "single-writer",
+          "activeActive": false,
+          "rpoSeconds": 60,
+          "rtoSeconds": 900,
+          "replication": "mongodb-replica-set-async"
+        },
+        "payments": {
+          "owner": "us-east-1",
+          "failoverOwner": "eu-west-1",
+          "consistencyModel": "single-writer",
+          "activeActive": false,
+          "rpoSeconds": 30,
+          "rtoSeconds": 600,
+          "replication": "postgres-streaming-replication-async"
+        },
+        "inventory": {
+          "owner": "us-east-1",
+          "failoverOwner": "eu-west-1",
+          "consistencyModel": "single-writer",
+          "activeActive": false,
+          "rpoSeconds": 30,
+          "rtoSeconds": 900,
+          "replication": "postgres-streaming-replication-async"
+        },
+        "catalog": {
+          "owner": "us-east-1",
+          "failoverOwner": "eu-west-1",
+          "consistencyModel": "read-your-writes-replica",
+          "activeActive": false,
+          "rpoSeconds": 120,
+          "rtoSeconds": 600,
+          "replication": "postgres-streaming-replication-async"
+        },
+        "users": {
+          "owner": "us-east-1",
+          "failoverOwner": "eu-west-1",
+          "consistencyModel": "single-writer",
+          "activeActive": false,
+          "rpoSeconds": 60,
+          "rtoSeconds": 600,
+          "replication": "postgres-streaming-replication-async"
+        },
+        "finance": {
+          "owner": "us-east-1",
+          "failoverOwner": "eu-west-1",
+          "consistencyModel": "saga-compensation",
+          "activeActive": false,
+          "rpoSeconds": 30,
+          "rtoSeconds": 1800,
+          "replication": "double-entry-ledger-reconciliation"
+        },
+        "search": {
+          "owner": "us-east-1",
+          "failoverOwner": "eu-west-1",
+          "consistencyModel": "read-your-writes-replica",
+          "activeActive": false,
+          "rpoSeconds": 300,
+          "rtoSeconds": 1200,
+          "replication": "opensearch-snapshot-restore"
+        },
+        "media": {
+          "owner": "us-east-1",
+          "failoverOwner": "eu-west-1",
+          "consistencyModel": "read-your-writes-replica",
+          "activeActive": false,
+          "rpoSeconds": 300,
+          "rtoSeconds": 900,
+          "replication": "object-storage-cross-region-replication"
+        }
+      },
+      "serviceDomains": {
+        "order-service": "orders",
+        "payment-service": "payments",
+        "inventory-service": "inventory",
+        "product-service": "catalog",
+        "catalog-service": "catalog",
+        "pricing-service": "catalog",
+        "promotion-service": "catalog",
+        "user-service": "users",
+        "auth-service": "users",
+        "seller-service": "users",
+        "vendor-service": "users",
+        "commission-service": "finance",
+        "payout-service": "finance",
+        "tax-service": "finance",
+        "return-service": "finance",
+        "search-service": "search",
+        "media-service": "media"
+      }
+    }

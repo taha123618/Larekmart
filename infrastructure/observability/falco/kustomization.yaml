@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Runtime security bundle: Falco DaemonSet (+ falco-exporter sidecar scraping
+# its gRPC stream) and the RBAC/Service it needs. Synced by the
+# `observability-security` Argo CD Application into the `monitoring` namespace.
+# The ServiceMonitor that wires falco-exporter into Prometheus lives in
+# infrastructure/kubernetes/observability/monitoring/falco-servicemonitor.yaml.
+resources:
+  - falco-rbac.yaml
+  - falco-daemonset.yaml
+  - falco-service.yaml
+
+configMapGenerator:
+  - name: falco-rules
+    files:
+      - falco-rules.yaml
+    options:
+      disableNameSuffixHash: true

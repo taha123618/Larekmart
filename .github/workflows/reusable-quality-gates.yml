@@ -3,6 +3,10 @@ name: Reusable Quality Gates
 on:
   workflow_call:
 
+permissions:
+  contents: read
+  security-events: write
+
 jobs:
   code-quality:
     name: Code Quality & Security Gate
@@ -20,28 +24,25 @@ jobs:
           --health-retries 5
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v5
-
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "22"
           cache: ${{ hashFiles('pnpm-lock.yaml') != '' && 'pnpm' || '' }}
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: "1.22"
+          go-version: "1.27"
           cache-dependency-path: |
             apps/notification-service/go.sum
             apps/analytic-service/go.sum
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v7
-
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
       - name: Sync Python Environments (Recommendation & Fraud Services)
         run: |
           cd apps/recommendation-service && uv sync
@@ -55,7 +56,6 @@ jobs:
 
       - name: Verify Code Formatting (Prettier)
         run: pnpm format:check
-        continue-on-error: true
 
       - name: Verify AI Agent Skills Synced
         run: pnpm run skills:sync && git diff --exit-code .cursor/ .claude/ .gemini/ .github/
@@ -70,44 +70,51 @@ jobs:
         run: pnpm test:dast
 
       - name: Secret Detection & Credential Scan
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a19a5fe2 # v0.28.0
         with:
           scan-type: "fs"
           scan-ref: "."
           scanners: "secret"
           severity: "CRITICAL,HIGH"
           format: "table"
-          exit-code: "0"
+          exit-code: "1"
 
   test-workspace:
     name: Workspace Unit & Integration Tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: code-quality
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v5
-
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "22"
           cache: ${{ hashFiles('pnpm-lock.yaml') != '' && 'pnpm' || '' }}
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: "1.22"
+          go-version: "1.27"
           cache-dependency-path: |
             apps/notification-service/go.sum
             apps/analytic-service/go.sum
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v7
-
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
       - name: Sync Python Environments
         run: |
           cd apps/recommendation-service && uv sync
@@ -129,12 +136,11 @@ jobs:
     needs: code-quality
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v5
-
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: "1.22"
+          go-version: "1.27"
           cache-dependency-path: |
             apps/notification-service/go.sum
             apps/analytic-service/go.sum
@@ -154,11 +160,9 @@ jobs:
     needs: code-quality
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v5
-
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Setup uv
-        uses: astral-sh/setup-uv@v7
-
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
       - name: Sync Python Environments
         run: |
           cd apps/recommendation-service && uv sync
@@ -166,12 +170,12 @@ jobs:
 
       - name: Python Ruff Linter & Formatting (Recommendation & Fraud Services)
         run: |
-          cd apps/recommendation-service && (uvx ruff check . || true)
-          cd ../../apps/fraud-service && (uvx ruff check . || true)
+          cd apps/recommendation-service && uvx ruff check .
+          cd ../../apps/fraud-service && uvx ruff check .
 
       - name: Python Mypy Static Type Analysis
         working-directory: apps/recommendation-service
-        run: uv run mypy app/ --ignore-missing-imports || true
+        run: uv run mypy app/ --ignore-missing-imports
 
       - name: Recommendation Service Pytest Suite
         working-directory: apps/recommendation-service
@@ -188,21 +192,19 @@ jobs:
     needs: code-quality
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v5
-
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "22"
           cache: ${{ hashFiles('pnpm-lock.yaml') != '' && 'pnpm' || '' }}
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: "1.22"
+          go-version: "1.27"
           cache-dependency-path: |
             apps/notification-service/go.sum
             apps/analytic-service/go.sum
@@ -223,10 +225,9 @@ jobs:
     needs: code-quality
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v5
-
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Setup Kustomize
-        uses: imranismail/setup-kustomize@v3
+        uses: imranismail/setup-kustomize@53f941b41dca13ed61874bbc6b4b6e1562877530 # v3
         with:
           kustomize-version: "5.4.1"
 
@@ -239,6 +240,19 @@ jobs:
       - name: Validate Production Kustomize Overlay
         run: kustomize build infrastructure/kubernetes/overlays/production > /dev/null
 
+      - name: Validate Cell Kustomize Overlays
+        run: |
+          kustomize build --load-restrictor LoadRestrictionsNone infrastructure/kubernetes/cells/overlays/cell-a > /dev/null
+          kustomize build --load-restrictor LoadRestrictionsNone infrastructure/kubernetes/cells/overlays/cell-b > /dev/null
+
+      - name: Validate Multi-Region Kustomize Overlays
+        run: |
+          kustomize build --load-restrictor LoadRestrictionsNone infrastructure/kubernetes/multi-region/overlays/us-east-1 > /dev/null
+          kustomize build --load-restrictor LoadRestrictionsNone infrastructure/kubernetes/multi-region/overlays/eu-west-1 > /dev/null
+
+      - name: Validate Observability Monitoring Bundle
+        run: kustomize build infrastructure/kubernetes/observability/monitoring > /dev/null
+
       - name: Lint and Validate Enterprise Helm Chart
         run: helm lint infrastructure/helm/larekmart
 
@@ -247,10 +261,28 @@ jobs:
           docker compose config --quiet
           docker compose -f docker-compose.observability.yml config --quiet
           docker compose -f docker-compose.tier1-db.yml config --quiet
-          docker compose -f docker-compose.schema-registry.yml config --quiet
-          docker compose -f docker-compose.cdc.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.schema-registry.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.tier1-db.yml -f docker-compose.cdc.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.tier1-db.yml -f docker-compose.cdc.yml -f docker-compose.schema-registry.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.staging.yml config --quiet
 
       - name: Validate Flash-Sale Load Testing Scripts
         run: |
           node --check infrastructure/load-tests/flash-sale-k6.js
           bash -n infrastructure/load-tests/*.sh
+
+      - name: Run Hyperscale Architecture Verification Gates
+        run: |
+          bash -n scripts/verify-karpenter.sh scripts/verify-mongodb-sharding.sh scripts/rollback-deployment.sh scripts/apply-branch-protection.sh scripts/region-failover.sh scripts/backup-restore-drill.sh
+          bash scripts/verify-karpenter.sh
+          node scripts/verify-capacity-budgets.mjs
+          node scripts/verify-scaling-policies.mjs
+          node scripts/verify-slo-and-chaos.mjs
+          node scripts/verify-progressive-delivery.mjs
+          node scripts/verify-benchmark-harness.mjs
+          node scripts/verify-cells.mjs
+          node scripts/verify-multi-region.mjs
+          node scripts/verify-hyperscale-evidence.mjs
+          node scripts/verify-ci-governance.mjs
+          node scripts/verify-enterprise-security.mjs
+          node scripts/verify-agent-standards.mjs

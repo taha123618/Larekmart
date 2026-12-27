@@ -150,7 +150,9 @@ export default function SettingsAdminPage() {
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbLink href="/settings">Settings & Governance</BreadcrumbLink>
+            <BreadcrumbLink href="/settings">
+              Settings & Governance
+            </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>

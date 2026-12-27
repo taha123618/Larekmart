@@ -29,6 +29,11 @@ docker compose up -d --build
 # Starts all databases, Redis, 3-broker Kafka cluster, OpenSearch, Kafka UI, 28 microservices, and 3 frontend apps (Next.js storefront, Next.js admin, Nuxt 3 seller dashboard) with Traefik edge routing.
 # See docs/DOCKER.md for full operations guide.
 
+# Hot-reload dev overlay:
+# docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+# Immutable staging overlay:
+# docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --no-build
+
 # ------------------------------------------------------------------------------
 # Option B: Local Development with Containerized Backing Infrastructure
 # ------------------------------------------------------------------------------
@@ -61,7 +66,7 @@ pnpm dev
 | client                 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` / `CLERK_SECRET_KEY`                                                                                                                                                              | yes         | Clerk authentication                                                                                                             |
 | client                 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`                                                                                                                                                                                  | recommended | Stripe publishable key for custom checkout elements                                                                              |
 | client                 | `NEXT_PUBLIC_NOTIFICATION_WS_URL`                                                                                                                                                                                     | optional    | Real-time notification WebSocket (default: `ws://localhost:8090/ws`)                                                             |
-| seller                 | `PORT`, `HOST`, `NUXT_API_GATEWAY_URL`, `NUXT_PUBLIC_API_GATEWAY_URL`, `NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`                                                                                         | yes         | Nuxt 3 Seller Dashboard (port 3004), Clerk authentication, API Gateway and WebSocket integration                                |
+| seller                 | `PORT`, `HOST`, `NUXT_API_GATEWAY_URL`, `NUXT_PUBLIC_API_GATEWAY_URL`, `NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`                                                                                        | yes         | Nuxt 3 Seller Dashboard (port 3004), Clerk authentication, API Gateway and WebSocket integration                                 |
 | product-service        | `NODE_ENV`, `DATABASE_URL`, `CLERK_SECRET_KEY`                                                                                                                                                                        | yes         | Prisma + auth                                                                                                                    |
 | product-service        | `OPENSEARCH_NODE`, `OPENSEARCH_USERNAME`, `OPENSEARCH_PASSWORD`, `OPENSEARCH_ALIAS`, `OPENSEARCH_REQUEST_TIMEOUT`                                                                                                     | yes         | shared search reads                                                                                                              |
 | product-service        | `REDIS_URL`, `REDIS_KEY_PREFIX`, `PRODUCT_CACHE_TTL_SECONDS`, `CATEGORY_CACHE_TTL_SECONDS`                                                                                                                            | optional    | catalog cache                                                                                                                    |
@@ -106,8 +111,8 @@ Postgres container provisions via `POSTGRES_MULTIPLE_DATABASES`):
 
 - PostgreSQL: one database per owning service on `localhost:5432` — `product_db`,
   `inventory_db` (`larekmart_inventory_db`), `catalog_db`, `shipping_db` (`larekmart_shipping_db`),
-  `analytics_db`, `larekmart_notification_db`, `recommendation_db`, `user_db`, `media_db`,
-  `pricing_db`, `vendor_db`, `seller_db`, `larekmart_commission_db`, and `larekmart_payout_db`.
+  `analytics_db`, `notification_db`, `recommendation_db`, `user_db`, `media_db`,
+  `pricing_db`, `vendor_db`, `seller_db`, `commission_db`, and `payout_db`.
   Each service's `DATABASE_URL` lives in its own `apps/<service>/.env`.
 - MongoDB: `mongodb://root:example@localhost:27017/order_db?authSource=admin` (order-service) and
   `mongodb://root:example@localhost:27017/ecommerce?authSource=admin` (cart-service)
@@ -182,11 +187,11 @@ workspaces you touched. The tool differs per store:
 | `larekmart_inventory_db`      | inventory-service      | Prisma (`@repo/inventory-db`)   | `pnpm --filter @repo/inventory-db db:deploy`                                |
 | `larekmart_catalog_db`        | catalog-service        | Prisma (`@repo/catalog-db`)     | `pnpm --filter @repo/catalog-db db:deploy`                                  |
 | `larekmart_recommendation_db` | recommendation-service | Alembic + SQLAlchemy (pgvector) | `cd apps/recommendation-service && uv run alembic upgrade head`             |
-| `larekmart_notification_db`   | notification-service   | Embedded SQL in `migrations/`   | automatic on startup (`internal/db`); verify with the opt-in test below     |
+| `notification_db`             | notification-service   | Embedded SQL in `migrations/`   | automatic on startup (`internal/db`); verify with the opt-in test below     |
 | `larekmart_analytics_db`      | analytic-service       | Embedded SQL in `migrations/`   | automatic on startup (`internal/db`)                                        |
-| `larekmart_seller_db`         | seller-service         | Drizzle ORM                     | `pnpm --filter seller-service db:migrate`                                   |
-| `larekmart_commission_db`     | commission-service     | Drizzle ORM                     | `pnpm --filter commission-service db:migrate`                               |
-| `larekmart_payout_db`         | payout-service         | Drizzle ORM                     | `pnpm --filter payout-service db:migrate`                                   |
+| `seller_db`                   | seller-service         | Drizzle ORM                     | `pnpm --filter seller-service db:migrate`                                   |
+| `commission_db`               | commission-service     | Drizzle ORM                     | `pnpm --filter commission-service db:migrate`                               |
+| `payout_db`                   | payout-service         | Drizzle ORM                     | `pnpm --filter payout-service db:migrate`                                   |
 | `larekmart_order_db`          | order-service          | Mongoose (no migrations)        | collections/indexes sync on connect                                         |
 | `larekmart_cart_db`           | cart-service           | Mongoose (no migrations)        | collections/indexes sync on connect                                         |
 
@@ -313,11 +318,11 @@ migration (adjust the role/port to your setup), then apply each store's migratio
 
 ```bash
 for db in larekmart_product_db larekmart_inventory_db larekmart_catalog_db \
-          larekmart_shipping_db larekmart_user_db larekmart_vendor_db \
+          larekmart_shipping_db larekmart_user_db vendor_db \
           larekmart_media_db larekmart_review_db larekmart_wishlist_db \
-          larekmart_promotion_db larekmart_pricing_db larekmart_seller_db \
-          larekmart_commission_db larekmart_payout_db \
-          larekmart_analytics_db larekmart_notification_db larekmart_recommendation_db; do
+          promotion_db larekmart_pricing_db seller_db \
+          commission_db payout_db \
+          larekmart_analytics_db notification_db larekmart_recommendation_db; do
   createdb "$db"
 done
 ```
@@ -389,3 +394,12 @@ deployed independently:
 - [ ] Stripe webhook endpoint registered and `STRIPE_WEBHOOK_SECRET` set.
 - [ ] Clerk allowed origins/domains updated for the deployed frontends.
 - [ ] Service CORS allow-lists updated from `localhost` to real origins.
+
+## Environment variables & `.env` sync
+
+- Each workspace ships `.env.example`; root `.env.example` documents shared infra and all M1–M6 toggles (data-plane tuning, cell/region routing, bulkheads, benchmark/evidence collection, Redis Sentinel).
+- `node scripts/setup-env.js` (or `pnpm run env:setup`) only creates missing `.env` files from `.env.example`. It does **not** merge new keys into an existing `.env`.
+- When adding or changing an env var: update the owning `.env.example` with the code default, document it here if it is operationally significant, then sync existing `.env` files append-only (append only keys that are absent; never print, log, or overwrite existing values). Secret/optional overrides must stay commented (`# KEY=`) in `.env.example` so sync does not activate them.
+- Keep the following groups in the owning examples updated: API gateway bulkheads/cell-region routing (`BULKHEAD_*`, `CELLS_ENABLED`, `CELL_ID`, `CELL_ROUTING_TABLE_PATH`, `REGIONS_ENABLED`, `REGION_ID`, `REGION_ROUTING_TABLE_PATH`), inventory gatekeeper (`ASYNC_INVENTORY_RESERVATIONS`, `INVENTORY_BUCKET_COUNT`, claim TTLs, `REDIS_STOCK_SHARD_URLS`/`WEIGHTS`), order projection/idempotency (`ORDER_SELLER_PROJECTION_ENABLED`, `ORDER_CLAIM_STALE_MS`, `ORDER_HTTP_IDEMPOTENCY_STALE_MS`, `OUTBOX_BATCH_SIZE`), payment ledger outbox/inbox (`PAYMENT_DB_OUTBOX_*`, `PAYMENT_WEBHOOK_INBOX_LEASE_MS`, `STRIPE_TIMEOUT_MS`), MongoDB pool (`MONGO_MAX_POOL_SIZE`, `MONGO_MIN_POOL_SIZE`, `MONGO_SYNC_INDEXES`), and Prisma pool limits (`PRISMA_CONNECTION_LIMIT`, `PRISMA_POOL_TIMEOUT`).
+- Redis Sentinel for the state plane is configured via `REDIS_STATE_SENTINELS`, `REDIS_STATE_SENTINEL_NAME`, and optional `REDIS_STATE_SENTINEL_PASSWORD`; leave unset to use standalone `REDIS_STATE_URL` (see `docs/DATA-PLANE-SCALING.md`).
+- Verify hyperscale configuration after edits with the static gates listed in `docs/HYPERSCALE-VALIDATION-EVIDENCE.md` (`verify-karpenter.sh`, `verify-capacity-budgets.mjs`, `verify-scaling-policies.mjs`, `verify-slo-and-chaos.mjs`, `verify-progressive-delivery.mjs`, `verify-benchmark-harness.mjs`, `verify-cells.mjs`, `verify-multi-region.mjs`, `verify-hyperscale-evidence.mjs`, `verify-ci-governance.mjs`).

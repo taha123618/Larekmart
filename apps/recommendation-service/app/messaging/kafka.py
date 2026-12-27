@@ -13,13 +13,15 @@ logger = get_logger("kafka_consumer")
 def _safe_json_deserialize(m: bytes | None) -> Any:
     if not m:
         return {}
+    # Strip 5-byte Confluent/Karapace Schema Registry wire header (0x00 + uint32BE schemaId)
+    raw_bytes = m[5:] if len(m) >= 5 and m[0] == 0x00 else m
     try:
-        return json.loads(m.decode("utf-8"))
+        return json.loads(raw_bytes.decode("utf-8"))
     except Exception as e:
         logger.warning("kafka_malformed_json_poison_pill", error=str(e))
         return {
             "_poison_pill": True,
-            "_raw": m.decode("utf-8", errors="replace"),
+            "_raw": raw_bytes.decode("utf-8", errors="replace"),
             "_error": str(e),
         }
 
@@ -63,8 +65,7 @@ class KafkaConsumerManager:
                 bootstrap_servers=bootstrap_servers,
                 group_id=group_id,
                 auto_offset_reset="earliest",
-                enable_auto_commit=True,
-                auto_commit_interval_ms=5000,
+                enable_auto_commit=False,
                 session_timeout_ms=self.settings.kafka_session_timeout_ms,
                 heartbeat_interval_ms=self.settings.kafka_heartbeat_interval_ms,
                 max_poll_interval_ms=self.settings.kafka_max_poll_interval_ms,
@@ -85,7 +86,7 @@ class KafkaConsumerManager:
 
     async def _process_single_message(
         self, msg: Any, sem: asyncio.Semaphore
-    ) -> None:
+    ) -> bool:
         async with sem:
             topic = msg.topic
             raw_val = msg.value
@@ -99,7 +100,7 @@ class KafkaConsumerManager:
                     topic=topic,
                     error=raw_val.get("_error"),
                 )
-                return
+                return True
 
             # Monorepo convention: message value might be wrapped in { value: payload }
             payload: dict[str, Any]
@@ -115,6 +116,7 @@ class KafkaConsumerManager:
                 try:
                     await handler(topic, payload)
                     KAFKA_EVENTS_CONSUMED_TOTAL.labels(topic=topic, status="success").inc()
+                    return True
                 except Exception as handler_err:
                     KAFKA_EVENTS_FAILED_TOTAL.labels(
                         topic=topic, error_type=type(handler_err).__name__
@@ -124,6 +126,8 @@ class KafkaConsumerManager:
                         topic=topic,
                         error=str(handler_err),
                     )
+                    return False
+            return True
 
     async def _consume_loop(self) -> None:
         sem = asyncio.Semaphore(10)
@@ -142,8 +146,7 @@ class KafkaConsumerManager:
                         bootstrap_servers=self.settings.kafka_bootstrap_servers,
                         group_id=self.settings.kafka_consumer_group,
                         auto_offset_reset="earliest",
-                        enable_auto_commit=True,
-                        auto_commit_interval_ms=5000,
+                        enable_auto_commit=False,
                         session_timeout_ms=self.settings.kafka_session_timeout_ms,
                         heartbeat_interval_ms=self.settings.kafka_heartbeat_interval_ms,
                         max_poll_interval_ms=self.settings.kafka_max_poll_interval_ms,
@@ -163,14 +166,28 @@ class KafkaConsumerManager:
                     continue
 
                 all_messages = []
-                for _tp, msgs in batch_dict.items():
+                for msgs in batch_dict.values():
                     all_messages.extend(msgs)
 
                 if all_messages:
-                    await asyncio.gather(
+                    results = await asyncio.gather(
                         *[self._process_single_message(m, sem) for m in all_messages],
                         return_exceptions=True,
                     )
+                    if all(r is True for r in results):
+                        await self.consumer.commit()
+                    else:
+                        # Rewind each affected TopicPartition to its lowest offset in the failed batch
+                        # so the next getmany() retries instead of silently skipping failed events.
+                        for tp, tp_messages in batch_dict.items():
+                            if tp_messages:
+                                min_offset = min(m.offset for m in tp_messages)
+                                self.consumer.seek(tp, min_offset)
+                        logger.warning(
+                            "recommendation_consumer_batch_failed_rewound_offsets",
+                            batch_size=len(all_messages),
+                        )
+                        await asyncio.sleep(1)
             except asyncio.CancelledError:
                 break
             except Exception as loop_err:

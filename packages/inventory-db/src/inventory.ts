@@ -17,6 +17,7 @@ import {
   InvalidInventoryStateError,
   ReservationAlreadyConfirmedError,
   ReservationAlreadyReleasedError,
+  ReservationConflictError,
   ReservationNotFoundError,
   WarehouseNotFoundError,
 } from "./errors";
@@ -45,6 +46,29 @@ export interface InventoryMutationReference {
 export type InventoryReservationWithItem = InventoryReservation & {
   inventoryItem: InventoryItem;
 };
+
+export type InventoryReservationResult = InventoryReservationWithItem & {
+  /**
+   * True when an identical RESERVED reservation already existed and was
+   * returned as the idempotent outcome (no new stock decrement happened).
+   */
+  alreadyPersisted?: boolean;
+};
+
+function reservationMatchesInput(
+  existing: Pick<
+    InventoryReservation,
+    "quantity" | "userId" | "referenceType" | "referenceId"
+  >,
+  input: ReserveInventoryInput,
+): boolean {
+  return (
+    existing.quantity === input.quantity &&
+    existing.userId === input.userId &&
+    existing.referenceType === input.referenceType &&
+    existing.referenceId === input.referenceId
+  );
+}
 
 export type InventoryMovementWithItem = InventoryMovement & {
   inventoryItem: InventoryItem;
@@ -255,88 +279,163 @@ export async function getInventoryAvailability(
  */
 export async function reserveInventory(
   input: ReserveInventoryInput,
-): Promise<InventoryReservationWithItem> {
+): Promise<InventoryReservationResult> {
   assertPositiveQuantity(input.quantity);
-  if (input.expiresAt <= new Date()) {
+  const now = new Date();
+  if (input.expiresAt <= now) {
     throw new InvalidInventoryStateError(
       "Inventory reservation must expire in the future",
     );
   }
 
-  return prisma.$transaction(async (transaction) => {
-    // Atomic conditional decrement: only succeeds if availableQuantity >= requested
-    const updated = await transaction.inventoryItem.updateMany({
-      where: {
-        ...itemFilter(input),
-        status: { not: InventoryItemStatus.INACTIVE },
-        availableQuantity: { gte: input.quantity },
-      },
-      data: {
-        availableQuantity: { decrement: input.quantity },
-        reservedQuantity: { increment: input.quantity },
-        version: { increment: 1 },
-      },
-    });
-
-    if (updated.count !== 1) {
-      const existing = await transaction.inventoryItem.findUnique({
+  try {
+    return await prisma.$transaction(async (transaction) => {
+      const item = await transaction.inventoryItem.findUnique({
         where: itemWhere(input),
       });
-      if (!existing) {
+      if (!item) {
         throw new InventoryNotFoundError(
           `Product ${input.productId}, Variant ${input.variantId}, Warehouse ${input.warehouseId}`,
         );
       }
-      if (existing.status === InventoryItemStatus.INACTIVE) {
+      if (item.status === InventoryItemStatus.INACTIVE) {
         throw new InvalidInventoryStateError("Inventory item is inactive");
       }
-      throw new InsufficientStockError(
-        input.quantity,
-        existing.availableQuantity,
-      );
+
+      const existing = await transaction.inventoryReservation.findUnique({
+        where: {
+          referenceType_referenceId_inventoryItemId: {
+            referenceType: input.referenceType,
+            referenceId: input.referenceId,
+            inventoryItemId: item.id,
+          },
+        },
+        include: { inventoryItem: true },
+      });
+      if (existing) {
+        if (
+          existing.status === InventoryReservationStatus.RESERVED &&
+          existing.expiresAt > now
+        ) {
+          if (!reservationMatchesInput(existing, input)) {
+            throw new ReservationConflictError(input.referenceId);
+          }
+          return { ...existing, alreadyPersisted: true };
+        }
+        throw new InvalidInventoryStateError(
+          `Reservation with reference ${input.referenceId} is already ${existing.status.toLowerCase()}`,
+        );
+      }
+
+      // Atomic conditional decrement: only succeeds if availableQuantity >= requested
+      const updated = await transaction.inventoryItem.updateMany({
+        where: {
+          ...itemFilter(input),
+          status: { not: InventoryItemStatus.INACTIVE },
+          availableQuantity: { gte: input.quantity },
+        },
+        data: {
+          availableQuantity: { decrement: input.quantity },
+          reservedQuantity: { increment: input.quantity },
+          version: { increment: 1 },
+        },
+      });
+
+      if (updated.count !== 1) {
+        const current = await transaction.inventoryItem.findUnique({
+          where: itemWhere(input),
+        });
+        if (!current) {
+          throw new InventoryNotFoundError(
+            `Product ${input.productId}, Variant ${input.variantId}, Warehouse ${input.warehouseId}`,
+          );
+        }
+        if (current.status === InventoryItemStatus.INACTIVE) {
+          throw new InvalidInventoryStateError("Inventory item is inactive");
+        }
+        throw new InsufficientStockError(
+          input.quantity,
+          current.availableQuantity,
+        );
+      }
+
+      const updatedItem = await transaction.inventoryItem.findUniqueOrThrow({
+        where: itemWhere(input),
+      });
+
+      const reservation = await transaction.inventoryReservation.create({
+        data: {
+          inventoryItemId: item.id,
+          userId: input.userId,
+          quantity: input.quantity,
+          referenceType: input.referenceType,
+          referenceId: input.referenceId,
+          expiresAt: input.expiresAt,
+        },
+      });
+
+      await transaction.inventoryMovement.create({
+        data: {
+          inventoryItemId: item.id,
+          type: InventoryMovementType.RESERVE,
+          quantity: input.quantity,
+          referenceType: input.referenceType,
+          referenceId: input.referenceId,
+          reason: "Inventory reserved",
+        },
+      });
+
+      const finalItem = await transaction.inventoryItem.update({
+        where: { id: item.id },
+        data: { status: statusFor(updatedItem) },
+      });
+
+      return {
+        ...reservation,
+        inventoryItem: finalItem,
+        alreadyPersisted: false,
+      };
+    });
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      const existing = await prisma.inventoryReservation.findFirst({
+        where: {
+          referenceType: input.referenceType,
+          referenceId: input.referenceId,
+          inventoryItem: itemFilter(input),
+        },
+        include: { inventoryItem: true },
+      });
+      if (existing) {
+        if (
+          existing.status === InventoryReservationStatus.RESERVED &&
+          existing.expiresAt > new Date()
+        ) {
+          if (!reservationMatchesInput(existing, input)) {
+            throw new ReservationConflictError(input.referenceId);
+          }
+          return { ...existing, alreadyPersisted: true };
+        }
+        throw new InvalidInventoryStateError(
+          `Reservation with reference ${input.referenceId} is already ${existing.status.toLowerCase()}`,
+        );
+      }
     }
-
-    const item = await transaction.inventoryItem.findUniqueOrThrow({
-      where: itemWhere(input),
-    });
-
-    const reservation = await transaction.inventoryReservation.create({
-      data: {
-        inventoryItemId: item.id,
-        userId: input.userId,
-        quantity: input.quantity,
-        referenceType: input.referenceType,
-        referenceId: input.referenceId,
-        expiresAt: input.expiresAt,
-      },
-    });
-
-    await transaction.inventoryMovement.create({
-      data: {
-        inventoryItemId: item.id,
-        type: InventoryMovementType.RESERVE,
-        quantity: input.quantity,
-        referenceType: input.referenceType,
-        referenceId: input.referenceId,
-        reason: "Inventory reserved",
-      },
-    });
-
-    const updatedItem = await transaction.inventoryItem.update({
-      where: { id: item.id },
-      data: { status: statusFor(item) },
-    });
-
-    return {
-      ...reservation,
-      inventoryItem: updatedItem,
-    };
-  });
+    throw error;
+  }
 }
 
 export interface BatchReservationSuccess {
   input: ReserveInventoryInput;
   reservation: InventoryReservationWithItem;
+  /**
+   * True when the reservation already existed in a RESERVED state and was
+   * returned as the idempotent outcome for a redelivered/duplicate request.
+   */
+  alreadyPersisted?: boolean;
 }
 
 export interface BatchReservationFailure {
@@ -408,9 +507,14 @@ export async function batchReserveInventory(
     }
   }
 
+  // Deterministic lock-ordering across SKUs prevents concurrent multi-item deadlocks (40P01)
+  const orderedGroups = Array.from(groups.entries()).sort(([keyA], [keyB]) =>
+    keyA.localeCompare(keyB),
+  );
+
   // Process each group inside a transaction
   await prisma.$transaction(async (transaction) => {
-    for (const [, groupInputs] of groups) {
+    for (const [, groupInputs] of orderedGroups) {
       const sample = groupInputs[0]!;
       const key: InventoryItemKey = {
         productId: sample.productId,
@@ -461,21 +565,33 @@ export async function batchReserveInventory(
       );
 
       const pendingInputs: ReserveInventoryInput[] = [];
+      const seenPending = new Map<string, ReserveInventoryInput>();
+      const batchDuplicates: Array<{
+        input: ReserveInventoryInput;
+        refKey: string;
+      }> = [];
 
       for (const input of groupInputs) {
-        const existing = existingMap.get(
-          `${input.referenceType}:${input.referenceId}`,
-        );
+        const refKey = `${input.referenceType}:${input.referenceId}`;
+        const existing = existingMap.get(refKey);
         if (existing) {
           if (
             existing.status === InventoryReservationStatus.RESERVED &&
             existing.expiresAt > now
           ) {
-            // Already reserved idempotently
-            result.successful.push({
-              input,
-              reservation: existing,
-            });
+            if (!reservationMatchesInput(existing, input)) {
+              result.failed.push({
+                input,
+                error: new ReservationConflictError(input.referenceId),
+              });
+            } else {
+              // Already reserved idempotently
+              result.successful.push({
+                input,
+                reservation: existing,
+                alreadyPersisted: true,
+              });
+            }
           } else {
             result.failed.push({
               input,
@@ -484,14 +600,32 @@ export async function batchReserveInventory(
               ),
             });
           }
-        } else {
-          pendingInputs.push(input);
+          continue;
         }
+
+        const firstPending = seenPending.get(refKey);
+        if (firstPending) {
+          if (!reservationMatchesInput(firstPending, input)) {
+            result.failed.push({
+              input,
+              error: new ReservationConflictError(input.referenceId),
+            });
+          } else {
+            batchDuplicates.push({ input, refKey });
+          }
+          continue;
+        }
+
+        seenPending.set(refKey, input);
+        pendingInputs.push(input);
       }
 
       if (pendingInputs.length === 0) {
         continue;
       }
+
+      const createdByRef = new Map<string, InventoryReservationWithItem>();
+      const failedByRef = new Map<string, Error>();
 
       const totalGroupQuantity = pendingInputs.reduce(
         (sum, i) => sum + i.quantity,
@@ -548,13 +682,47 @@ export async function batchReserveInventory(
             },
           });
 
+          // Transactional outbox: the reservation and its inventory.reserved
+          // event commit atomically. A worker crash cannot lose the event.
+          await createInventoryOutboxEvent(
+            {
+              aggregateType: "InventoryItem",
+              aggregateId: `${freshItem.productId}:${freshItem.variantId}`,
+              type: "inventory.reserved",
+              payload: {
+                eventId: `inv_res:${reservation.id}`,
+                inventoryItemId: freshItem.id,
+                productId: freshItem.productId,
+                variantId: freshItem.variantId,
+                warehouseId: freshItem.warehouseId,
+                quantity: reservation.quantity,
+                availableQuantity: freshItem.availableQuantity,
+                reservedQuantity: freshItem.reservedQuantity,
+                soldQuantity: freshItem.soldQuantity,
+                status: freshItem.status,
+                reservationId: reservation.id,
+                referenceType: reservation.referenceType,
+                referenceId: reservation.referenceId,
+                expiresAt: reservation.expiresAt.toISOString(),
+                occurredAt: new Date().toISOString(),
+              },
+            },
+            transaction,
+          );
+
+          const reservationWithItem = {
+            ...reservation,
+            inventoryItem: freshItem,
+          };
           result.successful.push({
             input,
-            reservation: {
-              ...reservation,
-              inventoryItem: freshItem,
-            },
+            reservation: reservationWithItem,
+            alreadyPersisted: false,
           });
+          createdByRef.set(
+            `${input.referenceType}:${input.referenceId}`,
+            reservationWithItem,
+          );
         }
       } else {
         // Fallback: available stock is less than totalGroupQuantity or concurrent modification
@@ -605,25 +773,83 @@ export async function batchReserveInventory(
               },
             });
 
+            // Transactional outbox: reservation + inventory.reserved commit atomically.
+            await createInventoryOutboxEvent(
+              {
+                aggregateType: "InventoryItem",
+                aggregateId: `${currentItem.productId}:${currentItem.variantId}`,
+                type: "inventory.reserved",
+                payload: {
+                  eventId: `inv_res:${reservation.id}`,
+                  inventoryItemId: currentItem.id,
+                  productId: currentItem.productId,
+                  variantId: currentItem.variantId,
+                  warehouseId: currentItem.warehouseId,
+                  quantity: reservation.quantity,
+                  availableQuantity: currentItem.availableQuantity,
+                  reservedQuantity: currentItem.reservedQuantity,
+                  soldQuantity: currentItem.soldQuantity,
+                  status: currentItem.status,
+                  reservationId: reservation.id,
+                  referenceType: reservation.referenceType,
+                  referenceId: reservation.referenceId,
+                  expiresAt: reservation.expiresAt.toISOString(),
+                  occurredAt: new Date().toISOString(),
+                },
+              },
+              transaction,
+            );
+
+            const reservationWithItem = {
+              ...reservation,
+              inventoryItem: currentItem,
+            };
             result.successful.push({
               input,
-              reservation: {
-                ...reservation,
-                inventoryItem: currentItem,
-              },
+              reservation: reservationWithItem,
+              alreadyPersisted: false,
             });
+            createdByRef.set(
+              `${input.referenceType}:${input.referenceId}`,
+              reservationWithItem,
+            );
           } else {
             const current = await transaction.inventoryItem.findUnique({
               where: { id: item.id },
             });
+            const stockError = new InsufficientStockError(
+              input.quantity,
+              current?.availableQuantity ?? 0,
+            );
+            failedByRef.set(
+              `${input.referenceType}:${input.referenceId}`,
+              stockError,
+            );
             result.failed.push({
               input,
-              error: new InsufficientStockError(
-                input.quantity,
-                current?.availableQuantity ?? 0,
-              ),
+              error: stockError,
             });
           }
+        }
+      }
+
+      for (const duplicate of batchDuplicates) {
+        const created = createdByRef.get(duplicate.refKey);
+        if (created) {
+          result.successful.push({
+            input: duplicate.input,
+            reservation: created,
+            alreadyPersisted: true,
+          });
+        } else {
+          result.failed.push({
+            input: duplicate.input,
+            error:
+              failedByRef.get(duplicate.refKey) ??
+              new InvalidInventoryStateError(
+                `Duplicate reservation ${duplicate.input.referenceId} in batch was not persisted`,
+              ),
+          });
         }
       }
     }
@@ -701,15 +927,15 @@ async function transitionReservation(
     const itemUpdate =
       targetStatus === InventoryReservationStatus.CONFIRMED
         ? {
-            reservedQuantity: { decrement: reservation.quantity },
-            soldQuantity: { increment: reservation.quantity },
-            version: { increment: 1 },
-          }
+          reservedQuantity: { decrement: reservation.quantity },
+          soldQuantity: { increment: reservation.quantity },
+          version: { increment: 1 },
+        }
         : {
-            availableQuantity: { increment: reservation.quantity },
-            reservedQuantity: { decrement: reservation.quantity },
-            version: { increment: 1 },
-          };
+          availableQuantity: { increment: reservation.quantity },
+          reservedQuantity: { decrement: reservation.quantity },
+          version: { increment: 1 },
+        };
 
     const transitioned = await transaction.inventoryReservation.updateMany({
       where: {
@@ -725,7 +951,9 @@ async function transitionReservation(
       data: { status: targetStatus },
     });
     if (transitioned.count !== 1) {
-      throw new Error("Inventory reservation is no longer active");
+      throw new InvalidInventoryStateError(
+        "Inventory reservation is no longer active",
+      );
     }
 
     const item = await transaction.inventoryItem.update({
@@ -754,41 +982,57 @@ async function transitionReservation(
       },
     });
 
-    // Transactional CDC Outbox Event (captured by Debezium Server and streamed to Kafka)
-    try {
-      const outboxType =
-        targetStatus === InventoryReservationStatus.CONFIRMED
-          ? "inventory.stock.sold"
-          : targetStatus === InventoryReservationStatus.RELEASED
-            ? "inventory.reservation.released"
-            : "inventory.reservation.expired";
+    // Atomic Transactional Outbox Event (same PostgreSQL transaction as reservation transition).
+    // INVARIANT: An inventory reservation MUST NEVER become CONFIRMED/RELEASED/EXPIRED
+    // without a durable outbox_events record. Never swallow outbox errors here; any failure
+    // rolls back the entire transaction so Kafka retries safely.
+    const outboxType =
+      targetStatus === InventoryReservationStatus.CONFIRMED
+        ? "inventory.stock.sold"
+        : targetStatus === InventoryReservationStatus.RELEASED
+          ? "inventory.reservation.released"
+          : "inventory.reservation.expired";
 
-      await createInventoryOutboxEvent(
-        {
-          aggregateType: "InventoryItem",
-          aggregateId: `${updatedItem.productId}:${updatedItem.variantId ?? "default"}`,
-          type: outboxType,
-          payload: {
-            inventoryItemId: updatedItem.id,
-            productId: updatedItem.productId,
-            variantId: updatedItem.variantId,
-            warehouseId: updatedItem.warehouseId,
-            quantity: reservation.quantity,
-            availableQuantity: updatedItem.availableQuantity,
-            reservedQuantity: updatedItem.reservedQuantity,
-            soldQuantity: updatedItem.soldQuantity,
-            status: updatedItem.status,
-            reservationId: updatedReservation.id,
-            referenceType: reference.referenceType ?? reservation.referenceType,
-            referenceId: reference.referenceId ?? reservation.referenceId,
-            occurredAt: new Date().toISOString(),
-          },
+    const stableEventId =
+      targetStatus === InventoryReservationStatus.CONFIRMED
+        ? `inv_sold:${updatedReservation.id}`
+        : targetStatus === InventoryReservationStatus.RELEASED
+          ? `inv_rel:${updatedReservation.id}`
+          : `inv_exp:${updatedReservation.id}`;
+
+    const resolvedReferenceId =
+      reference.referenceId ?? reservation.referenceId ?? undefined;
+    const outboxAggregateId =
+      targetStatus === InventoryReservationStatus.CONFIRMED &&
+        resolvedReferenceId
+        ? resolvedReferenceId
+        : `${updatedItem.productId}:${updatedItem.variantId ?? "default"}`;
+
+    await createInventoryOutboxEvent(
+      {
+        aggregateType: "InventoryItem",
+        aggregateId: outboxAggregateId,
+        type: outboxType,
+        payload: {
+          eventId: stableEventId,
+          inventoryItemId: updatedItem.id,
+          productId: updatedItem.productId,
+          variantId: updatedItem.variantId,
+          warehouseId: updatedItem.warehouseId,
+          quantity: updatedItem.quantity,
+          soldDelta: reservation.quantity,
+          availableQuantity: updatedItem.availableQuantity,
+          reservedQuantity: updatedItem.reservedQuantity,
+          soldQuantity: updatedItem.soldQuantity,
+          status: updatedItem.status,
+          reservationId: updatedReservation.id,
+          referenceType: reference.referenceType ?? reservation.referenceType,
+          referenceId: resolvedReferenceId ?? null,
+          occurredAt: new Date().toISOString(),
         },
-        transaction,
-      );
-    } catch {
-      // In isolated environments where outbox table is not migrated, continue gracefully
-    }
+      },
+      transaction,
+    );
 
     return { ...updatedReservation, inventoryItem: updatedItem };
   });
@@ -868,9 +1112,43 @@ export async function expireStaleReservations(
   return expiredList;
 }
 
+function isTerminalReservationStateError(err: unknown): boolean {
+  return (
+    err instanceof ReservationAlreadyConfirmedError ||
+    err instanceof ReservationAlreadyReleasedError ||
+    err instanceof ReservationNotFoundError ||
+    err instanceof InvalidInventoryStateError
+  );
+}
+
+/**
+ * Returns reservations that were ALREADY confirmed for a checkout/reference ID.
+ * Used by Kafka consumers to distinguish idempotent duplicate `payment.successful`
+ * deliveries from genuinely missing/expired reservations before emitting failure events.
+ */
+export async function findConfirmedReservationsByReference(
+  referenceId: string,
+  userId?: string,
+): Promise<InventoryReservationWithItem[]> {
+  return prisma.inventoryReservation.findMany({
+    where: {
+      status: InventoryReservationStatus.CONFIRMED,
+      OR: [{ id: referenceId }, { referenceId }],
+      ...(userId ? { userId } : {}),
+    },
+    include: { inventoryItem: true },
+  });
+}
+
 /**
  * Confirms active reservations associated with a reference ID (e.g. Stripe checkout session) or reservation ID.
  * Converts reserved stock to sold stock and records SALE movements.
+ *
+ * DURABILITY INVARIANT:
+ * - Deterministic terminal state errors (already confirmed/released/expired) are skipped safely.
+ * - Transient database/infrastructure errors MUST propagate so Kafka retries instead of
+ *   returning `[]` and causing `inventory-service` to emit a spurious `inventory.reservation.failed`
+ *   event that cancels a legitimately paid order.
  */
 export async function confirmReservationsByReference(
   referenceId: string,
@@ -897,8 +1175,13 @@ export async function confirmReservationsByReference(
         },
       );
       confirmed.push(result);
-    } catch {
-      // Reservation might have been concurrently expired or already confirmed
+    } catch (err) {
+      if (isTerminalReservationStateError(err)) {
+        // Reservation was concurrently expired, released, or already confirmed
+        continue;
+      }
+      // Transient DB/network error MUST propagate so Kafka retries instead of cancelling the order
+      throw err;
     }
   }
 
@@ -935,8 +1218,12 @@ export async function releaseReservationsByReference(
         },
       );
       released.push(result);
-    } catch {
-      // Reservation might have been concurrently expired or released
+    } catch (err) {
+      if (isTerminalReservationStateError(err)) {
+        // Reservation was concurrently expired, released, or already confirmed
+        continue;
+      }
+      throw err;
     }
   }
 

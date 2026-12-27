@@ -110,5 +110,7 @@ export async function runCanaryAdminTests() {
   });
   assert.equal(res6.statusCode, 400, "Invalid scenario must return 400");
 
-  console.log("✔ [INTEGRATION] Gateway Canary Admin API tests passed successfully!");
+  console.log(
+    "✔ [INTEGRATION] Gateway Canary Admin API tests passed successfully!",
+  );
 }

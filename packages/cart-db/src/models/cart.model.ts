@@ -100,7 +100,7 @@ export const CartSchema = new Schema(
     pricing: { type: CartPricingSchema, default: () => ({}) },
     snapshots: { type: [CartPricingSnapshotSchema], default: [] },
     version: { type: Number, default: 1 },
-    expiresAt: { type: Date, required: true, index: true },
+    expiresAt: { type: Date, required: true },
   },
   { timestamps: true },
 );
@@ -108,6 +108,8 @@ export const CartSchema = new Schema(
 // Compound indexes for fast lookups
 CartSchema.index({ userId: 1, status: 1 });
 CartSchema.index({ guestToken: 1, status: 1 });
+// Automatic MongoDB TTL expiration for abandoned/expired carts
+CartSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export type CartItemDocType = InferSchemaType<typeof CartItemSchema>;
 export type CartCouponDocType = InferSchemaType<typeof CartCouponSchema>;

@@ -113,7 +113,7 @@ function TrackContent(): React.JSX.Element {
 
   const { isSignedIn, userId } = useAuth();
   const wsUrl =
-    process.env.NEXT_PUBLIC_NOTIFICATION_WS_URL || "ws://localhost:8080/ws";
+    process.env.NEXT_PUBLIC_NOTIFICATION_WS_URL || "ws://localhost:8090/ws";
   const activeWsUrl =
     isSignedIn && userId
       ? `${wsUrl}?user_id=${encodeURIComponent(userId)}`

@@ -40,19 +40,22 @@ export async function reindexProducts(
     logger?.info(`Target index [${targetIndex}] already exists — reusing it`);
   }
 
-  const response = await client.reindex({
-    body: {
-      source: {
-        index: sourceIndex,
-        size: batchSize,
+  const response = await client.reindex(
+    {
+      body: {
+        source: {
+          index: sourceIndex,
+          size: batchSize,
+        },
+        dest: {
+          index: targetIndex,
+        },
       },
-      dest: {
-        index: targetIndex,
-      },
+      refresh: true,
+      wait_for_completion: true,
     },
-    refresh: true,
-    wait_for_completion: true,
-  });
+    { requestTimeout: 300_000 },
+  );
 
   // The SDK types the reindex response too narrowly when
   // wait_for_completion=true; created/updated/failures are present at runtime.

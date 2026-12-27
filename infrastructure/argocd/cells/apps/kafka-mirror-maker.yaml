@@ -1,0 +1,36 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: larekmart-kafka-mirror-maker
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  labels:
+    app.kubernetes.io/part-of: larekmart
+    larekmart.io/component: multi-region
+    larekmart.io/cell: cell-b
+    larekmart.io/region: eu-west-1
+spec:
+  project: larekmart
+  source:
+    repoURL: "https://github.com/taha123618/Larekmart.git"
+    targetRevision: HEAD
+    path: infrastructure/kubernetes/multi-region/mirror
+  destination:
+    server: "https://kubernetes.default.svc"
+    namespace: larekmart-cell-b
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+      allowEmpty: false
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

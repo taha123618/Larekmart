@@ -2,7 +2,8 @@ import { useAuthStore } from "~/stores/auth.store";
 
 type NitroOptions = NonNullable<Parameters<typeof $fetch>[1]>;
 
-export interface ApiFetchOptions extends Omit<NitroOptions, "headers" | "method"> {
+export interface ApiFetchOptions
+  extends Omit<NitroOptions, "headers" | "method"> {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   headers?: Record<string, string>;
 }
@@ -61,16 +62,18 @@ export function useApi() {
     }
 
     const primaryBaseUrl = getBaseUrl();
+    const requestTimeout = options.timeout ?? 15_000;
 
     try {
       const response = await $fetch<T>(endpoint, {
         baseURL: primaryBaseUrl,
+        timeout: requestTimeout,
         ...options,
         headers,
       });
       return response;
     } catch (err: unknown) {
-      // Dynamic fallback between 8090 (API Gateway) and 8080 (Traefik) or direct service
+      // Fallback strictly between local API Gateway (8090) and local edge proxy (8080) — never bypass gateway directly to backend ports
       const errStr = String(err);
       if (
         (errStr.includes("ECONNREFUSED") ||
@@ -83,22 +86,12 @@ export function useApi() {
         try {
           return await $fetch<T>(endpoint, {
             baseURL: "http://localhost:8080",
+            timeout: requestTimeout,
             ...options,
             headers,
           });
         } catch {
-          // If seller-service route, try port 8021 directly
-          if (endpoint.startsWith("/api/v1/sellers")) {
-            try {
-              return await $fetch<T>(endpoint, {
-                baseURL: "http://localhost:8021",
-                ...options,
-                headers,
-              });
-            } catch {
-              // Continue to standard error handler
-            }
-          }
+          // Continue to standard error handler
         }
       }
       const fetchErr = err as {
@@ -131,12 +124,21 @@ export function useApi() {
     apiFetch,
     get: <T>(url: string, opts?: ApiFetchOptions) =>
       apiFetch<T>(url, { ...opts, method: "GET" }),
-    post: <T>(url: string, body?: ApiFetchOptions["body"], opts?: ApiFetchOptions) =>
-      apiFetch<T>(url, { ...opts, method: "POST", body }),
-    put: <T>(url: string, body?: ApiFetchOptions["body"], opts?: ApiFetchOptions) =>
-      apiFetch<T>(url, { ...opts, method: "PUT", body }),
-    patch: <T>(url: string, body?: ApiFetchOptions["body"], opts?: ApiFetchOptions) =>
-      apiFetch<T>(url, { ...opts, method: "PATCH", body }),
+    post: <T>(
+      url: string,
+      body?: ApiFetchOptions["body"],
+      opts?: ApiFetchOptions,
+    ) => apiFetch<T>(url, { ...opts, method: "POST", body }),
+    put: <T>(
+      url: string,
+      body?: ApiFetchOptions["body"],
+      opts?: ApiFetchOptions,
+    ) => apiFetch<T>(url, { ...opts, method: "PUT", body }),
+    patch: <T>(
+      url: string,
+      body?: ApiFetchOptions["body"],
+      opts?: ApiFetchOptions,
+    ) => apiFetch<T>(url, { ...opts, method: "PATCH", body }),
     delete: <T>(url: string, opts?: ApiFetchOptions) =>
       apiFetch<T>(url, { ...opts, method: "DELETE" }),
   };

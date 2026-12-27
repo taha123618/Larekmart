@@ -1,0 +1,34 @@
+# Scrapes the falco-exporter sidecar colocated with each Falco DaemonSet pod.
+# falco-exporter converts Falco's gRPC event stream into the `falco_events`
+# metric consumed by the FalcoCriticalSecurityEvent alert and the security
+# posture dashboard.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: falco-exporter
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: falco
+    app.kubernetes.io/component: runtime-security
+    app.kubernetes.io/part-of: larekmart
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames:
+      - monitoring
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: falco
+      app.kubernetes.io/component: falco-exporter
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - targetLabel: service
+          replacement: falco
+        - sourceLabels:
+            - __meta_kubernetes_namespace
+          targetLabel: namespace

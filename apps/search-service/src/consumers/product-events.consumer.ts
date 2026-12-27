@@ -398,6 +398,7 @@ export async function registerProductEventSubscriptions(
             error: error.message,
             payload,
           });
+          throw error;
         }
       },
     },
@@ -422,6 +423,7 @@ export async function registerProductEventSubscriptions(
             error: error.message,
             payload,
           });
+          throw error;
         }
       },
     },
@@ -457,6 +459,7 @@ export async function registerProductEventSubscriptions(
             error: error.message,
             payload,
           });
+          throw error;
         }
       },
     },
@@ -482,6 +485,7 @@ export async function registerProductEventSubscriptions(
             error: error.message,
             payload,
           });
+          throw error;
         }
       },
     },
@@ -519,6 +523,7 @@ export async function registerProductEventSubscriptions(
               payload,
             },
           );
+          throw error;
         }
       },
     },
@@ -554,6 +559,7 @@ export async function registerProductEventSubscriptions(
             error: error.message,
             payload,
           });
+          throw error;
         }
       },
     },
@@ -586,6 +592,7 @@ export async function registerProductEventSubscriptions(
             error: error.message,
             payload,
           });
+          throw error;
         }
       },
     },
@@ -618,6 +625,7 @@ export async function registerProductEventSubscriptions(
             error: error.message,
             payload,
           });
+          throw error;
         }
       },
     },
@@ -650,6 +658,7 @@ export async function registerProductEventSubscriptions(
             error: error.message,
             payload,
           });
+          throw error;
         }
       },
     },

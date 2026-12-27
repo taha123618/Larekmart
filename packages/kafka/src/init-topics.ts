@@ -19,6 +19,7 @@ export const ALL_LAREKMART_TOPICS = [
 
   // Payments
   "payment.successful",
+  "payment.successful.unattested",
   "payment.failed",
   "payment-successful",
   "payment.refund.requested",
@@ -236,13 +237,19 @@ export const ALL_LAREKMART_TOPICS = [
   "marketplace.settings.updated",
   "admin.delegation.granted",
   "admin.delegation.revoked",
+
+  // Security Audit (append-only, long retention)
+  "audit.security.events",
 ] as const;
 
 /**
  * Topic Tiering configuration for 50,000+ RPS Flash-Sale Concurrency.
  * Defines partition allocations to enable horizontal consumer pod scaling.
+ *
+ * INVARIANT: Every KEDA ScaledObject `maxReplicaCount` MUST be `<= getTopicPartitionCount(topic)`
+ * for every trigger topic in its consumer group (enforced by `partition-keda-alignment.test.ts`).
  */
-const TIER_1_TOPICS = new Set<string>([
+export const TIER_1_TOPICS = new Set<string>([
   "order.created",
   "order.confirmed",
   "order.completed",
@@ -253,14 +260,19 @@ const TIER_1_TOPICS = new Set<string>([
   "payment-successful",
   "payment.refund.requested",
   "payment.refund.completed",
+  "return.refund.requested",
+  "tax.calculation.completed",
   "inventory.reservation.requested",
+  "inventory.reservation.failed",
   "inventory.stock.sold",
   "inventory.reserved",
   "inventory.restocked",
   "inventory.availability.changed",
+  "email.dispatch",
+  "notification.dispatch",
 ]);
 
-const TIER_2_TOPICS = new Set<string>([
+export const TIER_2_TOPICS = new Set<string>([
   "product.viewed",
   "product.searched",
   "product.added_to_cart",
@@ -269,12 +281,12 @@ const TIER_2_TOPICS = new Set<string>([
   "recommendation.interaction",
 ]);
 
-const TIER_3_TOPICS = new Set<string>([
+export const TIER_3_TOPICS = new Set<string>([
   "product.created",
   "product.updated",
   "product.deleted",
   "pricing.price.updated",
-  "pricing.quote.generated",
+  "pricing.quote.created",
   "cart.created",
   "cart.updated",
   "cart.item_added",
@@ -284,7 +296,21 @@ const TIER_3_TOPICS = new Set<string>([
   "wishlist.created",
   "wishlist.updated",
   "review.created",
+  "user.created",
+  "user.registered",
+  "payout.scheduled",
+  "payout.completed",
+  "commission.calculated",
 ]);
+
+export type TopicTier = "tier1" | "tier2" | "tier3" | "default";
+
+export function getTopicTier(topic: string): TopicTier {
+  if (TIER_1_TOPICS.has(topic)) return "tier1";
+  if (TIER_2_TOPICS.has(topic)) return "tier2";
+  if (TIER_3_TOPICS.has(topic)) return "tier3";
+  return "default";
+}
 
 export function getTopicPartitionCount(topic: string): number {
   const tier1Partitions = Number(process.env.KAFKA_TIER1_PARTITIONS) || 16;
@@ -296,6 +322,109 @@ export function getTopicPartitionCount(topic: string): number {
   if (TIER_2_TOPICS.has(topic)) return tier2Partitions;
   if (TIER_3_TOPICS.has(topic)) return tier3Partitions;
   return defaultPartitions;
+}
+
+/**
+ * Resolves the safe Kafka topic replication factor for the target cluster.
+ *
+ * - Respects an explicit `KAFKA_REPLICATION_FACTOR` environment override (clamped to >= 1).
+ * - Otherwise auto-scales up to RF=3 on multi-broker clusters (`Math.min(3, Math.max(1, brokerCount))`)
+ *   so 3-broker production/staging topologies survive broker failure without data loss, while
+ *   1-broker local dev environments stay functional at RF=1.
+ */
+export function getTopicReplicationFactor(brokerCount: number): number {
+  const envOverride = process.env.KAFKA_REPLICATION_FACTOR;
+  if (envOverride !== undefined && envOverride.trim() !== "") {
+    const parsed = Number.parseInt(envOverride, 10);
+    if (Number.isFinite(parsed) && parsed >= 1) {
+      return brokerCount > 0 ? Math.min(parsed, brokerCount) : parsed;
+    }
+  }
+  const normalizedBrokers =
+    Number.isFinite(brokerCount) && brokerCount > 0
+      ? Math.floor(brokerCount)
+      : 1;
+  return Math.min(3, normalizedBrokers);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Returns the event retention window (ms) for a topic tier.
+ *
+ * Budgets are deliberately bounded so broker disk capacity stays predictable
+ * under flash-sale bursts:
+ *   - Tier 1 transactional/saga topics: 7 days (replay + DLQ investigation)
+ *   - Tier 2 clickstream/telemetry topics: 3 days (high volume, low replay value)
+ *   - Tier 3 operational topics: 7 days
+ *   - Default/admin topics: 3 days
+ *   - DLQ topics: 14 days (operator replay window)
+ */
+export function getTopicRetentionMs(topic: string): number {
+  const isDlq = /\.dlq$|dead-letter/i.test(topic);
+  if (isDlq) {
+    return (
+      Number(process.env.KAFKA_DLQ_RETENTION_MS) || 14 * DAY_MS
+    );
+  }
+  // Security audit records are append-only compliance evidence: keep 1 year.
+  if (topic === "audit.security.events") {
+    return Number(process.env.KAFKA_AUDIT_RETENTION_MS) || 365 * DAY_MS;
+  }
+  if (TIER_1_TOPICS.has(topic)) {
+    return Number(process.env.KAFKA_TIER1_RETENTION_MS) || 7 * DAY_MS;
+  }
+  if (TIER_2_TOPICS.has(topic)) {
+    return Number(process.env.KAFKA_TIER2_RETENTION_MS) || 3 * DAY_MS;
+  }
+  if (TIER_3_TOPICS.has(topic)) {
+    return Number(process.env.KAFKA_TIER3_RETENTION_MS) || 7 * DAY_MS;
+  }
+  return Number(process.env.KAFKA_DEFAULT_RETENTION_MS) || 3 * DAY_MS;
+}
+
+/**
+ * Returns broker durability topic configs paired with the replication factor.
+ * Enforces `min.insync.replicas=2` whenever `replicationFactor >= 3` (or an explicit
+ * `KAFKA_MIN_INSYNC_REPLICAS` override) so `acks=all` producers guarantee quorum writes.
+ *
+ * When `topic` is supplied, tier-specific retention and segment budgets are
+ * appended so every topic created through this path inherits capacity limits.
+ */
+export function getTopicConfigEntries(
+  replicationFactor: number,
+  topic?: string,
+): Array<{ name: string; value: string }> {
+  const entries: Array<{ name: string; value: string }> = [];
+  const envOverride = process.env.KAFKA_MIN_INSYNC_REPLICAS;
+  if (envOverride !== undefined && envOverride.trim() !== "") {
+    const parsed = Number.parseInt(envOverride, 10);
+    if (Number.isFinite(parsed) && parsed >= 1) {
+      const clamped = Math.min(parsed, Math.max(1, replicationFactor));
+      entries.push({ name: "min.insync.replicas", value: String(clamped) });
+    }
+  } else if (replicationFactor >= 3) {
+    entries.push({ name: "min.insync.replicas", value: "2" });
+  }
+
+  if (topic) {
+    entries.push({
+      name: "retention.ms",
+      value: String(getTopicRetentionMs(topic)),
+    });
+    entries.push({ name: "cleanup.policy", value: "delete" });
+    // 256MB segments bound per-segment index memory and speed up retention
+    // deletion for high-velocity tiers; smaller tiers keep broker defaults.
+    if (
+      TIER_1_TOPICS.has(topic) ||
+      TIER_2_TOPICS.has(topic) ||
+      topic === "audit.security.events"
+    ) {
+      entries.push({ name: "segment.bytes", value: "268435456" });
+    }
+  }
+
+  return entries;
 }
 
 export async function initializeTopics(): Promise<void> {
@@ -312,6 +441,26 @@ export async function initializeTopics(): Promise<void> {
   console.log("[KafkaTopicInit] Connected successfully.");
 
   try {
+    let brokerCount = 1;
+    try {
+      const cluster = await admin.describeCluster();
+      brokerCount = Math.max(1, cluster.brokers.length);
+    } catch (clusterErr: any) {
+      console.warn(
+        `[KafkaTopicInit] Could not describe Kafka cluster (${clusterErr?.message || clusterErr}); defaulting brokerCount=1`,
+      );
+    }
+
+    const replicationFactor = getTopicReplicationFactor(brokerCount);
+    const sampleConfigEntries = getTopicConfigEntries(
+      replicationFactor,
+      "order.created",
+    );
+
+    console.log(
+      `[KafkaTopicInit] Cluster brokers=${brokerCount}, replicationFactor=${replicationFactor}, sampleTier1ConfigEntries=${JSON.stringify(sampleConfigEntries)}`,
+    );
+
     const existingTopics = await admin.listTopics();
     const existingSet = new Set(existingTopics);
     const existingNormalized = new Set(
@@ -325,11 +474,15 @@ export async function initializeTopics(): Promise<void> {
         return false;
       }
       return true;
-    }).map((topic) => ({
-      topic,
-      numPartitions: getTopicPartitionCount(topic),
-      replicationFactor: 1, // compatible with 1 to 3 broker setups
-    }));
+    }).map((topic) => {
+      const configEntries = getTopicConfigEntries(replicationFactor, topic);
+      return {
+        topic,
+        numPartitions: getTopicPartitionCount(topic),
+        replicationFactor,
+        ...(configEntries.length > 0 ? { configEntries } : {}),
+      };
+    });
 
     if (topicsToCreate.length === 0) {
       console.log(

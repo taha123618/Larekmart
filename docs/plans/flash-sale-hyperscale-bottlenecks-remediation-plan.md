@@ -56,13 +56,16 @@ flowchart TD
 ### Pillar 1: Asynchronous Event-Driven Cart Decoupling
 
 #### Problem
+
 In `apps/cart-service/src/services/validation.service.ts`:
+
 - `validateProduct(productId)` performs a synchronous HTTP `fetch` to `${env.PRODUCT_SERVICE_URL}/products/${productId}`.
 - `checkInventoryAvailability(...)` falls back to `${env.INVENTORY_SERVICE_URL}/api/v1/inventory/${productId}/availability` on cache miss.
 
 Under 50k RPS, cart traffic creates massive synchronous load on downstream services, saturating their HTTP thread pools and causing cascading timeouts.
 
 #### Remediation Architecture
+
 1. **Local Product Read Model in Cart Service**:
    - `cart-service` already consumes `product.updated` and `product.deleted` via `apps/cart-service/src/consumers/product.consumer.ts`.
    - Extend the consumer to maintain a lightweight local MongoDB collection (`ProductSnapshot`) or Redis key (`cart:product:meta:{productId}`) containing `{ name, price, image, isActive, updatedAt }`.
@@ -96,11 +99,13 @@ sequenceDiagram
 ### Pillar 2: Universal PgBouncer Connection Pool Architecture
 
 #### Problem
+
 Multiple backend services connect directly to PostgreSQL on port `5432`. Each Node.js microservice replica instantiates a Prisma Client connection pool (typically 5 to 10 connections per pod). When horizontal pod autoscaling (HPA) scales 13 relational services to 5-10 pods each, connection demand reaches:
 $$\text{Total Connections} = 13 \text{ services} \times 10 \text{ pods} \times 10 \text{ pool} = 1,300 \text{ connections}$$
 This rapidly exceeds PostgreSQL's default `max_connections` (100–200), resulting in `FATAL: remaining connection slots are reserved for non-replication superuser connections`.
 
 #### Remediation Architecture
+
 Standardize all relational services and packages to follow the **Dual-URL Connection Pattern**:
 
 1. **Runtime Connection (`DATABASE_URL`)**:
@@ -133,22 +138,26 @@ Standardize all relational services and packages to follow the **Dual-URL Connec
 ### Pillar 3: Tiered Kafka Topic Partitioning & Parallelism Scaling
 
 #### Problem
+
 In `packages/kafka/src/init-topics.ts`, topic creation defines:
+
 ```ts
 numPartitions: 3,
 replicationFactor: 1
 ```
+
 In Kafka, a partition within a topic can only be consumed by **one** consumer instance within a consumer group at any given time. With 3 partitions, spinning up 10 replicas of `inventory-service` or `order-service` results in **7 completely idle pods**. Under 50,000 RPS, messages accumulate rapidly in the 3 partitions, leading to fatal consumer lag and delayed order confirmations.
 
 #### Remediation Architecture
+
 Implement a **Tiered Partitioning Strategy** based on topic velocity and transaction criticality:
 
-| Topic Tier | Topics | Partitions | Justification |
-| :--- | :--- | :--- | :--- |
-| **Tier 1: Hyperscale Transactional & Sagas** | `order.created`, `payment.successful`, `inventory.reservation.requested`, `inventory.stock.sold`, `order.completed` | **16 partitions** | Allows scaling up to 16 parallel Saga consumer workers. Deterministic partition keys (`orderId`, `productId`) preserve strict causal ordering. |
-| **Tier 2: High-Velocity Telemetry & Behavior** | `product.viewed`, `product.added_to_cart`, `product.searched`, `recommendation.interaction` | **16 partitions** | Absorbs massive storefront clickstream bursts directly into `analytic-service` without backpressure. |
-| **Tier 3: Standard Operational & Catalog** | `product.created`, `product.updated`, `cart.*`, `wishlist.*`, `review.*` | **8 partitions** | Balanced parallelism for catalog changes and cart sync events. |
-| **Tier 4: Low-Velocity Administrative** | `category.*`, `vendor.*`, `tax.*`, `commission.*`, `user.*` | **3 to 4 partitions** | Minimal overhead for low-frequency administrative workflows. |
+| Topic Tier                                     | Topics                                                                                                              | Partitions            | Justification                                                                                                                                  |
+| :--------------------------------------------- | :------------------------------------------------------------------------------------------------------------------ | :-------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Tier 1: Hyperscale Transactional & Sagas**   | `order.created`, `payment.successful`, `inventory.reservation.requested`, `inventory.stock.sold`, `order.completed` | **16 partitions**     | Allows scaling up to 16 parallel Saga consumer workers. Deterministic partition keys (`orderId`, `productId`) preserve strict causal ordering. |
+| **Tier 2: High-Velocity Telemetry & Behavior** | `product.viewed`, `product.added_to_cart`, `product.searched`, `recommendation.interaction`                         | **16 partitions**     | Absorbs massive storefront clickstream bursts directly into `analytic-service` without backpressure.                                           |
+| **Tier 3: Standard Operational & Catalog**     | `product.created`, `product.updated`, `cart.*`, `wishlist.*`, `review.*`                                            | **8 partitions**      | Balanced parallelism for catalog changes and cart sync events.                                                                                 |
+| **Tier 4: Low-Velocity Administrative**        | `category.*`, `vendor.*`, `tax.*`, `commission.*`, `user.*`                                                         | **3 to 4 partitions** | Minimal overhead for low-frequency administrative workflows.                                                                                   |
 
 **Configuration Control**:
 Support dynamic partition overrides via `KAFKA_DEFAULT_NUM_PARTITIONS` and `KAFKA_TIER1_NUM_PARTITIONS` environment variables to allow local development with 3 partitions and production deployment with 16–32 partitions.
@@ -158,12 +167,15 @@ Support dynamic partition overrides via `KAFKA_DEFAULT_NUM_PARTITIONS` and `KAFK
 ### Pillar 4: Dual-Redis Topology: State vs Cache Separation
 
 #### Problem
+
 Larekmart currently directs all Redis traffic to a single standalone instance (`redis:6379`). During flash sales:
+
 - Heavy catalog read caches (`catalog:v1:*`, `product:v1:*`) and API rate limits share memory with `RedisStockGatekeeper` atomic counters (`stock:available:*`) and idempotency locks.
 - If Redis reaches memory limits or undergoes heavy read evictions under `allkeys-lru`, critical inventory stock keys or unexpired idempotency locks can be evicted, triggering **overselling** or **duplicate order execution**.
 - Single-threaded Redis event loop becomes a CPU bottleneck under mixed Lua script execution and bulk cache invalidation.
 
 #### Remediation Architecture
+
 Split Redis into two dedicated logical/physical instances:
 
 ```mermaid
@@ -211,26 +223,26 @@ flowchart LR
 
 ## 3. Implementation Blueprint & File Changes
 
-| Component / File | Change Scope | Pillar |
-| :--- | :--- | :--- |
-| `apps/cart-service/src/services/validation.service.ts` | Eliminate HTTP `fetch` to `product-service` and `inventory-service`. Replace with local snapshot lookup and Redis stock read. | Pillar 1 |
-| `apps/cart-service/src/consumers/product.consumer.ts` | Upsert incoming `product.created` and `product.updated` into local `ProductSnapshot` MongoDB model. | Pillar 1 |
-| `apps/cart-service/src/models/product-snapshot.model.ts` | Create Mongoose schema for local product read-model (ID, name, price, image, isActive). | Pillar 1 |
-| `packages/kafka/src/init-topics.ts` | Implement `TIERED_TOPIC_CONFIG` mapping topics to 16, 8, or 4 partitions with environment variable overrides. | Pillar 3 |
-| `packages/*-db/.env.example`, `apps/*/.env.example` | Update default `DATABASE_URL` to route through port `6432` with `pgbouncer=true&statement_cache_size=0`; add `DIRECT_URL` on port `5432`. | Pillar 2 |
-| `docker-compose.yml` | Add `redis-state` container (:6380) alongside `redis` (:6379); configure PgBouncer port mapping and environment variables. | Pillar 4 |
-| `packages/redis/src/client.ts` | Add support for dual-connection factory: `createStateRedisClient()` and `createCacheRedisClient()`. | Pillar 4 |
+| Component / File                                         | Change Scope                                                                                                                              | Pillar   |
+| :------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- | :------- |
+| `apps/cart-service/src/services/validation.service.ts`   | Eliminate HTTP `fetch` to `product-service` and `inventory-service`. Replace with local snapshot lookup and Redis stock read.             | Pillar 1 |
+| `apps/cart-service/src/consumers/product.consumer.ts`    | Upsert incoming `product.created` and `product.updated` into local `ProductSnapshot` MongoDB model.                                       | Pillar 1 |
+| `apps/cart-service/src/models/product-snapshot.model.ts` | Create Mongoose schema for local product read-model (ID, name, price, image, isActive).                                                   | Pillar 1 |
+| `packages/kafka/src/init-topics.ts`                      | Implement `TIERED_TOPIC_CONFIG` mapping topics to 16, 8, or 4 partitions with environment variable overrides.                             | Pillar 3 |
+| `packages/*-db/.env.example`, `apps/*/.env.example`      | Update default `DATABASE_URL` to route through port `6432` with `pgbouncer=true&statement_cache_size=0`; add `DIRECT_URL` on port `5432`. | Pillar 2 |
+| `docker-compose.yml`                                     | Add `redis-state` container (:6380) alongside `redis` (:6379); configure PgBouncer port mapping and environment variables.                | Pillar 4 |
+| `packages/redis/src/client.ts`                           | Add support for dual-connection factory: `createStateRedisClient()` and `createCacheRedisClient()`.                                       | Pillar 4 |
 
 ---
 
 ## 4. Verification and Chaos Hardening Matrix
 
-| Test Suite | Target | Success Criteria |
-| :--- | :--- | :--- |
-| **Cart Autonomous Disconnect Test** | Stop `product-service` and `inventory-service` containers. Execute 1,000 add-to-cart requests. | 100% success rate with zero 504 gateway timeouts; all items validated via local snapshot and Redis counters. |
-| **PgBouncer Concurrency Flood** | Spin up 50 simulated client connections across all 13 services simultaneously executing transactions. | Zero connection starvation errors; PostgreSQL backend connection count stays stably $\le 20$. |
-| **Kafka High-Throughput Consumer Scaling** | Produce 50,000 messages to `order.created` with 16 partitions; spin up 8 consumer instances. | Load distributes evenly across all 8 consumer instances; consumer lag resolves in $<5$ seconds. |
-| **Redis Eviction & Oversell Stress Test** | Flood Cache Redis with 100,000 oversized cache keys while executing 5,000 concurrent stock claims on State Redis. | Zero eviction of stock keys or claim tokens; zero oversell occurrences. |
+| Test Suite                                 | Target                                                                                                            | Success Criteria                                                                                             |
+| :----------------------------------------- | :---------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------- |
+| **Cart Autonomous Disconnect Test**        | Stop `product-service` and `inventory-service` containers. Execute 1,000 add-to-cart requests.                    | 100% success rate with zero 504 gateway timeouts; all items validated via local snapshot and Redis counters. |
+| **PgBouncer Concurrency Flood**            | Spin up 50 simulated client connections across all 13 services simultaneously executing transactions.             | Zero connection starvation errors; PostgreSQL backend connection count stays stably $\le 20$.                |
+| **Kafka High-Throughput Consumer Scaling** | Produce 50,000 messages to `order.created` with 16 partitions; spin up 8 consumer instances.                      | Load distributes evenly across all 8 consumer instances; consumer lag resolves in $<5$ seconds.              |
+| **Redis Eviction & Oversell Stress Test**  | Flood Cache Redis with 100,000 oversized cache keys while executing 5,000 concurrent stock claims on State Redis. | Zero eviction of stock keys or claim tokens; zero oversell occurrences.                                      |
 
 ---
 

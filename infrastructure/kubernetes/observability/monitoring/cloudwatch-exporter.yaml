@@ -1,0 +1,218 @@
+# CloudWatch Exporter — exports AWS WAF v2 BlockedRequests/AllowedRequests
+# metrics from CloudWatch to Prometheus (`aws_wafv2_blocked_requests_sum`)
+# backing the security-posture dashboard WAF panel.
+# Deployed in the `observability` namespace alongside kube-prometheus-stack;
+# scraped by kube-prometheus-stack Prometheus via the ServiceMonitor below and
+# by the Compose Prometheus scrape job `cloudwatch-exporter`.
+# Authentication uses IRSA (see infrastructure/terraform/modules/security/
+# cloudwatch-exporter-irsa.tf). Replace ACCOUNT_ID with the target AWS account.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cloudwatch-exporter
+  namespace: observability
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT_ID:role/larekmart-cloudwatch-exporter
+  labels:
+    app.kubernetes.io/name: cloudwatch-exporter
+    app.kubernetes.io/part-of: larekmart-observability
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cloudwatch-exporter-config
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: cloudwatch-exporter
+    app.kubernetes.io/part-of: larekmart-observability
+data:
+  config.yml: |
+    # region resolved from AWS_REGION (default region provider chain)
+    metrics:
+      - aws_namespace: AWS/WAFV2
+        aws_metric_name: BlockedRequests
+        aws_dimensions: [WebACL, Rule, Region]
+        aws_statistics: [Sum]
+        period_seconds: 60
+        range_seconds: 120
+        delay_seconds: 120
+      - aws_namespace: AWS/WAFV2
+        aws_metric_name: AllowedRequests
+        aws_dimensions: [WebACL, Rule, Region]
+        aws_statistics: [Sum]
+        period_seconds: 60
+        range_seconds: 120
+        delay_seconds: 120
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudwatch-exporter
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: cloudwatch-exporter
+    app.kubernetes.io/part-of: larekmart-observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cloudwatch-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cloudwatch-exporter
+        app.kubernetes.io/part-of: larekmart-observability
+    spec:
+      serviceAccountName: cloudwatch-exporter
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cloudwatch-exporter
+          image: prom/cloudwatch-exporter:v0.18.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - "9106"
+            - /config/config.yml
+          # AWS region for CloudWatch queries (matches terraform var.aws_region
+          # default; override per environment overlay).
+          env:
+            - name: AWS_REGION
+              value: "us-east-1"
+          ports:
+            - name: metrics
+              containerPort: 9106
+              protocol: TCP
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "128Mi"
+            limits:
+              cpu: "300m"
+              memory: "256Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 3
+          startupProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            failureThreshold: 20
+            periodSeconds: 5
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: cloudwatch-exporter-config
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cloudwatch-exporter
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: cloudwatch-exporter
+    app.kubernetes.io/part-of: larekmart-observability
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: cloudwatch-exporter
+  ports:
+    - name: metrics
+      port: 9106
+      targetPort: metrics
+      protocol: TCP
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: cloudwatch-exporter
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: cloudwatch-exporter
+    app.kubernetes.io/component: cloud-security
+    app.kubernetes.io/part-of: larekmart
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cloudwatch-exporter
+  namespaceSelector:
+    matchNames:
+      - observability
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 60s
+      scrapeTimeout: 30s
+      relabelings:
+        - targetLabel: service
+          replacement: cloudwatch-exporter
+        - targetLabel: component
+          replacement: cloud-security
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cloudwatch-exporter-network-policy
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: cloudwatch-exporter
+    app.kubernetes.io/part-of: larekmart-observability
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cloudwatch-exporter
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - protocol: TCP
+          port: 9106
+  egress:
+    # AWS CloudWatch and STS (IRSA web identity) over HTTPS.
+    - ports:
+        - protocol: TCP
+          port: 443
+    # Cluster DNS.
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53

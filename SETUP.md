@@ -29,10 +29,22 @@ so 24 `env_file:` references resolve to 22 files.
 docker compose up -d --build
 ```
 
+## 2a. Development & Staging Overlays
+
+- Hot-reload dev mode (bind-mounted source dirs):
+  ```bash
+  docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+  ```
+- Immutable staging mode (pinned images, no source mount):
+  ```bash
+  docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --no-build
+  ```
+
 The root `docker-compose.yml` `include:`s the observability, security,
-rootprint, traefik, dozzle and caddy files, so this one command starts
-databases, Kafka, all services, both frontends, and
-Prometheus/Grafana/Loki/Promtail under the single project `larekmart`.
+rootprint, traefik, dozzle, caddy, cdc, schema-registry, tier1-db, and mlops
+files, so this one command starts databases, Kafka, all services, all
+frontends, MLflow, and Prometheus/Grafana/Loki/Promtail under the single
+project `larekmart` on `larekmart-network`.
 
 Do NOT also run `pnpm monitoring:up`
 (`docker compose -f docker-compose.observability.yml up -d`). It creates a
@@ -40,37 +52,23 @@ second compose project with duplicate `container_name`s
 (`larekmart-grafana`, `larekmart-loki`, `larekmart-promtail`), one of the
 two copies fails to start, and Grafana shows "No data".
 
-## 3. Known issue: `minio/mc` pull failure blocks the ENTIRE stack
+## 3. MinIO bucket initializer & key local ports
 
-`docker-compose.rootprint.yml` defines `minio-init-buckets` with the image
-`minio/mc:latest`, which is no longer available on Docker Hub:
+`docker-compose.rootprint.yml` uses `cgr.dev/chainguard/minio-client:latest`
+for `minio-init-buckets` (a maintained, non-deprecated MinIO client image), so
+`docker compose up -d --build` pulls and provisions the `quickwit-indexes`,
+`quickwit-metastore`, and `media` buckets automatically.
 
-```
-pull access denied for minio/mc, repository does not exist
-```
+Key loopback ports bound to `127.0.0.1` by default:
 
-Because the root `docker-compose.yml` `include:`s the rootprint file,
-Compose aborts the whole `docker compose up` when this pull fails. No
-service in any file starts — it looks like the entire platform is broken,
-but it is this one dead image reference.
-
-Workarounds until the reference is fixed (e.g. switched to
-`quay.io/minio/mc`):
-
-```bash
-# Option A: start everything except the rootprint services by name
-docker compose up -d --build \
-  $(docker compose config --services \
-    | grep -vE '^(minio|minio-init-buckets|db|quickwit|rootprint)$')
-
-# Option B: comment out the rootprint entry in the include: block
-# at the top of docker-compose.yml:
-#   # - path: docker-compose.rootprint.yml
-```
-
-With rootprint disabled, the Grafana "Quickwit" datasource will error;
-nothing else depends on it. The Loki log pipeline and all application
-services run fine without it.
+- Customer Storefront (`client`): `http://localhost:3002`
+- Admin Dashboard (`admin`): `http://localhost:3003`
+- Seller Portal (`seller`): `http://localhost:3004`
+- API Gateway (`api-gateway`): `http://localhost:8090`
+- Kafka UI (`kafka-ui`): `http://localhost:8080`
+- Grafana (`grafana`): `http://localhost:3001`
+- MLflow Tracking UI (`mlflow-server`): `http://localhost:5001` (MinIO S3 `9002`, Console `9003`)
+- Rootprint Log UI (`rootprint`): `http://localhost:8282` (MinIO API `9010`, Console `9001`)
 
 ## 4. Verify logs are flowing
 
@@ -104,3 +102,9 @@ is new or has been removed.
 In Grafana (http://localhost:3001), the "Larekmart — Service Health"
 dashboard has an "Application Logs (Loki)" panel backed by
 `{job="larekmart"}`, and the same query works in Explore.
+
+## Environment Variables & Hyperscale Verification
+
+- `pnpm setup:env` (`scripts/setup-env.js`) creates missing `.env` files from each workspace's `.env.example`. It does not merge keys into `.env` files that already exist. After pulling changes that add variables, add the new keys to your existing `.env` files append-only without overwriting or printing existing values; see `docs/DEVELOPMENT.md`.
+- Hyperscale variables live in the same files: Redis stock shards (`REDIS_STOCK_SHARD_URLS`, `REDIS_STOCK_SHARD_WEIGHTS`), Redis Sentinel state plane (`REDIS_STATE_SENTINELS`, `REDIS_STATE_SENTINEL_NAME`, `REDIS_STATE_SENTINEL_PASSWORD`), Prisma pool limits (`PRISMA_CONNECTION_LIMIT`, `PRISMA_POOL_TIMEOUT` on `*-db` packages), Kafka tiered retention (`KAFKA_*_RETENTION_MS`), and gateway topology flags (`CELLS_ENABLED`, `REGIONS_ENABLED` and routing tables).
+- To validate the M1–M6 infrastructure and docs locally without a cluster, run the static gates listed in `README.md` ("Hyperscale static verification gates") or `AGENTS.md § 4.7`. Runtime-only drills remain `runtime-validation-required` unless executed on a live cluster.

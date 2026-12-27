@@ -1,6 +1,22 @@
 import type React from "react";
+import type { Metadata } from "next";
 import ProductList from "@/components/ProductList";
 import RecommendationSection from "@/components/RecommendationSection";
+
+export const metadata: Metadata = {
+  title: "Browse Products",
+  description:
+    "Discover trending products across electronics, fashion, home, and more with buyer protection and fast delivery on Larekmart.",
+  alternates: {
+    canonical: "/products",
+  },
+  openGraph: {
+    title: "Browse Products | Larekmart",
+    description:
+      "Discover trending products across electronics, fashion, home, and more with buyer protection and fast delivery on Larekmart.",
+    url: "/products",
+  },
+};
 
 type ProductsSearchParams = {
   category?: string;

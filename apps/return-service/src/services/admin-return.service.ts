@@ -3,7 +3,7 @@ import {
   ReturnStatus,
   ReturnInspectionDispositionEnum,
 } from "@repo/types";
-import { withClusterLock } from "@repo/redis";
+import { withClusterLock, isRedisClientUsable } from "@repo/redis";
 import { v4 as uuidv4 } from "uuid";
 import { returnRepository } from "../repositories/return.repository.js";
 import {
@@ -13,7 +13,7 @@ import {
 import { refundRepository } from "../repositories/refund.repository.js";
 import { outboxRepository } from "../repositories/outbox.repository.js";
 import { ReturnStateMachine } from "./state-machine.js";
-import { redis } from "../utils/redis.js";
+import { stateRedis } from "../utils/redis.js";
 
 export class AdminReturnService {
   async listReturns(
@@ -284,14 +284,14 @@ export class AdminReturnService {
       };
     };
 
-    if (redis.client.status !== "ready" && redis.client.status !== "connect") {
+    if (!isRedisClientUsable(stateRedis.client)) {
       return executeInspection();
     }
 
-    const lockKey = redis.keys.simple(`lock:inspection:${returnId}`);
+    const lockKey = stateRedis.keys.simple(`lock:inspection:${returnId}`);
     const workerId = `inspector:${inspectorId}:${Date.now()}`;
     const result = await withClusterLock(
-      redis.client,
+      stateRedis.client,
       lockKey,
       workerId,
       executeInspection,
@@ -379,14 +379,14 @@ export class AdminReturnService {
       };
     };
 
-    if (redis.client.status !== "ready" && redis.client.status !== "connect") {
+    if (!isRedisClientUsable(stateRedis.client)) {
       return executeRetry();
     }
 
-    const lockKey = redis.keys.simple(`lock:refund-retry:${returnId}`);
+    const lockKey = stateRedis.keys.simple(`lock:refund-retry:${returnId}`);
     const workerId = `admin:${adminId}:${Date.now()}`;
     const result = await withClusterLock(
-      redis.client,
+      stateRedis.client,
       lockKey,
       workerId,
       executeRetry,

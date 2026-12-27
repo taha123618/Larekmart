@@ -117,12 +117,8 @@
           "name": "commission_adjustments_calculation_id_commission_calculations_id_fk",
           "tableFrom": "commission_adjustments",
           "tableTo": "commission_calculations",
-          "columnsFrom": [
-            "calculation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["calculation_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -451,12 +447,8 @@
           "name": "commission_line_items_calculation_id_commission_calculations_id_fk",
           "tableFrom": "commission_line_items",
           "tableTo": "commission_calculations",
-          "columnsFrom": [
-            "calculation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["calculation_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -668,12 +660,8 @@
           "name": "commission_rule_versions_rule_id_commission_rules_id_fk",
           "tableFrom": "commission_rule_versions",
           "tableTo": "commission_rules",
-          "columnsFrom": [
-            "rule_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["rule_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -861,12 +849,8 @@
           "name": "commission_rules_plan_id_commission_plans_id_fk",
           "tableFrom": "commission_rules",
           "tableTo": "commission_plans",
-          "columnsFrom": [
-            "plan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["plan_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }

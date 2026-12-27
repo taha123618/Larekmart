@@ -39,7 +39,7 @@ storage_config:
 limits_config:
   reject_old_samples: true
   reject_old_samples_max_age: 168h
-  retention_period: 744h  # 31 days
+  retention_period: 744h # 31 days
 
 query_scheduler:
   max_outstanding_requests_per_tenant: 512
@@ -51,3 +51,22 @@ compactor:
 
 querier:
   max_concurrent: 4
+
+# Ruler evaluates the security correlation LogQL rules in
+# infrastructure/observability/loki/rules/fake/security-correlation.yaml
+# (mounted into the container at /etc/loki/rules; auth_enabled: false uses the
+# `fake` tenant directory). Alerts carry `tier: security` and are routed by
+# Alertmanager to the secops incident channel (critical also pages PagerDuty).
+ruler:
+  rule_path: /tmp/rules
+  alertmanager_url: http://alertmanager:9093
+  ring:
+    kvstore:
+      store: inmemory
+  enable_api: true
+  enable_alertmanager_v2: true
+
+ruler_storage:
+  backend: local
+  local:
+    directory: /etc/loki/rules

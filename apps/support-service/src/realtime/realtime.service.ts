@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { Injectable, Logger, Inject, OnModuleDestroy } from "@nestjs/common";
 import { Server as SocketIoServer, type Socket } from "socket.io";
-import { createRedisClient, type Redis } from "@repo/redis";
+import { createRedisClient, type RedisClient } from "@repo/redis";
 import { resolveCorsOrigins } from "@repo/types";
 import { v4 as uuidv4 } from "uuid";
 import { env } from "../config/env.js";
@@ -80,8 +80,8 @@ export class RealtimeService implements OnModuleDestroy {
   private readonly logger = new Logger(RealtimeService.name);
   private readonly podId = uuidv4();
   private io: SocketIoServer | null = null;
-  private pubClient: Redis | null = null;
-  private subClient: Redis | null = null;
+  private pubClient: RedisClient | null = null;
+  private subClient: RedisClient | null = null;
 
   constructor(
     @Inject(PrismaService)
@@ -261,10 +261,11 @@ export class RealtimeService implements OnModuleDestroy {
         }
 
         // Object-level authorization for joining ticket rooms
+        // SEC: Never grant internal/admin room privileges based on gateway transport `isInternal`.
         socket.on("join:ticket", async (ticketId: string) => {
           if (!ticketId) return;
 
-          if (socket.data?.isAdmin || socket.data?.isInternal) {
+          if (socket.data?.isAdmin) {
             socket.join(`ticket:${ticketId}`);
             socket.join(`ticket:${ticketId}:internal`);
             return;

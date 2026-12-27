@@ -3,7 +3,7 @@
 # Hardened multi-stage build adhering to Docker Hardened Images (DHI) standards.
 # ==============================================================================
 
-ARG BASE_IMAGE=node:20-alpine
+ARG BASE_IMAGE=node:22-alpine
 ARG BUILD_BASE_IMAGE=larekmart-base-node:latest
 
 # Stage 1: Base build environment pre-configured with pnpm and turbo
@@ -35,7 +35,26 @@ ENV NUXT_PUBLIC_WS_URL=${NUXT_PUBLIC_WS_URL}
 
 RUN pnpm --filter seller build
 
-# Stage 4: Minimal hardened production runner (clean runtime, unprivileged user)
+# Stage 4: Development environment (hot-reload, dev dependencies; never used in production)
+FROM installer AS development
+WORKDIR /app
+ENV NODE_ENV=development
+ENV NUXT_TELEMETRY_DISABLED=1
+
+# Security: Same unprivileged UID as the production runner
+RUN (getent group nodejs || addgroup -g 1001 -S nodejs 2>/dev/null || addgroup --system --gid 1001 nodejs) && \
+    (getent passwd nuxtjs || adduser -u 1001 -S -G nodejs nuxtjs 2>/dev/null || adduser --system --uid 1001 --ingroup nodejs nuxtjs 2>/dev/null || adduser --system --uid 1001 -G nodejs nuxtjs)
+RUN chown -R nuxtjs:nodejs /app/apps/seller
+USER nuxtjs
+
+WORKDIR /app/apps/seller
+
+EXPOSE 3004
+
+# Source directories are bind-mounted by docker-compose.dev.yml for hot reload
+CMD ["./node_modules/.bin/nuxt", "dev", "--port", "3004"]
+
+# Stage 5: Minimal hardened production runner (clean runtime, unprivileged user)
 FROM ${BASE_IMAGE} AS runner
 WORKDIR /app
 ENV NODE_ENV=production

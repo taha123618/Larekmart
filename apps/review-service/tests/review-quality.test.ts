@@ -4,7 +4,9 @@ import {
   moderateReviewImage,
 } from "../src/services/review-quality.service.js";
 
-console.log("=== review-service Quality, Authenticity & Image Moderation Tests ===");
+console.log(
+  "=== review-service Quality, Authenticity & Image Moderation Tests ===",
+);
 
 const high = evaluateReviewQuality({
   title: "Great noise cancellation",
@@ -37,4 +39,6 @@ const imgBad = moderateReviewImage({
   sizeBytes: 1024,
 });
 assert.equal(imgBad.decision, "REJECTED");
-console.log("  ✔ Review quality scoring, authenticity signals, and image moderation verified");
+console.log(
+  "  ✔ Review quality scoring, authenticity signals, and image moderation verified",
+);

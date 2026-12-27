@@ -1,0 +1,110 @@
+# =============================================================================
+# Daily partition maintenance + bounded reservation archival
+#
+# Runs the larekmart_* helper functions installed by
+# packages/inventory-db/prisma/sql/partitioning/001_partition_inventory_tables.sql:
+#   - creates partitions for next 3 months
+#   - drops monthly partitions past retention (movements 12 months, outbox 30 days)
+#   - archives terminal reservations in bounded batches (no full-table deletes)
+# =============================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: inventory-partition-maintenance-sql
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: inventory-partition-maintenance
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: database-maintenance
+data:
+  maintain.sql: |
+    \set ON_ERROR_STOP on
+    SELECT larekmart_ensure_monthly_partitions('inventory_movements', 3);
+    SELECT larekmart_ensure_monthly_partitions('outbox_events', 3);
+    SELECT larekmart_drop_partitions_before('inventory_movements', now() - interval '12 months');
+    SELECT larekmart_drop_partitions_before('outbox_events', now() - interval '30 days');
+    SELECT inventory_archive_terminal_reservations(5000, interval '30 days');
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: inventory-partition-maintenance
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: inventory-partition-maintenance
+    app.kubernetes.io/part-of: larekmart
+    app.kubernetes.io/component: database-maintenance
+spec:
+  schedule: "15 2 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: inventory-partition-maintenance
+            app.kubernetes.io/part-of: larekmart
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: psql
+              image: postgres:16-alpine
+              imagePullPolicy: IfNotPresent
+              command: ["psql"]
+              args:
+                - "--host=$(DEFAULT_DATABASE_HOST)"
+                - "--port=5432"
+                - "--username=$(DEFAULT_DATABASE_USER)"
+                - "--dbname=inventory_db"
+                - "--file=/sql/maintain.sql"
+              env:
+                - name: DEFAULT_DATABASE_HOST
+                  valueFrom:
+                    configMapKeyRef:
+                      name: larekmart-common-config
+                      key: POSTGRES_HOST
+                - name: DEFAULT_DATABASE_USER
+                  valueFrom:
+                    configMapKeyRef:
+                      name: larekmart-common-config
+                      key: POSTGRES_USER
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: larekmart-secrets
+                      key: POSTGRES_PASSWORD
+              securityContext:
+                privileged: false
+                runAsNonRoot: true
+                runAsUser: 999
+                runAsGroup: 999
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 200m
+                  memory: 128Mi
+              volumeMounts:
+                - name: maintenance-sql
+                  mountPath: /sql
+                  readOnly: true
+          volumes:
+            - name: maintenance-sql
+              configMap:
+                name: inventory-partition-maintenance-sql

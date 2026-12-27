@@ -254,6 +254,74 @@ export async function runDastSecurityTests() {
     );
     console.log("  ✔ Legitimate admin token authorized (200 OK)");
 
+    // 3.6: AI admin telemetry endpoints require authentication (401)
+    const unauthAiMetricsRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/support/ai/metrics",
+    });
+    assert.equal(
+      unauthAiMetricsRes.statusCode,
+      401,
+      "Unauthenticated access to AI admin metrics must return 401",
+    );
+    console.log("  ✔ Unauthenticated AI admin telemetry blocked (401)");
+
+    // 3.7: Customer role blocked from AI admin metrics (403)
+    const customerAiMetricsRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/support/ai/metrics",
+      headers: { authorization: `Bearer ${customerToken}` },
+    });
+    assert.equal(
+      customerAiMetricsRes.statusCode,
+      403,
+      "Customer role must be blocked from AI admin metrics (403)",
+    );
+
+    // 3.8: Seller role blocked from AI MLOps status (403)
+    const sellerAiMlopsRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/support/ai/mlops/status",
+      headers: { authorization: `Bearer ${sellerToken}` },
+    });
+    assert.equal(
+      sellerAiMlopsRes.statusCode,
+      403,
+      "Seller role must be blocked from AI MLOps status (403)",
+    );
+    console.log(
+      "  ✔ Customer/seller roles blocked from AI admin telemetry (403)",
+    );
+
+    // 3.9: Public AI route scope containment — the public prefix is limited to
+    // the chat surface; non-chat AI paths must never bypass auth.
+    const publicAiMetricsRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/support/ai/metrics",
+    });
+    assert.ok(
+      publicAiMetricsRes.statusCode === 401 ||
+        publicAiMetricsRes.statusCode === 404,
+      `Non-chat AI path must not be publicly proxied, got ${publicAiMetricsRes.statusCode}`,
+    );
+    // Send the probe without a body: when the upstream is unreachable, undici
+    // destroys a streamed request body, which light-my-request reports as an
+    // aborted inject. Route containment (not body forwarding) is what this
+    // check asserts, and a bodyless POST still matches the public chat route.
+    const publicAiChatRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/support/ai/chat",
+    });
+    assert.ok(
+      publicAiChatRes.statusCode !== 401 &&
+        publicAiChatRes.statusCode !== 403 &&
+        publicAiChatRes.statusCode !== 404,
+      `Public AI chat route must be routed to support-service, got ${publicAiChatRes.statusCode}`,
+    );
+    console.log(
+      "  ✔ Public AI route is scoped to /api/v1/support/ai/chat only",
+    );
+
     // =========================================================================
     // 4. Broken Object Property Level Authorization & Mass Assignment (OWASP API3)
     // =========================================================================

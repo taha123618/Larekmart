@@ -71,7 +71,14 @@ export const connectCartDB = async (mongoUrl?: string) => {
   }
 
   try {
-    await mongoose.connect(url);
+    const maxPoolSize = Number(process.env.MONGO_MAX_POOL_SIZE || 20);
+    await mongoose.connect(url, {
+      maxPoolSize:
+        Number.isFinite(maxPoolSize) && maxPoolSize > 0 ? maxPoolSize : 20,
+      minPoolSize: 2,
+      serverSelectionTimeoutMS: 5000,
+      socketTimeoutMS: 30000,
+    });
     isConnected = true;
     console.log("Connected to Cart MongoDB database successfully");
 

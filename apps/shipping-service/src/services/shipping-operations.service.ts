@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BoundedStateMap } from "@repo/redis";
 
 export type DeliveryAttemptOutcome =
   | "DELIVERED"
@@ -50,11 +51,22 @@ export const ReturnPickupSchema = z.object({
 });
 
 export const ReturnPickupStatusSchema = z.object({
-  status: z.enum(["SCHEDULED", "PICKED_UP", "DELIVERED_TO_WAREHOUSE", "CANCELLED"]),
+  status: z.enum([
+    "SCHEDULED",
+    "PICKED_UP",
+    "DELIVERED_TO_WAREHOUSE",
+    "CANCELLED",
+  ]),
 });
 
-const attemptLedger = new Map<string, DeliveryAttemptRecord[]>();
-const returnPickupStore = new Map<string, ReturnPickupRecord>();
+const attemptLedger = new BoundedStateMap<string, DeliveryAttemptRecord[]>({
+  maxEntries: 5_000,
+  redisHashKey: "state:shipping:delivery_attempts",
+});
+const returnPickupStore = new BoundedStateMap<string, ReturnPickupRecord>({
+  maxEntries: 5_000,
+  redisHashKey: "state:shipping:return_pickups",
+});
 
 const MAX_DELIVERY_ATTEMPTS = 3;
 
@@ -69,7 +81,10 @@ export function recordDeliveryAttempt(
   let nextAttemptAt: string | undefined;
 
   if (input.outcome !== "DELIVERED") {
-    if (input.outcome === "FAILED_REFUSED" || attemptNumber >= MAX_DELIVERY_ATTEMPTS) {
+    if (
+      input.outcome === "FAILED_REFUSED" ||
+      attemptNumber >= MAX_DELIVERY_ATTEMPTS
+    ) {
       nextAction = "RETURN_TO_ORIGIN";
     } else {
       nextAction = "RETRY_SCHEDULED";
@@ -94,14 +109,21 @@ export function recordDeliveryAttempt(
   return record;
 }
 
-export function getShipmentAttempts(shipmentId: string): DeliveryAttemptRecord[] {
+export function getShipmentAttempts(
+  shipmentId: string,
+): DeliveryAttemptRecord[] {
   return attemptLedger.get(shipmentId) ?? [];
 }
 
 export function getCourierPerformanceMetrics() {
   const byCarrier = new Map<
     string,
-    { totalAttempts: number; delivered: number; firstAttemptDelivered: number; rto: number }
+    {
+      totalAttempts: number;
+      delivered: number;
+      firstAttemptDelivered: number;
+      rto: number;
+    }
   >();
 
   for (const attempts of attemptLedger.values()) {
@@ -130,7 +152,11 @@ export function getCourierPerformanceMetrics() {
     deliveredCount: stats.delivered,
     firstAttemptSuccessRate:
       stats.totalAttempts > 0
-        ? Number(((stats.firstAttemptDelivered / stats.totalAttempts) * 100).toFixed(2))
+        ? Number(
+            ((stats.firstAttemptDelivered / stats.totalAttempts) * 100).toFixed(
+              2,
+            ),
+          )
         : 0,
     rtoCount: stats.rto,
   }));

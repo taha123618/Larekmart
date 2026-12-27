@@ -1,5 +1,4 @@
 import time
-from typing import Any
 import redis.asyncio as aioredis
 from app.core.config import get_settings
 from app.core.logging import get_logger
@@ -38,9 +37,21 @@ async def get_redis() -> aioredis.Redis | None:
             await client.ping()
             _redis_client = client
         except Exception as e:
-            logger.warn("Failed to connect to Redis for velocity tracking; falling back to in-memory", error=str(e))
+            logger.warning("Failed to connect to Redis for velocity tracking; falling back to in-memory", error=str(e))
             _redis_client = None
     return _redis_client
+
+
+async def close_redis() -> None:
+    """Gracefully closes the velocity Redis connection on service shutdown."""
+    global _redis_client
+    if _redis_client is not None:
+        try:
+            await _redis_client.aclose()
+        except Exception:
+            pass
+        finally:
+            _redis_client = None
 
 
 class VelocityTracker:
@@ -74,7 +85,7 @@ class VelocityTracker:
                 FRAUD_VELOCITY_CHECK_DURATION_SECONDS.observe(time.time() - start_time)
                 return count
             except Exception as e:
-                logger.warn("Redis error recording velocity; using in-memory store", error=str(e))
+                logger.warning("Redis error recording velocity; using in-memory store", error=str(e))
 
         # In-memory fallback
         events = _in_memory_windows.setdefault(full_key, [])
@@ -98,7 +109,7 @@ class VelocityTracker:
                 count = await client.zcount(full_key, now - window, "+inf")
                 return int(count)
             except Exception as e:
-                logger.warn("Redis error querying velocity; using in-memory store", error=str(e))
+                logger.warning("Redis error querying velocity; using in-memory store", error=str(e))
 
         # In-memory fallback
         events = _in_memory_windows.get(full_key, [])
@@ -108,15 +119,19 @@ class VelocityTracker:
         return len(valid)
 
     async def reset(self) -> None:
-        """Resets velocity state."""
-        global _in_memory_windows
+        """Resets velocity state using non-blocking SCAN + UNLINK (never KEYS *)."""
         _in_memory_windows.clear()
         client = await get_redis()
         if client:
             try:
-                keys = await client.keys(f"{self.key_prefix}*")
-                if keys:
-                    await client.delete(*keys)
+                batch: list[str] = []
+                async for key in client.scan_iter(match=f"{self.key_prefix}*", count=100):
+                    batch.append(key)
+                    if len(batch) >= 100:
+                        await client.unlink(*batch)
+                        batch.clear()
+                if batch:
+                    await client.unlink(*batch)
             except Exception:
                 pass
 

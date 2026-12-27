@@ -10,7 +10,7 @@ Larekmart is a production-grade distributed microservices e-commerce platform bu
 
 - **3 Frontends**: Storefront (`apps/client`, Next.js 16), Admin Dashboard (`apps/admin`, Next.js 16), and Seller & Merchant Dashboard (`apps/seller`, Nuxt 3).
 - **1 Edge API Gateway**: Fastify 5 (`apps/api-gateway`).
-- **27 Polyglot HTTP Backend Microservices**: Node.js (Fastify, Express, Hono, Koa, NestJS), Go 1.22 (Chi), and Python 3.12+ (FastAPI).
+- **27 Polyglot HTTP Backend Microservices**: Node.js (Fastify, Express, Hono, Koa, NestJS), Go 1.27 (Chi), and Python 3.12+ (FastAPI).
 - **1 Headless Worker**: Email Service (`apps/email-service`).
 - **Shared Internal Packages**: Contracts (`@repo/types`), Event Messaging (`@repo/kafka`), Observability (`@repo/monitoring`), Caching (`@repo/redis`), Search (`@repo/opensearch`), and 8 Database Packages (`product-db`, `inventory-db`, `order-db`, `cart-db`, `catalog-db`, `shipping-db`, `user-db`, `vendor-db`).
 - **Container Registry**: GitHub Container Registry (`ghcr.io/taha123618/larekmart/*`).
@@ -210,11 +210,63 @@ If an issue is detected after pipeline completion:
    kubectl get pods -n larekmart -l app.kubernetes.io/name=product-service
    ```
 
-
 ---
 
 ## 6. MLOps Continuous Training (CT) & DevSecOps Pipelines
 
 - **MLOps CT Workflow (`.github/workflows/mlops-ct-pipeline.yml`)**: Runs Ruff linting, Pytest ML suites, hyperparameter tuning (`tune_isolation_forest`), dataset validation, model evaluation quality gates (`separation_margin >= 0.02`, `NDCG@K`), SHA-256 artifact manifests, and blocking Trivy scans (`exit-code: 1`).
 - **DevSecOps Security Pipeline (`.github/workflows/devsecops-pipeline.yml`)**: Runs Gitleaks secret scanning, Semgrep SAST, Trivy IaC scanning, DAST (`pnpm test:dast`), CycloneDX SBOM generation, and Cosign signing.
+- **Performance Regression Gate (`.github/workflows/performance-gate.yml`)**: Nightly (`0 3 * * *`) and manual `workflow_dispatch` gate that runs `infrastructure/load-tests/staged-benchmark.sh` for the chosen `smoke|baseline|target|sustained` stage with optional fault injection. It fails closed when required `PERF_*` repository secrets are missing, rejects non-`live` evidence, fails when the durable inventory invariant has any violations, and uploads the evidence artifact.
+- **Terraform CI/CD (`.github/workflows/terraform.yml`)**: Runs `terraform fmt -check -recursive`, `terraform init -backend=false`, `terraform validate`, and a blocking Trivy IaC scan (`CRITICAL,HIGH`) on changes under `infrastructure/terraform/**`.
+- **CI Hardening & Supply-Chain Controls**:
+  - Every `uses:` reference across `.github/workflows/*.yml` is pinned to a full 40-character commit SHA with a trailing version comment.
+  - Security gates are blocking: Semgrep runs a tag+digest-pinned image (`semgrep/semgrep:1.190.0@sha256:…`), the Trivy filesystem scan fails on `CRITICAL,HIGH` (`exit-code: 1`, `ignore-unfixed: true`), `license-checker` fails on violations, Snyk and the SBOM upload steps no longer set `continue-on-error`, and CycloneDX SBOM generation is required to succeed.
+  - SonarQube static analysis (`.github/workflows/security.yml` → `sonarqube-scan`) runs on non-PR events when `SONAR_TOKEN` and `SONAR_HOST_URL` repository secrets are configured; scanner scope is defined in `sonar-project.properties`.
+  - Automated rollback (`deploy-staging` / `deploy-production` failure step) rolls back the full deployment list — including `api-gateway` and the feature services — and fails the job with `::error::` annotations if any `kubectl rollout undo` fails instead of swallowing errors with `|| true`.
+  - The kubeconfig secret is exposed as a job-level `KUBECONFIG_DATA` environment variable so the `if: env.KUBECONFIG_DATA != ''` step conditions evaluate correctly.
 - **Local Verification Gates**: Run `pnpm audit:devsecops` and `pnpm audit:mlops` prior to opening pull requests.
+
+---
+
+## 7. CI Governance & Branch Protection
+
+Branch protection is codified in [`infrastructure/ci/branch-protection.json`](../infrastructure/ci/branch-protection.json)
+and applied to `main` and `staging` with `scripts/apply-branch-protection.sh`
+(`--dry-run` supported). The configuration requires:
+
+- All 6 reusable quality-gate contexts from `reusable-quality-gates.yml` plus
+  `Playwright E2E Tests` from `ci.yml`.
+- Two approvals, Code Owner review (`CODEOWNERS` enforces ownership of
+  `.github/workflows/`, `infrastructure/`, `scripts/`, `docker/`, security
+  files, and checkout-critical services), stale review dismissal, and last
+  push approval.
+- Linear history, conversation resolution, admin enforcement, and no force
+  pushes or branch deletions.
+
+Quality gates are blocking: `reusable-quality-gates.yml` and `ci.yml` must not
+use `continue-on-error: true` or `|| true` on required jobs. The
+`validate-infra` job runs `node scripts/verify-ci-governance.mjs`, which fails
+if any required context drifts from the workflow job names or a verification
+step is removed. The same job runs `node scripts/verify-agent-standards.mjs`,
+which fails if the mandatory DevOps/SQA/AI standards in `AGENTS.md` /
+`docs/DEVOPS-SQA-STANDARDS.md` / `docs/AI-ENGINEERING-STANDARDS.md`, the
+canonical skills, the root rule mirrors, or the synced skill mirrors drift.
+
+---
+
+## 8. Progressive Delivery & Automated Rollback
+
+See [`docs/PROGRESSIVE-DELIVERY.md`](./PROGRESSIVE-DELIVERY.md) for the full
+canary and rollback specification. Summary:
+
+- `infrastructure/kubernetes/delivery` contains Argo Rollouts
+  `AnalysisTemplate`s (`success-rate`, `latency-p99`, `checkout-availability`)
+  and the `Rollout/larekmart-api-gateway` canary (10% → 25% → 50% → 75% → 100%)
+  routed through NGINX against the dedicated `larekmart-api-ingress`.
+- Failed analysis runs or `progressDeadlineAbort` automatically shift 100% of
+  traffic back to the stable ReplicaSet.
+- Manual rollback is handled by `scripts/rollback-deployment.sh`, which aborts
+  and undoes Argo Rollouts revisions or falls back to `kubectl rollout undo`
+  for plain Deployments.
+- CI validates the bundle with `node scripts/verify-progressive-delivery.mjs`
+  and shell-checks the rollback script.

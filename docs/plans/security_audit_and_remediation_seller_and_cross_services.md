@@ -16,19 +16,20 @@ Five critical and high-severity security vulnerabilities (**SEC-28** through **S
 
 ## 2. Vulnerability Catalog & Remediation Matrix
 
-| Finding ID | Severity | OWASP Category | Affected Service / File | Remediation Status |
-| :--- | :--- | :--- | :--- | :--- |
-| **SEC-28** | **CRITICAL** | API1:2023 Broken Object Level Authorization & API5:2023 Broken Function Level Authorization | `apps/seller-service/src/routes/seller.routes.ts` | **RESOLVED & VERIFIED** |
-| **SEC-29** | **HIGH** | API5:2023 Broken Function Level Authorization | `apps/seller-service/src/middleware/auth.middleware.ts`, `seller.routes.ts` | **RESOLVED & VERIFIED** |
-| **SEC-30** | **HIGH** | API1:2023 Broken Object Level Authorization & API2:2023 Broken Authentication | `apps/vendor-service/src/common/guards/vendor-member.guard.ts` | **RESOLVED & VERIFIED** |
-| **SEC-31** | **CRITICAL** | API2:2023 Broken Authentication & Perimeter Spoofing | `apps/chat-service/src/websocket/chat.gateway.ts`, `apps/support-service/src/realtime/realtime.service.ts` | **RESOLVED & VERIFIED** |
-| **SEC-32** | **HIGH** | API2:2023 Broken Authentication & JWT Verification Failure | `apps/seller/app/server/api/auth/session.get.ts` | **RESOLVED & VERIFIED** |
+| Finding ID | Severity     | OWASP Category                                                                              | Affected Service / File                                                                                    | Remediation Status      |
+| :--------- | :----------- | :------------------------------------------------------------------------------------------ | :--------------------------------------------------------------------------------------------------------- | :---------------------- |
+| **SEC-28** | **CRITICAL** | API1:2023 Broken Object Level Authorization & API5:2023 Broken Function Level Authorization | `apps/seller-service/src/routes/seller.routes.ts`                                                          | **RESOLVED & VERIFIED** |
+| **SEC-29** | **HIGH**     | API5:2023 Broken Function Level Authorization                                               | `apps/seller-service/src/middleware/auth.middleware.ts`, `seller.routes.ts`                                | **RESOLVED & VERIFIED** |
+| **SEC-30** | **HIGH**     | API1:2023 Broken Object Level Authorization & API2:2023 Broken Authentication               | `apps/vendor-service/src/common/guards/vendor-member.guard.ts`                                             | **RESOLVED & VERIFIED** |
+| **SEC-31** | **CRITICAL** | API2:2023 Broken Authentication & Perimeter Spoofing                                        | `apps/chat-service/src/websocket/chat.gateway.ts`, `apps/support-service/src/realtime/realtime.service.ts` | **RESOLVED & VERIFIED** |
+| **SEC-32** | **HIGH**     | API2:2023 Broken Authentication & JWT Verification Failure                                  | `apps/seller/app/server/api/auth/session.get.ts`                                                           | **RESOLVED & VERIFIED** |
 
 ---
 
 ## 3. Deep Dive: Vulnerability Analysis & Hardening
 
 ### SEC-28: Unrestricted Seller Self-Status Transition and Ownership Hijack
+
 - **Severity**: **CRITICAL** (CVSS 9.1)
 - **Vulnerability**:
   In `apps/seller-service/src/routes/seller.routes.ts`, `PATCH /api/v1/sellers/:sellerId` and `PATCH /api/v1/sellers/:sellerId/storefront` permitted any authenticated store member passing `requireSellerStaffOrAdmin` to update arbitrary entity fields. Crucially, callers could pass `status: "ACTIVE"` and `primaryUserId: "<attacker_id>"`.
@@ -41,6 +42,7 @@ Five critical and high-severity security vulnerabilities (**SEC-28** through **S
 ---
 
 ### SEC-29: Privilege Escalation in Seller Staff Administration
+
 - **Severity**: **HIGH** (CVSS 8.2)
 - **Vulnerability**:
   Staff invitation, role modification, and revocation endpoints (`POST /api/v1/sellers/:sellerId/staff`, `PUT ...`, `DELETE ...`) applied only `requireSellerStaffOrAdmin`. Any staff member with standard view or warehouse access could invite new users, assign them the `OWNER` or `MANAGER` role, or remove other staff members.
@@ -55,6 +57,7 @@ Five critical and high-severity security vulnerabilities (**SEC-28** through **S
 ---
 
 ### SEC-30: Perimeter Bypass in `vendor-service` Member Authorization Guard
+
 - **Severity**: **HIGH** (CVSS 7.8)
 - **Vulnerability**:
   In `apps/vendor-service/src/common/guards/vendor-member.guard.ts`, the guard inspected incoming HTTP headers:
@@ -65,7 +68,10 @@ Five critical and high-severity security vulnerabilities (**SEC-28** through **S
 - **Defensive Remediation**:
   1. Updated `VendorMemberGuard` to mandate that administrative bypasses require verified gateway authenticity:
      ```typescript
-     if ((role === "admin" || role === "super_admin") && isInternalService(request)) {
+     if (
+       (role === "admin" || role === "super_admin") &&
+       isInternalService(request)
+     ) {
        return true;
      }
      ```
@@ -74,6 +80,7 @@ Five critical and high-severity security vulnerabilities (**SEC-28** through **S
 ---
 
 ### SEC-31: Socket.IO Handshake Identity Spoofing & Admin Impersonation
+
 - **Severity**: **CRITICAL** (CVSS 9.4)
 - **Vulnerability**:
   In both `apps/chat-service/src/websocket/chat.gateway.ts` and `apps/support-service/src/realtime/realtime.service.ts`, WebSocket authentication fell back to client-supplied handshake properties (`socket.handshake.auth.userId`, `socket.handshake.auth.role`, `socket.handshake.auth.isSeller`).
@@ -86,6 +93,7 @@ Five critical and high-severity security vulnerabilities (**SEC-28** through **S
 ---
 
 ### SEC-32: Unverified Base64 JWT Decoding in SSR Session Hydration
+
 - **Severity**: **HIGH** (CVSS 7.5)
 - **Vulnerability**:
   In `apps/seller/app/server/api/auth/session.get.ts`, server-side session extraction parsed Bearer tokens by splitting the token on `.` and reading the base64-encoded payload directly without verifying the cryptographic signature. In non-test environments without tokens, it fell back to a default mock identity.
@@ -100,6 +108,7 @@ Five critical and high-severity security vulnerabilities (**SEC-28** through **S
 ## 4. Verification Evidence & Quality Gates
 
 ### Automated Test Suite Runs
+
 - **`apps/seller`**: 14 test suites, 56 unit/integration tests passed (100% pass rate).
 - **`apps/seller-service`**: 7 test modules, 100% tests passed.
 - **`apps/support-service`**: All unit and integration test suites passed (12/12 tickets, 6/6 SLA & escalation, 6/6 idempotency).
@@ -107,6 +116,7 @@ Five critical and high-severity security vulnerabilities (**SEC-28** through **S
 - **`apps/vendor-service`**: 100% integration, settlement double-entry ledger, and dispute resolution tests passed.
 
 ### Security Invariants Validated
+
 1. **Perimeter Sanitization**: All incoming untrusted client identity headers (`x-user-id`, `x-user-role`, `x-user-permissions`) are stripped at the API Gateway.
 2. **Constant-Time Timing-Safe Comparison**: Gateway internal secrets and webhook signatures are compared using `crypto.timingSafeEqual`.
 3. **Multi-Tenant IDOR Guard**: All seller mutations verify ownership (`seller.primaryUserId === req.userId`) before mutating resources.

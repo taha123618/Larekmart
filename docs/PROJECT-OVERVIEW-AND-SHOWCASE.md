@@ -270,7 +270,7 @@ The repository is organized as a **pnpm 9 + Turborepo** monorepo: Next.js fronte
 │       chat-service       │  │     support-service      │
 │ Fastify 5 + Socket.IO    │  │ NestJS 11 + Fastify 5    │
 │ Port: 8026               │  │ Port: 8025               │
-│ DB: larekmart_chat_db    │  │ DB: larekmart_support_db │
+│ DB: chat_db    │  │ DB: support_db │
 │ (Drizzle ORM / Postgres) │  │ (Prisma / Postgres)      │
 └─────────────┬────────────┘  └─────────────┬────────────┘
               │                             │
@@ -340,7 +340,7 @@ To sustain **tens of thousands of concurrent users** and prevent cascading syste
    - Guaranteed pool quotas prevent non-critical background traffic from starving Tier-1 commerce databases (`product_db`, `inventory_db`, `catalog_db`, `pricing_db`, `payout_db`, `fraud_db`).
    - Prisma, Drizzle, and AsyncPG (with `prepared_statement_cache_size=0` and `statement_cache_size=0`) route runtime traffic safely through PgBouncer while migrations use direct connections on port 5432.
 9. **Decoupled Telemetry Pipeline & Go Ingestion Engine (`analytic-service`)**:
-   - High-throughput **Go 1.22 (Chi)** microservice consuming 80+ platform Kafka event streams across all 28 microservices with dedicated goroutines, fully decoupling Kafka message reading from database persistence to eliminate event-loop starvation and prevent Kafka heartbeat timeouts (`session.timeout.ms`).
+   - High-throughput **Go 1.27 (Chi)** microservice consuming 80+ platform Kafka event streams across all 28 microservices with dedicated goroutines, fully decoupling Kafka message reading from database persistence to eliminate event-loop starvation and prevent Kafka heartbeat timeouts (`session.timeout.ms`).
    - Single-responsibility dual-target telemetry pipeline: streams raw, unaggregated high-velocity event frames directly into **ClickHouse** columnar storage for high-compression time-series analytics, while writing only pre-aggregated, low-velocity daily KPI summaries into **PostgreSQL** (`postgres-analytics`), eliminating write-amplification and Go heap lock contention under peak shopping bursts.
    - Lock-free atomic counters (`sync/atomic` with CAS bit casting for float64 metrics) provide `<1ms` KPI snapshot queries, backed by Redis TTL read-through caching.
    - Graceful shutdown drains in-flight channels and flushes pending micro-batches on `SIGTERM`/`SIGINT` to guarantee zero event loss.
@@ -457,7 +457,7 @@ For in-depth architectural specifications and diagrams, see [`docs/plans/README.
 │   ├── payment-service/      # Hono + Stripe custom checkout & webhooks (:8002)
 │   ├── product-service/      # Express 5 + Prisma catalog (:8000)
 │   ├── email-service/        # Headless Kafka worker -> transactional email
-│   ├── analytic-service/     # Go 1.22 (Chi) + PostgreSQL pgx.CopyFrom analytics API & Kafka worker (:8004)
+│   ├── analytic-service/     # Go 1.27 (Chi) + PostgreSQL pgx.CopyFrom analytics API & Kafka worker (:8004)
 │   ├── notification-service/ # Go (Chi) + PostgreSQL + Redis + WebSockets notification orchestration (:8005)
 │   ├── search-service/       # Fastify + OpenSearch + Redis + Kafka search and indexing (:8006)
 │   ├── inventory-service/    # Hono + PostgreSQL + Redis + Kafka inventory API (:8007)
@@ -520,8 +520,8 @@ For in-depth architectural specifications and diagrams, see [`docs/plans/README.
 | **`payment-service`** | Hono, Stripe SDK, Kafka | `8002` | Creates Stripe checkout sessions, verifies Stripe webhooks, mirrors catalog products to Stripe, and processes automated Saga refunds; publishes `payment.successful`. |
 | **`auth-service`** | Express 5, Clerk Backend SDK, Kafka | `8003` | Admin user management proxying Clerk backend; publishes `user.created`. |
 | **`email-service`** | Node.js (ESM), Nodemailer (Gmail OAuth2), Kafka | — | Headless worker consuming `user.created` (welcome) and `order.created` (order receipts). |
-| **`analytic-service`** | Go 1.22 (Chi), ClickHouse, PostgreSQL (`pgx/v5`), Redis, Kafka, Prometheus | `8004` | Decoupled multithreaded Kafka ingestion, ClickHouse columnar OLAP time-series streaming, pre-aggregated PostgreSQL KPI summaries, lock-free atomic counters, and REST analytics. |
-| **`notification-service`** | Go 1.22 (Chi), PostgreSQL, Redis, WebSockets, Kafka, OpenTelemetry | `8005` | Multi-channel notification orchestration (Email, SMS, Push, In-App), worker pools, Redis deduplication, and real-time WebSocket hub. |
+| **`analytic-service`** | Go 1.27 (Chi), ClickHouse, PostgreSQL (`pgx/v5`), Redis, Kafka, Prometheus | `8004` | Decoupled multithreaded Kafka ingestion, ClickHouse columnar OLAP time-series streaming, pre-aggregated PostgreSQL KPI summaries, lock-free atomic counters, and REST analytics. |
+| **`notification-service`** | Go 1.27 (Chi), PostgreSQL, Redis, WebSockets, Kafka, OpenTelemetry | `8005` | Multi-channel notification orchestration (Email, SMS, Push, In-App), worker pools, Redis deduplication, and real-time WebSocket hub. |
 | **`search-service`** | Fastify 5, OpenSearch, Redis, Kafka, Clerk | `8006` | Product search, autocomplete, faceting, rate limiting, Kafka-driven indexing, and zero-downtime reindexing. |
 | **`inventory-service`** | Hono 4, Prisma, PostgreSQL, Redis, Kafka, Clerk | `8007` | Stock availability, High-Velocity Redis Stock Gatekeeper (Lua decrement), centralized stock counters, reservations, and inventory events. |
 | **`recommendation-service`** | Python 3.12+ (FastAPI), SQLAlchemy async, PostgreSQL, pgvector, Redis, Celery, Kafka | `8008` | Hybrid candidate generation (collaborative & content filtering, embeddings, trending velocity), interactive tester, and behavioral telemetry. |
@@ -579,7 +579,7 @@ For in-depth architectural specifications and diagrams, see [`docs/plans/README.
 - **Frontend Frameworks**: Next.js 16 & 15 (App Router, Turbopack, React Server Components), Nuxt 3 (SSR + Nitro), Vue 3.5, React 19
 - **UI & Design System**: Tailwind CSS v4, Nuxt UI 3, Reka UI, shadcn/ui, Radix UI primitives, Lucide React, Apache ECharts, GSAP 3, Recharts
 - **State Management & Forms**: Zustand (persisted), Pinia, TanStack React/Vue Query v5, TanStack Table v8, VeeValidate 4, React Hook Form + Zod
-- **Backend & Gateway Frameworks**: Fastify 5 (`@fastify/http-proxy`, `@fastify/helmet`, Opossum circuit breaker with graceful degradation for non-critical paths), NestJS 11 (Fastify 5), Express 5, Hono 4 (`@hono/node-server` 2.x), Koa, Go 1.22 (Chi), Python 3.12+ (FastAPI), Socket.IO (with `@socket.io/redis-adapter` for horizontal multi-pod WebSocket clustering)
+- **Backend & Gateway Frameworks**: Fastify 5 (`@fastify/http-proxy`, `@fastify/helmet`, Opossum circuit breaker with graceful degradation for non-critical paths), NestJS 11 (Fastify 5), Express 5, Hono 4 (`@hono/node-server` 2.x), Koa, Go 1.27 (Chi), Python 3.12+ (FastAPI), Socket.IO (with `@socket.io/redis-adapter` for horizontal multi-pod WebSocket clustering)
 - **Databases & Persistence**: PostgreSQL (via Prisma ORM, Drizzle ORM & pg, including `chat_db`), MongoDB (via Mongoose), MySQL 8.0 (physically isolated instances: `tax_db` on port 3306 and `return_db` on port 3307 via Drizzle ORM)
 - **Message Broker & Event Mesh**: Apache Kafka (KafkaJS, 3-broker KRaft cluster with quorum voting, min ISR 2, and Kafka UI), Karapace Schema Registry (host :8082 / container :8081, Confluent wire-format JSON/Avro contract evolution), and Debezium Server (Real-Time CDC Outbox Event Router streaming PostgreSQL WAL to Kafka sub-5ms)
 - **Authentication**: Clerk (`@clerk/nextjs`, `@clerk/vue`, `@clerk/express`, `@clerk/fastify`, `@hono/clerk-auth`)
@@ -621,6 +621,16 @@ docker compose logs -f
 docker compose down
 
 # ==============================================================================
+# Option A1: Hot-Reload Dev Overlay (bind-mounted sources)
+# ==============================================================================
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+
+# ==============================================================================
+# Option A2: Immutable Staging Overlay (pull images, no build)
+# ==============================================================================
+docker compose -f docker-compose.yml -f docker-compose.staging.yml up -d --no-build
+
+# ==============================================================================
 # Option B: High-Throughput Flash-Sale Topology (Tier-1 Split Databases & CDC)
 # ==============================================================================
 # Spins up dedicated physical PostgreSQL containers for inventory_db (:5434),
@@ -638,8 +648,8 @@ docker compose \
 # 1. Automated monorepo setup (dependencies, .env files, AI skills sync)
 pnpm run setup
 
-# 2. Start backing infrastructure in Docker (PostgreSQL, PgBouncer, ClickHouse, postgres-analytics, MongoDB, Mongo-Express, MySQL tax_db, MySQL return_db, Redis, redis-state, 3-broker Kafka, OpenSearch, Kafka UI)
-docker compose up -d postgres pgbouncer postgres-analytics clickhouse mongo mongo-express mysql mysql-returns redis redis-state kafka-broker-1 kafka-broker-2 kafka-broker-3 opensearch kafka-ui
+# 2. Start backing infrastructure in Docker (PostgreSQL + Tier-1 isolated Postgres instances, PgBouncer, ClickHouse, postgres-analytics, MongoDB, Mongo-Express, MySQL tax_db, MySQL return_db, Redis, redis-state, 3-broker KRaft Kafka, OpenSearch, Kafka UI)
+docker compose up -d postgres postgres-inventory postgres-pricing postgres-payout pgbouncer postgres-analytics clickhouse mongo mongo-express mysql mysql-returns redis redis-state kafka kafka-broker-2 kafka-broker-3 opensearch kafka-ui
 
 # 3. Generate Prisma Clients & apply database migrations
 pnpm --filter @repo/product-db db:generate
@@ -828,6 +838,8 @@ Whenever developing, expanding, or integrating any feature service in Larekmart 
 | [`docs/MRD.md`](./MRD.md)                                                                                               | Model Requirement Document: DB schemas (Postgres, Mongo), @repo/types, ML models                                                            |
 | [`docs/DATA-STRATEGY.md`](./DATA-STRATEGY.md)                                                                           | Data Strategy Document: polyglot governance, event consistency, PII protection                                                              |
 | [`docs/AI-EVALUATION-FRAMEWORK.md`](./AI-EVALUATION-FRAMEWORK.md)                                                       | AI Evaluation Framework: agent scoring rubrics, benchmark suites, verification steps                                                        |
+| [`docs/AI-ENGINEERING-STANDARDS.md`](./AI-ENGINEERING-STANDARDS.md)                                                     | AI Engineering Standards: Advanced AI Systems Architect, 5-phase workflow, 10-section response format, responsible AI & DoD                 |
+| [`docs/DEVOPS-SQA-STANDARDS.md`](./DEVOPS-SQA-STANDARDS.md)                                                             | DevOps & SQA Standards: 23-step DevOps workflow & report, 15-pillar SQA blueprint, QA Assessment Report                                     |
 | [`docs/ARCHITECTURE.md`](./ARCHITECTURE.md)                                                                             | High-level system architecture, service responsibilities, and request flows                                                                 |
 | [`docs/API.md`](./API.md)                                                                                               | Comprehensive API endpoint registry across all backend services                                                                             |
 | [`docs/EVENT-DRIVEN-ARCHITECTURE.md`](./EVENT-DRIVEN-ARCHITECTURE.md)                                                   | Kafka topic registry, payload contracts, and event schemas                                                                                  |
@@ -861,6 +873,20 @@ Whenever developing, expanding, or integrating any feature service in Larekmart 
 We welcome community contributions, bug reports, and feature proposals! Please read [`CONTRIBUTING.md`](../CONTRIBUTING.md) for local development setup, coding standards, and PR workflows.
 
 All participants must abide by the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+---
+
+## Hyperscale & Reliability Milestones (M1–M6)
+
+Beyond the core microservices architecture, the platform ships the infrastructure, delivery, and evidence surfaces required for hyperscale operation:
+
+- **Data plane & resilience (M1–M2)** — Sharded Redis stock gatekeeper, Redis cache/state split with optional Sentinel, PostgreSQL read replicas and pooled connection budgets, table partitioning, MongoDB sharding with seller-order projection, Kafka tiered retention, Karpenter/HPA/KEDA autoscaling, SLO catalog with burn-rate alerts, error-budget policy, and chaos schedules. See [DATA-PLANE-SCALING.md](DATA-PLANE-SCALING.md), [SLO.md](SLO.md), and [runbooks/INDEX.md](runbooks/INDEX.md).
+- **Progressive delivery & benchmarking (M3)** — Argo Rollouts canary analysis, automated rollback (`scripts/rollback-deployment.sh`), and a staged benchmark harness with an evidence collector. See [PROGRESSIVE-DELIVERY.md](PROGRESSIVE-DELIVERY.md) and [BENCHMARK-HARNESS.md](BENCHMARK-HARNESS.md).
+- **Cells (M4)** — Cell-based deployment isolation, gateway cell routing via `x-cell-id`, weighted rendezvous placement, cross-cell reconciliation, and Argo CD app-of-apps. See [CELL-ARCHITECTURE.md](CELL-ARCHITECTURE.md).
+- **Multi-region DR (M5)** — Active-passive `us-east-1`/`eu-west-1` topology, per-cell backups, `scripts/region-failover.sh`, and `scripts/backup-restore-drill.sh`. See [MULTI-REGION-DR.md](MULTI-REGION-DR.md).
+- **Evidence & gates (M6)** — Static verification scripts validate manifests and docs; live-cluster measurements and drills are recorded under `infrastructure/evidence/` and marked `runtime-validation-required` until executed. See [HYPERSCALE-VALIDATION-EVIDENCE.md](HYPERSCALE-VALIDATION-EVIDENCE.md).
+
+Run the gate commands from `README.md` or `AGENTS.md § 4.7` after any infrastructure, delivery, or hyperscale documentation change.
 
 ---
 

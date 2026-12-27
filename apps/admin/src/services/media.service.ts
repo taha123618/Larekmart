@@ -8,9 +8,63 @@
  * Products reference media by `mediaId` — never by storage URL.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const MEDIA_BASE = getApiGatewayUrl();
+const MAX_MEDIA_CACHE_ENTRIES = 2_000;
+const mediaCache = new Map<string, string | null>();
+let pendingIds = new Set<string>();
+let pendingResolvers: Array<() => void> = [];
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function setMediaCache(ref: string, url: string | null): void {
+  if (mediaCache.has(ref)) {
+    mediaCache.delete(ref);
+  } else if (mediaCache.size >= MAX_MEDIA_CACHE_ENTRIES) {
+    const oldest = mediaCache.keys().next().value;
+    if (oldest !== undefined) mediaCache.delete(oldest);
+  }
+  mediaCache.set(ref, url);
+}
+
+function scheduleBatchFlush(): Promise<void> {
+  return new Promise((resolve) => {
+    pendingResolvers.push(resolve);
+    if (flushTimer !== null) return;
+
+    flushTimer = setTimeout(async () => {
+      flushTimer = null;
+      const idsToFetch = Array.from(pendingIds);
+      const resolvers = pendingResolvers;
+      pendingIds = new Set<string>();
+      pendingResolvers = [];
+
+      if (idsToFetch.length > 0) {
+        try {
+          const res = await fetchWithTimeout(
+            `${getApiGatewayUrl()}/api/v1/media/resolve`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ ids: idsToFetch }),
+              signal: AbortSignal.timeout(8_000),
+            },
+          );
+          if (res.ok) {
+            const data: MediaResolveResponse = await res.json();
+            for (const [ref, url] of Object.entries(data.items ?? {})) {
+              setMediaCache(ref, url);
+            }
+          }
+        } catch {
+          // media-service unavailable → callers render fallbacks.
+        }
+      }
+
+      for (const done of resolvers) done();
+    }, 16);
+  });
+}
 
 export interface MediaUploadResponse {
   mediaId: string;
@@ -57,22 +111,25 @@ export async function uploadMedia(
   const token = await getToken();
 
   // 1. Create the upload session (validation + authorization happen here).
-  const createRes = await fetch(`${MEDIA_BASE}/api/v1/media/uploads`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+  const createRes = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/media/uploads`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        ownerType: options.ownerType,
+        ownerId: options.ownerId,
+        filename: file.name,
+        contentType: file.type,
+        size: file.size,
+        category: options.category || "general",
+        visibility: options.visibility || "PUBLIC",
+      }),
     },
-    body: JSON.stringify({
-      ownerType: options.ownerType,
-      ownerId: options.ownerId,
-      filename: file.name,
-      contentType: file.type,
-      size: file.size,
-      category: options.category || "general",
-      visibility: options.visibility || "PUBLIC",
-    }),
-  });
+  );
 
   if (!createRes.ok) {
     const detail = await createRes.json().catch(() => null);
@@ -82,7 +139,7 @@ export async function uploadMedia(
   const session: MediaUploadResponse = await createRes.json();
 
   // 2. Upload directly to S3/MinIO with the presigned URL.
-  const putRes = await fetch(session.uploadUrl, {
+  const putRes = await fetchWithTimeout(session.uploadUrl, {
     method: "PUT",
     body: file,
     headers: { "Content-Type": file.type },
@@ -92,8 +149,8 @@ export async function uploadMedia(
   }
 
   // 3. Complete the session → verify object + enqueue processing.
-  const completeRes = await fetch(
-    `${MEDIA_BASE}/api/v1/media/${session.mediaId}/complete`,
+  const completeRes = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/media/${session.mediaId}/complete`,
     {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },
@@ -167,22 +224,29 @@ export async function uploadBrandLogo(
   );
 }
 
-/** Batch-resolves media references (`media:<uuid>` or legacy URLs) to URLs. */
+/** Batch-resolves media references (`media:<uuid>` or legacy URLs) with 16ms request coalescing. */
 export async function resolveMediaUrls(
   refs: string[],
 ): Promise<Record<string, string | null>> {
-  if (refs.length === 0) return {};
-  try {
-    const res = await fetch(`${MEDIA_BASE}/api/v1/media/resolve`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ids: refs }),
-    });
-    if (!res.ok) return {};
-    const data: MediaResolveResponse = await res.json();
-    return data.items ?? {};
-  } catch {
-    // media-service unavailable → callers render fallbacks.
-    return {};
+  const uniqueRefs = [...new Set(refs.filter(Boolean))];
+  if (uniqueRefs.length === 0) return {};
+
+  const missing = uniqueRefs.filter(
+    (ref) =>
+      !mediaCache.has(ref) &&
+      (ref.startsWith("media:") || /^[0-9a-f-]{36}$/i.test(ref)),
+  );
+
+  if (missing.length > 0) {
+    for (const ref of missing) pendingIds.add(ref);
+    await scheduleBatchFlush();
   }
+
+  const result: Record<string, string | null> = {};
+  for (const ref of uniqueRefs) {
+    if (mediaCache.has(ref)) {
+      result[ref] = mediaCache.get(ref) ?? null;
+    }
+  }
+  return result;
 }

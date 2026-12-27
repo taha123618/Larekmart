@@ -3,6 +3,7 @@
  * agent queues, SLA policies, escalations, and resolution analytics.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   Ticket,
   TicketMessage,
@@ -16,9 +17,8 @@ import type {
 } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-const SUPPORT_BASE = `${API_BASE}/api/v1/support`;
-const ADMIN_SUPPORT_BASE = `${API_BASE}/api/v1/admin/support`;
+const SUPPORT_BASE = `${getApiGatewayUrl()}/api/v1/support`;
+const ADMIN_SUPPORT_BASE = `${getApiGatewayUrl()}/api/v1/admin/support`;
 
 function getHeaders(authToken?: string | null): Record<string, string> {
   const headers: Record<string, string> = {
@@ -70,7 +70,7 @@ export async function fetchAdminTickets(
   const qs = params.toString();
   const url = `${SUPPORT_BASE}/tickets${qs ? `?${qs}` : ""}`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: "GET",
     headers: getHeaders(authToken),
     cache: "no-store",
@@ -97,7 +97,7 @@ export async function fetchTicketById(
   id: string,
   authToken?: string | null,
 ): Promise<Ticket> {
-  const res = await fetch(`${SUPPORT_BASE}/tickets/${id}`, {
+  const res = await fetchWithTimeout(`${SUPPORT_BASE}/tickets/${id}`, {
     method: "GET",
     headers: getHeaders(authToken),
     cache: "no-store",
@@ -122,11 +122,14 @@ export async function assignTicket(
   input: AssignTicketInput,
   authToken?: string | null,
 ): Promise<{ ticket: Ticket; assignment: Record<string, unknown> }> {
-  const res = await fetch(`${ADMIN_SUPPORT_BASE}/tickets/${id}/assign`, {
-    method: "POST",
-    headers: getHeaders(authToken),
-    body: JSON.stringify(input),
-  });
+  const res = await fetchWithTimeout(
+    `${ADMIN_SUPPORT_BASE}/tickets/${id}/assign`,
+    {
+      method: "POST",
+      headers: getHeaders(authToken),
+      body: JSON.stringify(input),
+    },
+  );
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -147,11 +150,14 @@ export async function escalateTicket(
   input: EscalateTicketInput,
   authToken?: string | null,
 ): Promise<Ticket> {
-  const res = await fetch(`${ADMIN_SUPPORT_BASE}/tickets/${id}/escalate`, {
-    method: "POST",
-    headers: getHeaders(authToken),
-    body: JSON.stringify(input),
-  });
+  const res = await fetchWithTimeout(
+    `${ADMIN_SUPPORT_BASE}/tickets/${id}/escalate`,
+    {
+      method: "POST",
+      headers: getHeaders(authToken),
+      body: JSON.stringify(input),
+    },
+  );
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -172,7 +178,7 @@ export async function postTicketMessage(
   input: AddTicketMessageInput,
   authToken?: string | null,
 ): Promise<TicketMessage> {
-  const res = await fetch(`${SUPPORT_BASE}/tickets/${id}/messages`, {
+  const res = await fetchWithTimeout(`${SUPPORT_BASE}/tickets/${id}/messages`, {
     method: "POST",
     headers: getHeaders(authToken),
     body: JSON.stringify(input),
@@ -197,7 +203,7 @@ export async function updateTicketStatus(
   status: TicketStatus,
   authToken?: string | null,
 ): Promise<Ticket> {
-  const res = await fetch(`${SUPPORT_BASE}/tickets/${id}`, {
+  const res = await fetchWithTimeout(`${SUPPORT_BASE}/tickets/${id}`, {
     method: "PATCH",
     headers: getHeaders(authToken),
     body: JSON.stringify({ status }),
@@ -220,7 +226,7 @@ export async function updateTicketStatus(
 export async function fetchSupportAnalytics(
   authToken?: string | null,
 ): Promise<SupportAnalytics> {
-  const res = await fetch(`${ADMIN_SUPPORT_BASE}/analytics`, {
+  const res = await fetchWithTimeout(`${ADMIN_SUPPORT_BASE}/analytics`, {
     method: "GET",
     headers: getHeaders(authToken),
     cache: "no-store",
@@ -243,7 +249,7 @@ export async function fetchSupportAnalytics(
 export async function fetchSlaPolicies(
   authToken?: string | null,
 ): Promise<TicketSlaPolicy[]> {
-  const res = await fetch(`${ADMIN_SUPPORT_BASE}/sla-policies`, {
+  const res = await fetchWithTimeout(`${ADMIN_SUPPORT_BASE}/sla-policies`, {
     method: "GET",
     headers: getHeaders(authToken),
     cache: "no-store",
@@ -266,7 +272,7 @@ export async function fetchSlaPolicies(
 export async function fetchSupportCategories(
   authToken?: string | null,
 ): Promise<TicketCategory[]> {
-  const res = await fetch(`${SUPPORT_BASE}/categories`, {
+  const res = await fetchWithTimeout(`${SUPPORT_BASE}/categories`, {
     method: "GET",
     headers: getHeaders(authToken),
     cache: "no-store",
@@ -301,24 +307,72 @@ export interface AiSupportMetrics {
   averageConfidence: number;
   intentBreakdown: Record<string, number>;
   recentInquiries: AiSupportInquiryRecord[];
+  providerBreakdown?: Record<string, number>;
+  totalTokens?: number;
+  estimatedCostUsd?: number;
+}
+
+export interface AiSupportMlopsStatus {
+  service: string;
+  modelVersion: string;
+  driftStatus: string;
+  totalInferences: number;
+  averageLatencyMs: number;
+  baselineConfidence: number;
+  activeProviders?: string[];
+  promptVersion?: string;
+  totalTokens?: number;
+  estimatedCostUsd?: number;
+  cacheHits?: number;
 }
 
 /**
- * Fetch AI support performance metrics and recent inquiries
+ * Fetch AI support performance metrics and recent inquiries.
+ * Served from the admin-only telemetry controller behind admin JWT auth.
  */
 export async function fetchAiSupportMetrics(
   authToken?: string | null,
 ): Promise<AiSupportMetrics> {
-  const res = await fetch(`${API_BASE}/api/v1/support/ai/metrics`, {
-    method: "GET",
-    headers: getHeaders(authToken),
-    cache: "no-store",
-  });
+  const res = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/admin/support/ai/metrics`,
+    {
+      method: "GET",
+      headers: getHeaders(authToken),
+      cache: "no-store",
+    },
+  );
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(
       err.message || `Failed to fetch AI support metrics (HTTP ${res.status})`,
+    );
+  }
+
+  const json = await res.json();
+  return json.data;
+}
+
+/**
+ * Fetch AI support MLOps status (model version, drift, latency, providers)
+ */
+export async function fetchAiSupportMlopsStatus(
+  authToken?: string | null,
+): Promise<AiSupportMlopsStatus> {
+  const res = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/admin/support/ai/mlops/status`,
+    {
+      method: "GET",
+      headers: getHeaders(authToken),
+      cache: "no-store",
+    },
+  );
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(
+      err.message ||
+        `Failed to fetch AI support MLOps status (HTTP ${res.status})`,
     );
   }
 
@@ -339,12 +393,20 @@ export async function sendAiSupportTestQuery(
   sources: string[];
   suggestedAction?: string;
   canEscalate: boolean;
+  provider?: string;
+  model?: string;
+  cached?: boolean;
+  degraded?: boolean;
+  promptVersion?: string;
 }> {
-  const res = await fetch(`${API_BASE}/api/v1/support/ai/chat`, {
-    method: "POST",
-    headers: getHeaders(authToken),
-    body: JSON.stringify({ message }),
-  });
+  const res = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/support/ai/chat`,
+    {
+      method: "POST",
+      headers: getHeaders(authToken),
+      body: JSON.stringify({ message }),
+    },
+  );
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));

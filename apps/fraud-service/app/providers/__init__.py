@@ -1,4 +1,3 @@
-from app.core.config import get_settings
 from app.providers.base import BaseRiskProvider, ProviderRiskResult
 from app.providers.mock_provider import MockExternalRiskProvider
 

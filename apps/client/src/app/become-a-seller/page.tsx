@@ -467,8 +467,7 @@ export default function BecomeASellerPage() {
             <div className="flex flex-col sm:flex-row gap-3">
               <a
                 href={
-                  process.env.NEXT_PUBLIC_SELLER_URL ||
-                  "http://localhost:3004"
+                  process.env.NEXT_PUBLIC_SELLER_URL || "http://localhost:3004"
                 }
                 className="flex-1 text-center py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/20"
               >
@@ -556,7 +555,10 @@ export default function BecomeASellerPage() {
                         Authoritative Seller Privilege Verified
                       </h3>
                       <p className="mt-1 text-xs text-emerald-700/90 dark:text-emerald-400/90">
-                        Your account has active seller credentials. Marketplace storefront management, product catalog, inventory, orders, and payouts are managed in the dedicated Seller Central Dashboard.
+                        Your account has active seller credentials. Marketplace
+                        storefront management, product catalog, inventory,
+                        orders, and payouts are managed in the dedicated Seller
+                        Central Dashboard.
                       </p>
                     </div>
                   </div>
@@ -582,7 +584,10 @@ export default function BecomeASellerPage() {
                         Become a Marketplace Seller
                       </h3>
                       <p className="mt-1 text-xs text-blue-700/90 dark:text-blue-400/90">
-                        Join thousands of successful merchants selling on LarekMart. Start your 4-step KYB verification and storefront setup on the dedicated Seller Central onboarding portal.
+                        Join thousands of successful merchants selling on
+                        LarekMart. Start your 4-step KYB verification and
+                        storefront setup on the dedicated Seller Central
+                        onboarding portal.
                       </p>
                     </div>
                   </div>

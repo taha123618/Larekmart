@@ -69,3 +69,9 @@ pnpm --filter api-gateway check-types   # Typecheck
 pnpm --filter api-gateway test          # Unit, auth, resilience, security & integration tests
 pnpm --filter api-gateway build         # Production build
 ```
+
+## Hyperscale & Topology Notes
+
+- Gateway Redis keys use the versioned `REDIS_KEY_PREFIX` (`gateway:v1:` by default).
+- Cell routing: `CELLS_ENABLED`, `CELL_ID`, `CELL_ROUTING_TABLE`, `CELL_ROUTING_TABLE_PATH`. Regional routing: `REGIONS_ENABLED`, `REGION_ID`, `REGION_ROUTING_TABLE`, `REGION_ROUTING_TABLE_PATH`.
+- `x-cell-id` and `x-region` are trust-boundary headers: strip any client-supplied values on ingress and inject them only from trusted routing configuration. See `docs/CELL-ARCHITECTURE.md`, `docs/MULTI-REGION-DR.md`, and `docs/API.md`.

@@ -1,12 +1,14 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-namespace: larekmart
+# Resources declare explicit metadata.namespace (`larekmart` or `kafka` for Strimzi)
+# so Kustomize does not overwrite Strimzi's `kafka` namespace.
 
 resources:
   - namespace.yaml
   - configmaps/common-config.yaml
   - configmaps/redis-cluster-config.yaml
+  - configmaps/workload-connection-budgets.yaml
   - secrets/secret-templates.yaml
   - secrets/secret-store.yaml
   - secrets/external-secrets.yaml
@@ -45,6 +47,9 @@ resources:
   - workers/email-service.yaml
   - autoscaling/hpa.yaml
   - autoscaling/keda-scaledobjects.yaml
+  - autoscaling/karpenter-nodepool.yaml
+  - autoscaling/prometheus-adapter.yaml
+  - observability/slo-prometheus-rules.yaml
   - pdb/pod-disruption-budgets.yaml
   - rbac/service-accounts.yaml
   - security/kyverno-policies.yaml
@@ -54,10 +59,61 @@ resources:
   - mlops/mlflow-server.yaml
   - mlops/retraining-cronjobs.yaml
   - messaging/kafka-cluster.yaml
+  - messaging/kafka-topics.yaml
   - messaging/schema-registry.yaml
   - messaging/debezium-cdc.yaml
+  - data/postgres-primary.yaml
+  - data/redis-master.yaml
+  - data/redis-state.yaml
+  - data/redis-cluster.yaml
+  - data/opensearch.yaml
+  - data/minio.yaml
+  - data/clickhouse.yaml
+  - data/pgbouncer.yaml
+  - data/pgbouncer-read.yaml
+  - data/postgres-read-replica.yaml
+  - data/partition-maintenance-cronjob.yaml
+  - data/privacy-retention-cronjob.yaml
+  - data/mongodb-sharded.yaml
+  - data/mongodb-sharding-init.yaml
+  - data/metrics-exporters.yaml
 
 labels:
   - pairs:
       app.kubernetes.io/part-of: larekmart
       app.kubernetes.io/managed-by: kustomize
+
+patches:
+  # Zero-trust least privilege: disable Kubernetes API token automounting on all workloads by default
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: add
+        path: /spec/template/spec/automountServiceAccountToken
+        value: false
+  - target:
+      kind: StatefulSet
+    patch: |-
+      - op: add
+        path: /spec/template/spec/automountServiceAccountToken
+        value: false
+  - target:
+      kind: Job
+    patch: |-
+      - op: add
+        path: /spec/template/spec/automountServiceAccountToken
+        value: false
+  - target:
+      kind: CronJob
+    patch: |-
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/automountServiceAccountToken
+        value: false
+  # Documented exception: prometheus-adapter requires the mounted SA token to query the API server
+  - target:
+      kind: Deployment
+      name: prometheus-adapter
+    patch: |-
+      - op: add
+        path: /spec/template/spec/automountServiceAccountToken
+        value: true

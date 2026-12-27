@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/taha123618/Larekmart/apps/analytic-service/internal/models"
 	"github.com/taha123618/Larekmart/apps/analytic-service/internal/observability"
+	"github.com/taha123618/Larekmart/apps/analytic-service/internal/privacy"
 	"github.com/taha123618/Larekmart/apps/analytic-service/migrations"
 )
 
@@ -91,9 +92,13 @@ func (db *Database) CopyFromEvents(ctx context.Context, events []models.Buffered
 		return 0, nil
 	}
 
+	// Defense in depth: pseudonymize identifiers and strip PII again at the
+	// persistence boundary so no caller can write raw personal data.
+	pseudo := privacy.DefaultPseudonymizer()
+
 	rows := make([][]interface{}, len(events))
 	for i, e := range events {
-		metaBytes, err := json.Marshal(e.Metadata)
+		metaBytes, err := json.Marshal(pseudo.SanitizePayload(e.Metadata))
 		if err != nil {
 			metaBytes = []byte("{}")
 		}
@@ -105,9 +110,16 @@ func (db *Database) CopyFromEvents(ctx context.Context, events []models.Buffered
 			amountVal = 0.0
 		}
 
+		var uidVal interface{}
+		if e.UserID != nil {
+			if pseudonymized := pseudo.Pseudonymize(*e.UserID); pseudonymized != "" {
+				uidVal = pseudonymized
+			}
+		}
+
 		rows[i] = []interface{}{
 			e.EventType,
-			e.UserID,
+			uidVal,
 			amountVal,
 			metaBytes,
 			e.CreatedAt,
@@ -125,6 +137,33 @@ func (db *Database) CopyFromEvents(ctx context.Context, events []models.Buffered
 	}
 
 	return count, nil
+}
+
+// AnonymizeUserEvents scrubs stored analytics rows for the supplied identifiers
+// (pseudonymized tokens and legacy raw IDs). Uses a parameterized query so
+// identifiers are never interpolated into SQL.
+func (db *Database) AnonymizeUserEvents(ctx context.Context, identifiers []string) error {
+	if db == nil || db.Pool == nil {
+		return fmt.Errorf("database pool is not initialized")
+	}
+	sanitized := sanitizeIdentifiers(identifiers)
+	if len(sanitized) == 0 {
+		return nil
+	}
+
+	_, err := db.Pool.Exec(ctx, `
+		UPDATE analytics_events
+		SET user_id = $1, metadata = '{}'::jsonb
+		WHERE user_id = ANY($2)
+	`, AnonymizedUserID, sanitized)
+	if err != nil {
+		return fmt.Errorf("failed to anonymize analytics events: %w", err)
+	}
+
+	log.Info("Anonymized PostgreSQL analytics rows for erased user", map[string]interface{}{
+		"identifierCount": len(sanitized),
+	})
+	return nil
 }
 
 // IncrementDailySummary updates daily metric counters atomically.

@@ -10,13 +10,18 @@ import {
   updateReturnPickupStatus,
 } from "../services/shipping-operations.service.js";
 
-export const shippingOperationsRouter = new Router({ prefix: "/api/v1/shipping" });
+export const shippingOperationsRouter = new Router({
+  prefix: "/api/v1/shipping",
+});
 
 shippingOperationsRouter.post("/shipments/:id/attempts", async (ctx) => {
   const parsed = DeliveryAttemptSchema.safeParse(ctx.request.body ?? {});
   if (!parsed.success) {
     ctx.status = 400;
-    ctx.body = { message: "Invalid delivery attempt payload", issues: parsed.error.issues };
+    ctx.body = {
+      message: "Invalid delivery attempt payload",
+      issues: parsed.error.issues,
+    };
     return;
   }
   const attempt = recordDeliveryAttempt(ctx.params.id!, parsed.data);
@@ -36,7 +41,10 @@ shippingOperationsRouter.post("/return-pickups", async (ctx) => {
   const parsed = ReturnPickupSchema.safeParse(ctx.request.body ?? {});
   if (!parsed.success) {
     ctx.status = 400;
-    ctx.body = { message: "Invalid return pickup payload", issues: parsed.error.issues };
+    ctx.body = {
+      message: "Invalid return pickup payload",
+      issues: parsed.error.issues,
+    };
     return;
   }
   const pickup = scheduleReturnPickup(parsed.data);
@@ -48,7 +56,10 @@ shippingOperationsRouter.patch("/return-pickups/:id", async (ctx) => {
   const parsed = ReturnPickupStatusSchema.safeParse(ctx.request.body ?? {});
   if (!parsed.success) {
     ctx.status = 400;
-    ctx.body = { message: "Invalid status payload", issues: parsed.error.issues };
+    ctx.body = {
+      message: "Invalid status payload",
+      issues: parsed.error.issues,
+    };
     return;
   }
   try {
@@ -56,6 +67,8 @@ shippingOperationsRouter.patch("/return-pickups/:id", async (ctx) => {
     ctx.body = { pickup };
   } catch (err: unknown) {
     ctx.status = 404;
-    ctx.body = { message: err instanceof Error ? err.message : "Pickup not found" };
+    ctx.body = {
+      message: err instanceof Error ? err.message : "Pickup not found",
+    };
   }
 });

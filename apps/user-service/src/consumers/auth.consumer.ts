@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { userRepository } from "../repositories/user.repository.js";
 import { profileRepository } from "../repositories/profile.repository.js";
 import { idempotencyRepository } from "../repositories/idempotency.repository.js";
@@ -8,7 +9,14 @@ export async function handleAuthUserCreated(payload: any): Promise<void> {
     if (!payload) return;
     const target = payload.value !== undefined ? payload.value : payload;
 
-    const eventId = target.eventId || target.id || `evt_${Date.now()}`;
+    const eventId =
+      target.eventId ||
+      target.id ||
+      `evt_${crypto
+        .createHash("sha256")
+        .update(JSON.stringify(target))
+        .digest("hex")
+        .slice(0, 24)}`;
     const eventType = target.eventType || "user.created";
 
     // Idempotency check
@@ -91,6 +99,7 @@ export async function handleAuthUserCreated(payload: any): Promise<void> {
     logger.error("Error handling user creation Kafka event in user-service", {
       error: String(error),
     });
+    throw error;
   }
 }
 
@@ -115,5 +124,6 @@ export async function handleSellerPrivilegeGranted(
     logger.error("Error updating seller privilege from event in user-service", {
       error: String(error),
     });
+    throw error;
   }
 }

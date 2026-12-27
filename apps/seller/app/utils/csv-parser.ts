@@ -4,7 +4,12 @@
 
 export interface ParseResult<T> {
   data: T[];
-  errors: Array<{ row: number; field: string; message: string; rawValue?: string }>;
+  errors: Array<{
+    row: number;
+    field: string;
+    message: string;
+    rawValue?: string;
+  }>;
   totalRows: number;
   validRows: number;
 }
@@ -84,7 +89,18 @@ export function parseAndValidateCsv<T extends Record<string, unknown>>(
   const rows = parseCsvText(csvText);
   const firstRow = rows[0];
   if (!firstRow || rows.length < 2) {
-    return { data: [], errors: [{ row: 1, field: "header", message: "CSV file must contain a header and at least one data row" }], totalRows: 0, validRows: 0 };
+    return {
+      data: [],
+      errors: [
+        {
+          row: 1,
+          field: "header",
+          message: "CSV file must contain a header and at least one data row",
+        },
+      ],
+      totalRows: 0,
+      validRows: 0,
+    };
   }
 
   const headerRow = firstRow.map((h) => h.toLowerCase().trim());
@@ -124,7 +140,10 @@ export function parseAndValidateCsv<T extends Record<string, unknown>>(
     for (const rule of rules) {
       const fieldKey = String(rule.field).toLowerCase();
       const colIdx = headerMap[fieldKey];
-      const val = colIdx !== undefined && colIdx < rowCells.length ? (rowCells[colIdx] ?? "") : "";
+      const val =
+        colIdx !== undefined && colIdx < rowCells.length
+          ? (rowCells[colIdx] ?? "")
+          : "";
       rawObj[String(rule.field)] = val;
     }
 
@@ -162,7 +181,8 @@ export function parseAndValidateCsv<T extends Record<string, unknown>>(
         try {
           rowObj[String(rule.field)] = rule.transform(val);
         } catch (tErr: unknown) {
-          const errMsg = tErr instanceof Error ? tErr.message : "transformation failed";
+          const errMsg =
+            tErr instanceof Error ? tErr.message : "transformation failed";
           errors.push({
             row: r + 1,
             field: String(rule.field),

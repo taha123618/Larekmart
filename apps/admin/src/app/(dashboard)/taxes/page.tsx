@@ -735,117 +735,129 @@ export default function TaxesAdminDashboardPage() {
                     <TableHead className="min-w-[160px] text-xs font-semibold">
                       Jurisdiction
                     </TableHead>
-                    <TableHead className="min-w-[140px] text-xs font-semibold">Category</TableHead>
-                    <TableHead className="min-w-[90px] text-xs font-semibold">Rate (%)</TableHead>
-                    <TableHead className="min-w-[100px] text-xs font-semibold">Tax Type</TableHead>
-                    <TableHead className="min-w-[80px] text-xs font-semibold">Priority</TableHead>
-                    <TableHead className="min-w-[90px] text-xs font-semibold">Version</TableHead>
-                    <TableHead className="min-w-[90px] text-xs font-semibold">Status</TableHead>
+                    <TableHead className="min-w-[140px] text-xs font-semibold">
+                      Category
+                    </TableHead>
+                    <TableHead className="min-w-[90px] text-xs font-semibold">
+                      Rate (%)
+                    </TableHead>
+                    <TableHead className="min-w-[100px] text-xs font-semibold">
+                      Tax Type
+                    </TableHead>
+                    <TableHead className="min-w-[80px] text-xs font-semibold">
+                      Priority
+                    </TableHead>
+                    <TableHead className="min-w-[90px] text-xs font-semibold">
+                      Version
+                    </TableHead>
+                    <TableHead className="min-w-[90px] text-xs font-semibold">
+                      Status
+                    </TableHead>
                     <TableHead className="min-w-[100px] text-xs font-semibold text-right">
                       Actions
                     </TableHead>
                   </TableRow>
                 </TableHeader>
-              <TableBody>
-                {isRulesLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={8} className="text-center py-8">
-                      <Loader2 className="w-5 h-5 animate-spin mx-auto text-indigo-600" />
-                    </TableCell>
-                  </TableRow>
-                ) : filteredRules.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={8}
-                      className="text-center py-8 text-xs text-slate-500"
-                    >
-                      No tax rules found matching criteria.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filteredRules.map((rule) => {
-                    const ratePercentage = (
-                      parseFloat(rule.rate) * 100
-                    ).toFixed(2);
-                    return (
-                      <TableRow key={rule.id}>
-                        <TableCell className="font-semibold text-xs text-slate-900 dark:text-white">
-                          {rule.jurisdictionName ?? rule.jurisdictionId}
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          <Badge
-                            variant="outline"
-                            className="font-mono text-[10px]"
-                          >
-                            {rule.categoryName ?? rule.categoryId}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                          {ratePercentage}%
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          {rule.isInclusive ? (
-                            <Badge className="bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800 text-[10px]">
-                              Inclusive (VAT)
-                            </Badge>
-                          ) : (
-                            <Badge className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px]">
-                              Exclusive (Sales Tax)
-                            </Badge>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-xs font-medium text-slate-500">
-                          Priority {rule.priority}
-                        </TableCell>
-                        <TableCell className="text-xs font-mono text-slate-500">
-                          {rule.version}
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          {rule.isActive ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                              <CheckCircle2 className="w-3 h-3" />
-                              Active
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
-                              <AlertCircle className="w-3 h-3" />
-                              Inactive
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {rule.isActive ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() =>
-                                deactivateRuleMutation.mutate(rule.id)
-                              }
-                              disabled={deactivateRuleMutation.isPending}
-                              className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 h-7 text-xs font-semibold px-2"
+                <TableBody>
+                  {isRulesLoading ? (
+                    <TableRow>
+                      <TableCell colSpan={8} className="text-center py-8">
+                        <Loader2 className="w-5 h-5 animate-spin mx-auto text-indigo-600" />
+                      </TableCell>
+                    </TableRow>
+                  ) : filteredRules.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={8}
+                        className="text-center py-8 text-xs text-slate-500"
+                      >
+                        No tax rules found matching criteria.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    filteredRules.map((rule) => {
+                      const ratePercentage = (
+                        parseFloat(rule.rate) * 100
+                      ).toFixed(2);
+                      return (
+                        <TableRow key={rule.id}>
+                          <TableCell className="font-semibold text-xs text-slate-900 dark:text-white">
+                            {rule.jurisdictionName ?? rule.jurisdictionId}
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            <Badge
+                              variant="outline"
+                              className="font-mono text-[10px]"
                             >
-                              Deactivate
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() =>
-                                activateRuleMutation.mutate(rule.id)
-                              }
-                              disabled={activateRuleMutation.isPending}
-                              className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 h-7 text-xs font-semibold px-2"
-                            >
-                              Activate
-                            </Button>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
+                              {rule.categoryName ?? rule.categoryId}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                            {ratePercentage}%
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {rule.isInclusive ? (
+                              <Badge className="bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800 text-[10px]">
+                                Inclusive (VAT)
+                              </Badge>
+                            ) : (
+                              <Badge className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px]">
+                                Exclusive (Sales Tax)
+                              </Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-xs font-medium text-slate-500">
+                            Priority {rule.priority}
+                          </TableCell>
+                          <TableCell className="text-xs font-mono text-slate-500">
+                            {rule.version}
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {rule.isActive ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                <CheckCircle2 className="w-3 h-3" />
+                                Active
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
+                                <AlertCircle className="w-3 h-3" />
+                                Inactive
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {rule.isActive ? (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                  deactivateRuleMutation.mutate(rule.id)
+                                }
+                                disabled={deactivateRuleMutation.isPending}
+                                className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 h-7 text-xs font-semibold px-2"
+                              >
+                                Deactivate
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                  activateRuleMutation.mutate(rule.id)
+                                }
+                                disabled={activateRuleMutation.isPending}
+                                className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 h-7 text-xs font-semibold px-2"
+                              >
+                                Activate
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
             </div>
           </div>
         </div>
@@ -963,59 +975,67 @@ export default function TaxesAdminDashboardPage() {
               <Table>
                 <TableHeader>
                   <TableRow className="bg-muted/40">
-                    <TableHead className="min-w-[90px] text-xs font-semibold">Country</TableHead>
+                    <TableHead className="min-w-[90px] text-xs font-semibold">
+                      Country
+                    </TableHead>
                     <TableHead className="min-w-[120px] text-xs font-semibold">
                       Region/State
                     </TableHead>
                     <TableHead className="min-w-[130px] text-xs font-semibold">
                       Municipality
                     </TableHead>
-                    <TableHead className="min-w-[100px] text-xs font-semibold">Code</TableHead>
-                    <TableHead className="min-w-[160px] text-xs font-semibold">Name</TableHead>
-                    <TableHead className="min-w-[90px] text-xs font-semibold">Status</TableHead>
+                    <TableHead className="min-w-[100px] text-xs font-semibold">
+                      Code
+                    </TableHead>
+                    <TableHead className="min-w-[160px] text-xs font-semibold">
+                      Name
+                    </TableHead>
+                    <TableHead className="min-w-[90px] text-xs font-semibold">
+                      Status
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
-              <TableBody>
-                {isJurLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8">
-                      <Loader2 className="w-5 h-5 animate-spin mx-auto text-indigo-600" />
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  (jurisdictions ?? []).map((j) => (
-                    <TableRow key={j.id}>
-                      <TableCell className="font-bold text-xs">
-                        {j.countryCode}
-                      </TableCell>
-                      <TableCell className="text-xs text-slate-500">
-                        {j.regionCode ?? "—"}
-                      </TableCell>
-                      <TableCell className="text-xs text-slate-500">
-                        {j.municipality ?? "—"}
-                      </TableCell>
-                      <TableCell className="text-xs font-mono text-indigo-600 dark:text-indigo-400">
-                        {j.jurisdictionCode}
-                      </TableCell>
-                      <TableCell className="text-xs font-semibold">
-                        {j.name}
-                      </TableCell>
-                      <TableCell className="text-xs">
-                        {j.isActive ? (
-                          <span className="text-emerald-600 text-[11px] font-bold">
-                            Active
-                          </span>
-                        ) : (
-                          <span className="text-slate-400 text-[11px]">
-                            Inactive
-                          </span>
-                        )}
+                <TableBody>
+                  {isJurLoading ? (
+                    <TableRow>
+                      <TableCell colSpan={6} className="text-center py-8">
+                        <Loader2 className="w-5 h-5 animate-spin mx-auto text-indigo-600" />
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                  ) : (
+                    (jurisdictions ?? []).map((j) => (
+                      <TableRow key={j.id}>
+                        <TableCell className="font-bold text-xs">
+                          {j.countryCode}
+                        </TableCell>
+                        <TableCell className="text-xs text-slate-500">
+                          {j.regionCode ?? "—"}
+                        </TableCell>
+                        <TableCell className="text-xs text-slate-500">
+                          {j.municipality ?? "—"}
+                        </TableCell>
+                        <TableCell className="text-xs font-mono text-indigo-600 dark:text-indigo-400">
+                          {j.jurisdictionCode}
+                        </TableCell>
+                        <TableCell className="text-xs font-semibold">
+                          {j.name}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {j.isActive ? (
+                            <span className="text-emerald-600 text-[11px] font-bold">
+                              Active
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">
+                              Inactive
+                            </span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
             </div>
           </div>
         </div>
@@ -1109,48 +1129,52 @@ export default function TaxesAdminDashboardPage() {
                     <TableHead className="min-w-[140px] text-xs font-semibold">
                       Category Code
                     </TableHead>
-                    <TableHead className="min-w-[180px] text-xs font-semibold">Name</TableHead>
+                    <TableHead className="min-w-[180px] text-xs font-semibold">
+                      Name
+                    </TableHead>
                     <TableHead className="min-w-[200px] text-xs font-semibold">
                       Description
                     </TableHead>
-                    <TableHead className="min-w-[90px] text-xs font-semibold">Status</TableHead>
+                    <TableHead className="min-w-[90px] text-xs font-semibold">
+                      Status
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
-              <TableBody>
-                {isCatLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={4} className="text-center py-8">
-                      <Loader2 className="w-5 h-5 animate-spin mx-auto text-indigo-600" />
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  (categories ?? []).map((c) => (
-                    <TableRow key={c.id}>
-                      <TableCell className="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                        {c.code}
-                      </TableCell>
-                      <TableCell className="text-xs font-semibold">
-                        {c.name}
-                      </TableCell>
-                      <TableCell className="text-xs text-slate-500">
-                        {c.description ?? "—"}
-                      </TableCell>
-                      <TableCell className="text-xs">
-                        {c.isActive ? (
-                          <span className="text-emerald-600 text-[11px] font-bold">
-                            Active
-                          </span>
-                        ) : (
-                          <span className="text-slate-400 text-[11px]">
-                            Inactive
-                          </span>
-                        )}
+                <TableBody>
+                  {isCatLoading ? (
+                    <TableRow>
+                      <TableCell colSpan={4} className="text-center py-8">
+                        <Loader2 className="w-5 h-5 animate-spin mx-auto text-indigo-600" />
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                  ) : (
+                    (categories ?? []).map((c) => (
+                      <TableRow key={c.id}>
+                        <TableCell className="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                          {c.code}
+                        </TableCell>
+                        <TableCell className="text-xs font-semibold">
+                          {c.name}
+                        </TableCell>
+                        <TableCell className="text-xs text-slate-500">
+                          {c.description ?? "—"}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {c.isActive ? (
+                            <span className="text-emerald-600 text-[11px] font-bold">
+                              Active
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">
+                              Inactive
+                            </span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
             </div>
           </div>
         </div>
@@ -1260,65 +1284,69 @@ export default function TaxesAdminDashboardPage() {
                     <TableHead className="min-w-[160px] text-xs font-semibold">
                       Certificate
                     </TableHead>
-                    <TableHead className="min-w-[120px] text-xs font-semibold">Type</TableHead>
+                    <TableHead className="min-w-[120px] text-xs font-semibold">
+                      Type
+                    </TableHead>
                     <TableHead className="min-w-[140px] text-xs font-semibold">
                       Customer ID
                     </TableHead>
                     <TableHead className="min-w-[120px] text-xs font-semibold">
                       Valid From
                     </TableHead>
-                    <TableHead className="min-w-[90px] text-xs font-semibold">Status</TableHead>
+                    <TableHead className="min-w-[90px] text-xs font-semibold">
+                      Status
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
-              <TableBody>
-                {isExemptLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center py-8">
-                      <Loader2 className="w-5 h-5 animate-spin mx-auto text-indigo-600" />
-                    </TableCell>
-                  </TableRow>
-                ) : (exemptions ?? []).length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={5}
-                      className="text-center py-8 text-xs text-slate-500"
-                    >
-                      No customer exemptions on record.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  (exemptions ?? []).map((ex) => (
-                    <TableRow key={ex.id}>
-                      <TableCell className="font-mono text-xs font-bold text-slate-900 dark:text-white">
-                        {ex.exemptionCertificate}
-                      </TableCell>
-                      <TableCell className="text-xs">
-                        <Badge className="bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800 text-[10px] capitalize">
-                          {ex.exemptionType}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-xs font-mono text-slate-500">
-                        {ex.customerId ?? "Global Certificate"}
-                      </TableCell>
-                      <TableCell className="text-xs text-slate-500">
-                        {new Date(ex.validFrom).toLocaleDateString()}
-                      </TableCell>
-                      <TableCell className="text-xs">
-                        {ex.isActive ? (
-                          <span className="text-emerald-600 text-[11px] font-bold">
-                            Active
-                          </span>
-                        ) : (
-                          <span className="text-slate-400 text-[11px]">
-                            Expired
-                          </span>
-                        )}
+                <TableBody>
+                  {isExemptLoading ? (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-center py-8">
+                        <Loader2 className="w-5 h-5 animate-spin mx-auto text-indigo-600" />
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                  ) : (exemptions ?? []).length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={5}
+                        className="text-center py-8 text-xs text-slate-500"
+                      >
+                        No customer exemptions on record.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    (exemptions ?? []).map((ex) => (
+                      <TableRow key={ex.id}>
+                        <TableCell className="font-mono text-xs font-bold text-slate-900 dark:text-white">
+                          {ex.exemptionCertificate}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          <Badge className="bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800 text-[10px] capitalize">
+                            {ex.exemptionType}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-xs font-mono text-slate-500">
+                          {ex.customerId ?? "Global Certificate"}
+                        </TableCell>
+                        <TableCell className="text-xs text-slate-500">
+                          {new Date(ex.validFrom).toLocaleDateString()}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {ex.isActive ? (
+                            <span className="text-emerald-600 text-[11px] font-bold">
+                              Active
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">
+                              Expired
+                            </span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
             </div>
           </div>
         </div>
@@ -1345,74 +1373,84 @@ export default function TaxesAdminDashboardPage() {
                     <TableHead className="min-w-[130px] text-xs font-semibold">
                       Calculation ID
                     </TableHead>
-                    <TableHead className="min-w-[120px] text-xs font-semibold">Reference</TableHead>
-                    <TableHead className="min-w-[90px] text-xs font-semibold">Type</TableHead>
-                    <TableHead className="min-w-[100px] text-xs font-semibold">Subtotal</TableHead>
-                    <TableHead className="min-w-[100px] text-xs font-semibold">Tax Total</TableHead>
+                    <TableHead className="min-w-[120px] text-xs font-semibold">
+                      Reference
+                    </TableHead>
+                    <TableHead className="min-w-[90px] text-xs font-semibold">
+                      Type
+                    </TableHead>
+                    <TableHead className="min-w-[100px] text-xs font-semibold">
+                      Subtotal
+                    </TableHead>
+                    <TableHead className="min-w-[100px] text-xs font-semibold">
+                      Tax Total
+                    </TableHead>
                     <TableHead className="min-w-[100px] text-xs font-semibold">
                       Grand Total
                     </TableHead>
                     <TableHead className="min-w-[110px] text-xs font-semibold">
                       Rule Version
                     </TableHead>
-                    <TableHead className="min-w-[140px] text-xs font-semibold">Timestamp</TableHead>
+                    <TableHead className="min-w-[140px] text-xs font-semibold">
+                      Timestamp
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
-              <TableBody>
-                {isCalcLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={8} className="text-center py-8">
-                      <Loader2 className="w-5 h-5 animate-spin mx-auto text-indigo-600" />
-                    </TableCell>
-                  </TableRow>
-                ) : (calculations ?? []).length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={8}
-                      className="text-center py-8 text-xs text-slate-500"
-                    >
-                      No tax calculations recorded yet.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  (calculations ?? []).map((calc) => (
-                    <TableRow key={calc.id}>
-                      <TableCell className="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                        {calc.id.slice(0, 12)}...
-                      </TableCell>
-                      <TableCell className="text-xs font-mono text-slate-600 dark:text-slate-300">
-                        {calc.referenceId ?? "—"}
-                      </TableCell>
-                      <TableCell className="text-xs">
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] uppercase font-mono"
-                        >
-                          {calc.referenceType}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-xs font-medium">
-                        ${calc.subtotal}
-                      </TableCell>
-                      <TableCell className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                        ${calc.taxTotal}
-                      </TableCell>
-                      <TableCell className="text-xs font-bold">
-                        ${calc.total}
-                      </TableCell>
-                      <TableCell className="text-xs font-mono text-slate-400">
-                        {calc.ruleVersion}
-                      </TableCell>
-                      <TableCell className="text-xs text-slate-500">
-                        {calc.createdAt
-                          ? new Date(calc.createdAt).toLocaleString()
-                          : "—"}
+                <TableBody>
+                  {isCalcLoading ? (
+                    <TableRow>
+                      <TableCell colSpan={8} className="text-center py-8">
+                        <Loader2 className="w-5 h-5 animate-spin mx-auto text-indigo-600" />
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                  ) : (calculations ?? []).length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={8}
+                        className="text-center py-8 text-xs text-slate-500"
+                      >
+                        No tax calculations recorded yet.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    (calculations ?? []).map((calc) => (
+                      <TableRow key={calc.id}>
+                        <TableCell className="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                          {calc.id.slice(0, 12)}...
+                        </TableCell>
+                        <TableCell className="text-xs font-mono text-slate-600 dark:text-slate-300">
+                          {calc.referenceId ?? "—"}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] uppercase font-mono"
+                          >
+                            {calc.referenceType}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-xs font-medium">
+                          ${calc.subtotal}
+                        </TableCell>
+                        <TableCell className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                          ${calc.taxTotal}
+                        </TableCell>
+                        <TableCell className="text-xs font-bold">
+                          ${calc.total}
+                        </TableCell>
+                        <TableCell className="text-xs font-mono text-slate-400">
+                          {calc.ruleVersion}
+                        </TableCell>
+                        <TableCell className="text-xs text-slate-500">
+                          {calc.createdAt
+                            ? new Date(calc.createdAt).toLocaleString()
+                            : "—"}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
             </div>
           </div>
         </div>

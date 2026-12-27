@@ -59,6 +59,7 @@ export async function handleOrderCreatedEvent(
     }
   } catch (err) {
     console.error("[TaxService] Error handling order.created event:", err);
+    throw err;
   }
 }
 
@@ -106,5 +107,6 @@ export async function handleOrderCancelledEvent(
     }
   } catch (err) {
     console.error("[TaxService] Error handling order.cancelled event:", err);
+    throw err;
   }
 }

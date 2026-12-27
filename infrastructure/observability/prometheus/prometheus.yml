@@ -5,14 +5,13 @@ global:
     cluster: larekmart-local
     environment: development
 
-rule_files:
-  - "/etc/prometheus/rules/*.yml"
-
-alerting:
-  alertmanagers:
-    - static_configs:
-        - targets:
-            - alertmanager:9093
+# rule_files removed: Prometheus runs in agent mode, which does not support
+# local rule evaluation. For local standard-mode testing, re-add:
+# rule_files: ["/etc/prometheus/rules/*.yml"]
+#
+# In Kubernetes the same rule files are evaluated by the kube-prometheus-stack
+# Prometheus Operator (infrastructure/kubernetes/observability/monitoring/
+# prometheusrule-platform.yaml). This Compose Prometheus only scrapes.
 
 scrape_configs:
   # ──────────────────────────────────────────
@@ -32,6 +31,17 @@ scrape_configs:
   - job_name: redis
     static_configs:
       - targets: ["redis-exporter:9121"]
+        labels:
+          redis_plane: cache
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+
+  - job_name: redis-state
+    static_configs:
+      - targets: ["redis-state-exporter:9122"]
+        labels:
+          redis_plane: state
     relabel_configs:
       - source_labels: [__address__]
         target_label: instance
@@ -39,6 +49,12 @@ scrape_configs:
   - job_name: postgres
     static_configs:
       - targets: ["postgres-exporter:9187"]
+
+  - job_name: pgbouncer
+    static_configs:
+      - targets: ["pgbouncer-exporter:9127"]
+        labels:
+          component: connection-pooler
 
   - job_name: mongodb
     static_configs:
@@ -56,7 +72,7 @@ scrape_configs:
   - job_name: clickhouse
     metrics_path: /metrics
     static_configs:
-      - targets: ["clickhouse:8123"]
+      - targets: ["clickhouse:9363"]
         labels:
           component: columnar-analytics
 
@@ -114,6 +130,14 @@ scrape_configs:
       - targets: ["payment-service:8002"]
         labels:
           service: payment-service
+          runtime: nodejs
+
+  - job_name: email-service
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["email-service:8030"]
+        labels:
+          service: email-service
           runtime: nodejs
 
   - job_name: auth-service
@@ -331,10 +355,82 @@ scrape_configs:
           service: minio
           component: object-storage
 
+  # falco-exporter sidecar turns Falco's gRPC event stream into the
+  # `falco_events` metric consumed by FalcoCriticalSecurityEvent.
   - job_name: falco
     metrics_path: /metrics
     static_configs:
-      - targets: ["falco:8765"]
+      - targets: ["falco-exporter:9376"]
         labels:
           service: falco
           component: runtime-security
+
+  - job_name: debezium-cdc
+    metrics_path: /q/metrics
+    static_configs:
+      - targets: ["debezium-inventory:8080", "debezium-payout:8080"]
+        labels:
+          component: cdc-outbox
+
+  # ──────────────────────────────────────────
+  # Synthetic uptime probes (Blackbox Exporter)
+  # ──────────────────────────────────────────
+  - job_name: blackbox-http
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - http://api-gateway:8090/health
+          - http://client:3002
+          - http://admin:3003
+          - http://product-service:8000/health
+        labels:
+          probe_type: http
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  - job_name: cloudwatch-exporter
+    scrape_interval: 60s
+    scrape_timeout: 30s
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["cloudwatch-exporter:9106"]
+        labels:
+          service: cloudwatch-exporter
+          component: cloud-security
+
+  - job_name: blackbox-tcp
+    metrics_path: /probe
+    params:
+      module: [tcp_connect]
+    static_configs:
+      - targets:
+          - postgres:5432
+          - redis:6379
+          - kafka:9092
+          - mongo:27017
+        labels:
+          probe_type: tcp
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+# Remote write is intentionally disabled in the local stack: the previous
+# `http://central-prometheus:9090/api/v1/write` target does not exist in any
+# Compose profile and made Prometheus log delivery failures. Enable it only
+# when a remote-write receiver is actually deployed, e.g.:
+# remote_write:
+#   - url: "http://<central-prometheus-host>:9090/api/v1/write"
+#     authorization:
+#       credentials_file: /etc/prometheus/secrets/remote-write-token
+remote_write: []

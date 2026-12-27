@@ -26,7 +26,10 @@ export const useUIStore = defineStore("ui", {
     toggleSidebar() {
       this.isSidebarCollapsed = !this.isSidebarCollapsed;
       if (import.meta.client) {
-        localStorage.setItem("larekmart_sidebar_collapsed", String(this.isSidebarCollapsed));
+        localStorage.setItem(
+          "larekmart_sidebar_collapsed",
+          String(this.isSidebarCollapsed),
+        );
       }
     },
 

@@ -77,3 +77,5 @@ Before committing or submitting a Pull Request:
 2. **Access Control**: Ensure newly added endpoints require authentication (`shouldBeUser` or `shouldBeAdmin`).
 3. **No Secrets**: Verify that no API keys, private certificates, or `.env` files are tracked in Git.
 4. **Validation**: Ensure all input payloads are validated with Zod schemas from `@repo/types`.
+5. **Topology Headers**: Never trust client-supplied `x-cell-id` or `x-region`; they are stripped at `api-gateway` and injected only from trusted routing configuration (`docs/SECURITY.md § 12`).
+6. **Environment Hygiene**: Add new variables to the owning `.env.example` (secret/optional keys commented) and sync local `.env` files append-only without printing existing values (`docs/DEVELOPMENT.md`).

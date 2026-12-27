@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: larekmart-api-gateway
+spec:
+  template:
+    spec:
+      containers:
+        - name: api-gateway
+          env:
+            - name: CELLS_ENABLED
+              value: "true"
+            - name: CELL_ID
+              value: "larekmart-cell"
+            - name: REGION_ID
+              value: "us-east-1"
+            - name: CELL_ROUTING_TABLE_PATH
+              value: /etc/larekmart-cell/routing-table.json
+            - name: CELL_ROUTING_TABLE
+              value: ""
+            - name: REGIONS_ENABLED
+              value: "false"
+          volumeMounts:
+            - name: cell-routing-table
+              mountPath: /etc/larekmart-cell
+              readOnly: true
+      volumes:
+        - name: cell-routing-table
+          configMap:
+            name: cell-routing-table

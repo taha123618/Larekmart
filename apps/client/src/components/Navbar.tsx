@@ -113,7 +113,10 @@ export default function Navbar() {
               // When isSeller is true: display seller-related UI & link
               <>
                 <a
-                  href={process.env.NEXT_PUBLIC_SELLER_URL || "http://localhost:3004"}
+                  href={
+                    process.env.NEXT_PUBLIC_SELLER_URL ||
+                    "http://localhost:3004"
+                  }
                   className="text-amber-400 hover:text-amber-300 font-semibold transition flex items-center gap-1"
                 >
                   <Store className="w-3.5 h-3.5" />

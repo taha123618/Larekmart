@@ -42,6 +42,8 @@ func TestExtractSourceService(t *testing.T) {
 		want  string
 	}{
 		{"user.created", "auth-service"},
+		{"user.deleted", "auth-service"},
+		{"user.deletion_requested", "user-service"},
 		{"order.created", "order-service"},
 		{"payment.successful", "payment-service"},
 		{"product.created", "product-service"},
@@ -61,6 +63,39 @@ func TestExtractSourceService(t *testing.T) {
 		if got := extractSourceService(tt.topic); got != tt.want {
 			t.Errorf("extractSourceService(%q) = %q, want %q", tt.topic, got, tt.want)
 		}
+	}
+}
+
+func TestExtractDeletionUserIDs(t *testing.T) {
+	payload := map[string]interface{}{
+		"authUserId": "user_clerk_1",
+		"userId":     "internal-uuid-1",
+		"data": map[string]interface{}{
+			"authUserId": "user_clerk_1",
+			"userId":     "internal-uuid-1",
+			"email":      "alice@example.com",
+		},
+	}
+	ids := extractDeletionUserIDs(payload)
+	want := []string{"user_clerk_1", "internal-uuid-1", "alice@example.com"}
+	if len(ids) != len(want) {
+		t.Fatalf("expected %d identifiers, got %d: %v", len(want), len(ids), ids)
+	}
+	for i, w := range want {
+		if ids[i] != w {
+			t.Errorf("identifier[%d] = %q, want %q", i, ids[i], w)
+		}
+	}
+
+	// Legacy user.deleted payload carries the Clerk id in userId.
+	legacy := extractDeletionUserIDs(map[string]interface{}{"userId": "user_clerk_2"})
+	if len(legacy) != 1 || legacy[0] != "user_clerk_2" {
+		t.Errorf("expected [user_clerk_2], got %v", legacy)
+	}
+
+	// Empty or non-string values are ignored.
+	if got := extractDeletionUserIDs(map[string]interface{}{"userId": "  ", "id": 42}); len(got) != 0 {
+		t.Errorf("expected no identifiers, got %v", got)
 	}
 }
 

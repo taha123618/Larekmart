@@ -1,4 +1,5 @@
 import { consumer } from "./kafka";
+import { syncSellerOrderProjection } from "../projections/seller-order-projection.js";
 import {
   createOrder,
   confirmOrder,
@@ -11,7 +12,7 @@ import {
 } from "./order";
 
 export const runKafkaSubscriptions = async () => {
-  consumer.subscribe([
+  await consumer.subscribe([
     {
       topicName: "payment.successful",
       topicHandler: async (message) => {
@@ -64,42 +65,38 @@ export const runKafkaSubscriptions = async () => {
     {
       topicName: "shipment.created",
       topicHandler: async (message) => {
-        try {
-          const { Order } = await import("@repo/order-db");
-          const payload = message.value;
-          if (payload?.orderId && payload?.trackingNumber) {
-            await Order.findByIdAndUpdate(payload.orderId, {
+        const { Order } = await import("@repo/order-db");
+        const payload = message.value;
+        if (payload?.orderId && payload?.trackingNumber) {
+          const order = await Order.findByIdAndUpdate(
+            payload.orderId,
+            {
               trackingNumber: payload.trackingNumber,
               carrier: payload.carrier,
               status: "shipped",
-            });
-          }
-        } catch (err) {
-          console.warn(
-            "[order-service] Failed to link shipment to order:",
-            err,
+            },
+            { new: true },
           );
+          if (order) await syncSellerOrderProjection(order);
         }
       },
     },
     {
       topicName: "return.completed",
       topicHandler: async (message) => {
-        try {
-          const { Order } = await import("@repo/order-db");
-          const payload = message.value;
-          if (payload?.orderId) {
-            await Order.findByIdAndUpdate(payload.orderId, {
+        const { Order } = await import("@repo/order-db");
+        const payload = message.value;
+        if (payload?.orderId) {
+          const order = await Order.findByIdAndUpdate(
+            payload.orderId,
+            {
               status: "refunded",
-            });
-            console.log(
-              `[order-service] Order ${payload.orderId} marked refunded via return.completed`,
-            );
-          }
-        } catch (err) {
-          console.warn(
-            "[order-service] Failed to update order on return.completed:",
-            err,
+            },
+            { new: true },
+          );
+          if (order) await syncSellerOrderProjection(order);
+          console.log(
+            `[order-service] Order ${payload.orderId} marked refunded via return.completed`,
           );
         }
       },

@@ -15,7 +15,7 @@ export const runKafkaSubscriptions = async () => {
   //   await deleteStripeProduct(productId);
   // });
 
-  consumer.subscribe([
+  await consumer.subscribe([
     {
       topicName: "product.created",
       topicHandler: async (message) => {

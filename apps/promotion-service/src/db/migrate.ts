@@ -1,3 +1,4 @@
+import { POSTGRES_OUTBOX_DDL } from "@repo/kafka";
 import { pool } from "./connection.js";
 
 export async function runMigrations(): Promise<void> {
@@ -134,6 +135,8 @@ export async function runMigrations(): Promise<void> {
       CREATE INDEX IF NOT EXISTS promotion_audit_entity_idx ON promotion_audit_logs(entity_type, entity_id);
       CREATE INDEX IF NOT EXISTS promotion_audit_created_idx ON promotion_audit_logs(created_at);
     `);
+
+    await client.query(POSTGRES_OUTBOX_DDL);
 
     console.log(
       "promotion-service database migrations completed successfully.",

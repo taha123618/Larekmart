@@ -25,7 +25,7 @@ function computeAnalyticsPeriodMetrics(
   const gmv = data.reduce((sum, d) => sum + d.gmv, 0);
   const totalRefunds = data.reduce((sum, d) => sum + d.refunds, 0);
   const totalOrders = data.reduce((sum, d) => sum + d.orders, 0);
-  const netRevenue = (gmv * (1 - commissionRate)) - totalRefunds;
+  const netRevenue = gmv * (1 - commissionRate) - totalRefunds;
   const aov = totalOrders > 0 ? gmv / totalOrders : 0;
 
   return {
@@ -74,8 +74,16 @@ describe("Seller Analytics & Reporting Workflow", () => {
   it("exports period metric breakdown into an RFC 4180 CSV report format", () => {
     const columns: CsvColumn<DailyMetric>[] = [
       { key: "date", label: "Date" },
-      { key: "gmv", label: "Gross Sales (PKR)", formatter: (v) => `${Number(v).toFixed(2)}` },
-      { key: "refunds", label: "Refunds (PKR)", formatter: (v) => `${Number(v).toFixed(2)}` },
+      {
+        key: "gmv",
+        label: "Gross Sales (PKR)",
+        formatter: (v) => `${Number(v).toFixed(2)}`,
+      },
+      {
+        key: "refunds",
+        label: "Refunds (PKR)",
+        formatter: (v) => `${Number(v).toFixed(2)}`,
+      },
       { key: "orders", label: "Orders", formatter: (v) => String(v) },
     ];
 
@@ -101,6 +109,8 @@ describe("Seller Analytics & Reporting Workflow", () => {
     expect(payload.sellerId).toBe("seller_test_987");
     expect(payload.summary.gmv).toBe(152000);
     expect(payload.timeSeries).toHaveLength(4);
-    expect(JSON.stringify(payload)).toContain('"storeName":"Apex Tech Official Store"');
+    expect(JSON.stringify(payload)).toContain(
+      '"storeName":"Apex Tech Official Store"',
+    );
   });
 });

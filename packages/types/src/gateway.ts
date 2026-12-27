@@ -23,6 +23,12 @@ export const GATEWAY_HEADERS = {
    * Read-Your-Writes replica lag detection. Must never be trusted from client input.
    */
   DB_LSN: "x-db-lsn",
+  /**
+   * Cell and region identifiers injected by the gateway after routing resolution.
+   * Client-supplied values are stripped at ingress and never trusted.
+   */
+  CELL_ID: "x-cell-id",
+  REGION_ID: "x-region",
 } as const;
 
 export type GatewayHeaderKey =

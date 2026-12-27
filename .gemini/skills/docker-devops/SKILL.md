@@ -8,12 +8,15 @@ description: >
 
 # Docker DevOps & Cloud-Native Operations — Larekmart
 
+Full DevOps, Kubernetes, and observability standards: `docs/DEVOPS-SQA-STANDARDS.md` (Part A).
+
 ## Purpose
 
 This skill provides the authoritative reference for containerisation, orchestration,
 observability, CI/CD, secrets management, and disaster recovery in the Larekmart
 monorepo. Use it whenever you are:
 
+- Adding any new feature, service, workflow, or infrastructure change (this skill is mandatory for all such work)
 - Writing or modifying Dockerfiles
 - Working with Docker Compose (development or observability stacks)
 - Creating or updating Kubernetes manifests or Kustomize overlays
@@ -32,12 +35,17 @@ monorepo. Use it whenever you are:
 
 ## 0. Mandatory Pre-Change Analysis & Prioritized Assessment Plan
 
-Before making any infrastructure or deployment change:
+Every new feature, service, workflow, or infrastructure change **MUST** execute this workflow in order
+(full standards: `docs/DEVOPS-SQA-STANDARDS.md` Part A, steps 1–23). No step may be skipped.
 
-1. **Analyze the Entire Project First**: Inspect overall architecture, frontend/backend apps, DB schemas/migrations, APIs/third-party integrations, auth/RBAC, queues/background jobs, WebSockets, object storage, env/config, Docker/Compose, CI/CD, monitoring/logging, error handling, tests, security, docs, and `.agents/skills/*`.
-2. **Create a Prioritized Assessment Plan**: Document **Current State**, **Problems & Gaps** (SPOFs, missing probes/observability, scaling limits, manual steps, missing rollbacks), **Recommended Architecture**, and **Implementation Priorities** (`Critical`, `High`, `Medium`, `Low`, `Future`).
-3. **Evaluate Services & Features Operationally**: For each service, determine dependencies, DB/cache/queue/storage needs, CPU/memory expectations, failure scenarios, health/monitoring/alerting/security needs, rollback, and recovery—identifying traffic bottlenecks first.
-4. **Skill & Documentation Sync**: Ensure every DevOps skill includes Purpose, When to use/not use, Project-specific conventions, Commands, Required validation, Common pitfalls, and Troubleshooting steps, then sync with `pnpm skills:sync` and update `README.md` / `docs/ARCHITECTURE.md` / runbooks.
+1. **Analyze the Entire Project First**: Inspect overall project architecture, frontend/backend applications, services/modules, DB schemas/migrations, APIs/third-party integrations, auth/RBAC, queues/background jobs, WebSockets/real-time, file storage/external services, env/config, Docker/Compose, CI/CD, build/deployment, logging/monitoring, error handling/tests, security, dependency management, docs, `.agents/skills/*`, and existing manifests. Do not change infrastructure before understanding how the app works, communicates, stores data, and is deployed.
+2. **Code and Infrastructure Evaluation**: Review codebase structure, build config, dependency management, env/config consistency, resource usage, DB access patterns, API performance, queue/job architecture, caching, storage handling, error handling, logging strategy, security practices, container/Kubernetes/deployment readiness, scalability, reliability, and operational complexity. Identify technical debt, infrastructure risks, deployment blockers, production failure scenarios, resource bottlenecks, security concerns, and configuration drift.
+3. **Create a Prioritized Assessment Plan**: Separate **Current State** (architecture, infrastructure, deployment, containerization, CI/CD, monitoring, logging, security, scaling), **Problems & Gaps** (SPOFs, missing probes/observability, scaling limits, manual steps, missing rollbacks), **Recommended Architecture** (users -> CDN/DNS -> ingress/load balancer -> frontend/API/WebSocket services -> DB/Redis/queue/workers/object storage + observability stack — adapt to the real project, never force unnecessary services), and **Implementation Priorities** (`Critical`, `High`, `Medium`, `Low`, `Future`).
+4. **Evaluate Services & Features Operationally**: For each service, determine required infrastructure, internal/external dependencies, DB/cache/queue/storage needs, scaling and CPU/memory expectations, failure scenarios, health-check/monitoring/logging/alerting needs, security considerations, deployment/rollback/recovery strategy — identifying traffic bottlenecks first.
+5. **Execute the Mandatory Implementation Workflow**: Apply changes in order using the sections below — Docker & Compose (§2–§3), Kubernetes manifests/workloads/networking (§4, §11), autoscaling & HA (§5), Prometheus (§6), Grafana (§7), Alertmanager alerting (§18), centralized logging (§19), OpenTelemetry tracing (§20), CI/CD (§8), GitOps evaluation (§21), env & secrets (§9), DevSecOps review (§9, §11, `devsecops-standards` skill), backup/DR (§12, §17), performance & scalability (§15, §16), skills & documentation (§0.8, §24).
+6. **Final Validation**: Validate Dockerfiles, build required images, validate Compose, run the stack locally where practical, verify service-to-service communication, env config, tests/quality checks, DB migrations, queues/workers, WebSockets, K8s manifests, liveness/readiness/startup probes, autoscaling config, Prometheus scraping, Grafana dashboards, Alertmanager alerts (safely), centralized logging, CI/CD workflows, security/image scans, backup/restore where practical, rollback procedures, and production build behavior. Fix discovered issues and re-run all affected validations. Mark unexecuted runtime checks `runtime-validation-required` — never report them as passed.
+7. **Final Deliverables — DevOps, Kubernetes & Observability Assessment Report**: End every task with a concise report covering: overall project health; current architecture assessment; codebase evaluation; feature and service evaluation; infrastructure evaluation; Docker evaluation; Kubernetes readiness and implementation; CI/CD evaluation; Prometheus implementation; Grafana dashboards implemented; alerting strategy; logging and tracing implementation; security and DevSecOps findings; performance and scalability findings; reliability findings; backup and disaster-recovery assessment; technical debt; critical/high/medium/low priority issues; changes implemented; files modified; `.agents/skills/*` files created or updated; validation performed; remaining risks; recommended next steps.
+8. **Skill & Documentation Sync**: Ensure every DevOps skill includes Purpose, When to use/not use, Project-specific conventions, Commands, Required validation, Common pitfalls, and Troubleshooting steps, then sync with `pnpm skills:sync` and run `pnpm verify:agent-standards` (also part of CI `validate-infra`), and update `README.md`, `docs/ARCHITECTURE.md`, deployment/CI/CD/monitoring/runbook docs so a new developer or DevOps engineer can run, deploy, observe, scale, roll back, restore, and troubleshoot the platform.
 
 ---
 
@@ -45,6 +53,9 @@ Before making any infrastructure or deployment change:
 
 ```text
 infrastructure/
+├── argocd/
+│   ├── applications/           # App-of-apps: cells-root, observability, observability-secrets, prod/dev/staging
+│   └── cells/apps/             # Per-cell Applications (cell-a, cell-b) + kafka-mirror-maker
 ├── kubernetes/
 │   ├── base/                   # Namespace, ConfigMaps, Secrets, all Deployments/Services
 │   │   ├── configmaps/         # common-config.yaml
@@ -57,12 +68,17 @@ infrastructure/
 │   │   ├── network-policies/   # Zero-trust isolation rules
 │   │   ├── ingress.yaml        # NGINX Ingress with TLS, CORS, WebSocket (routes all backend services + 3 frontends)
 │   │   └── kustomization.yaml
+│   ├── cells/                  # Isolated cell base + cell-a/cell-b overlays (build with LoadRestrictionsNone)
+│   ├── multi-region/           # Active-passive overlays, failover tables, mirror/ (KafkaMirrorMaker2), examples/
+│   ├── delivery/               # Argo Rollouts canary + AnalysisTemplates
+│   ├── observability/secrets/  # ExternalSecret for Grafana admin credentials
 │   ├── ingress-controller/     # ingress-nginx-values.yaml (Tuned Helm values for staging & prod)
 │   └── overlays/
 │       ├── development/        # 1 replica, local hostnames, :dev tags
 │       ├── staging/            # staging hostnames, :staging tags
 │       └── production/         # 2+ replicas, immutable SHA tags, full HA
-│
+├── terraform/                  # VPC, EKS, DB, Argo CD, security, karpenter, cdn, dns, s3 modules
+├── chaos/                      # Chaos Mesh schedules and drill findings
 └── observability/
     ├── prometheus/             # prometheus.yml + rules/alerts.yml
     ├── alertmanager/           # alertmanager.yml (Slack + PagerDuty)
@@ -75,7 +91,9 @@ docker-compose.observability.yml # Prometheus, Grafana, Alertmanager, Loki, Prom
 .github/workflows/
 ├── ci.yml                      # Full CI/CD pipeline
 ├── migrate.yml                 # Manual-trigger DB migrations
-└── security.yml                # Weekly Trivy/Snyk/pnpm audit
+├── security.yml                # Weekly Trivy/Snyk/pnpm audit
+├── performance-gate.yml        # Nightly/manual staged benchmark regression gate (PERF_* secrets)
+└── terraform.yml               # Terraform fmt/validate + Trivy IaC scan
 ```
 
 ---
@@ -251,6 +269,12 @@ Services with HPAs (`client`, `catalog-service`, `search-service`, `cart-service
 - Scale-down stabilisation window: **5 minutes** (prevents flapping)
 - Never modify the HPA `maxReplicas` above 10 without first checking DB connection limits
 
+### Hyperscale capacity & Karpenter (M1–M2)
+
+- Node capacity is provisioned by Karpenter (`infrastructure/kubernetes/karpenter`); verify with `bash scripts/verify-karpenter.sh`.
+- Capacity budgets and connection ceilings are verified by `node scripts/verify-capacity-budgets.mjs`, and HPA/KEDA policy alignment (including the KEDA `maxReplicaCount <= partition count` invariant) by `node scripts/verify-scaling-policies.mjs`.
+- KEDA `ScaledObject` consumer autoscaling scales on Kafka consumer-group lag; keep HPA and KEDA targets mutually exclusive on the same metric to avoid fighting.
+
 ---
 
 ## 6. Prometheus Metrics
@@ -308,6 +332,14 @@ push to main/develop
 
 - `migrate.yml` — manually trigger Prisma DB migrations per environment
 - `security.yml` — weekly Trivy/Snyk scan (runs automatically Mon 03:00 UTC)
+- `performance-gate.yml` — nightly/manual staged k6 benchmark gate; requires `PERF_*` secrets and fails closed when missing or when evidence is not `live`
+
+**Supply-chain hardening rules:**
+
+- Pin every GitHub Action to a full 40-character commit SHA with a trailing `# version` comment — never floating tags.
+- Security gates must block the merge: Semgrep runs a tag+digest-pinned image, Trivy filesystem scan uses `severity: CRITICAL,HIGH`, `exit-code: "1"`, `ignore-unfixed: true`; Snyk, `license-checker`, and SBOM steps must not use `continue-on-error` or `|| true`.
+- Rollback steps must not swallow `kubectl rollout undo` failures: track a `FAILED` flag, emit `::error::` annotations, and exit non-zero after attempting all deployments.
+- Kernel/release secrets used in step `if:` conditions belong in job-level `env:`, never in step-level `env:` (step `if:` cannot see its own `env`).
 
 ---
 
@@ -334,6 +366,14 @@ POSTGRES_PASSWORD, MONGODB_URI, MONGODB_CART_URI,
 CLERK_SECRET_KEY, CLERK_PUBLISHABLE_KEY,
 STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
 ```
+
+Dedicated ExternalSecrets use the cluster-scoped `larekmart-cluster-secret-store`:
+`grafana-admin-credentials` (`infrastructure/kubernetes/observability/secrets/`,
+key `production/larekmart/observability`) and `mm2-replication-credentials`
+(`infrastructure/kubernetes/multi-region/mirror/`, key
+`production/larekmart/messaging`). Never commit default passwords or provider
+credentials; observability charts read the Grafana admin secret via
+`grafana.admin.existingSecret`.
 
 ---
 
@@ -543,7 +583,7 @@ pnpm db:status
 
 ## 18. Alertmanager & Operational Alerting Rules
 
-Prometheus alert rules evaluate against scrape metrics and dispatch alerts to Alertmanager (`infrastructure/observability/alertmanager/alertmanager.yml`).
+Prometheus alert rules evaluate against scrape metrics and dispatch alerts to Alertmanager. In Docker Compose the config is `infrastructure/observability/alertmanager/alertmanager.yml`; on Kubernetes the same routing/inhibition runs from the Helm values in `infrastructure/argocd/applications/observability.yaml` with credentials injected from `alertmanager-webhook-credentials` (`alertmanager-externalsecret.yaml`). ServiceMonitors, PodMonitors, the platform `PrometheusRule` (mirroring `alerts.yml`), and Grafana dashboard ConfigMaps live in `infrastructure/kubernetes/observability/monitoring/` and sync via the `observability-monitoring` Argo CD app. When editing `alerts.yml`, update `prometheusrule-platform.yaml` too — `node scripts/verify-slo-and-chaos.mjs` fails on drift. Data-plane alerts resolve via the exporter Deployment/Service pairs in `infrastructure/kubernetes/base/data/metrics-exporters.yaml` (`postgres-exporter`, `pgbouncer-exporter`, `mongodb-exporter`, `kafka-exporter`) scraped by `servicemonitors-data.yaml`; the production overlay adds a TLS ElastiCache `redis-exporter` because the `redis-master` Service becomes an `ExternalName`. Keep exporter Deployments, ServiceMonitors, and `allow-prometheus-scrape` ports in sync — the same verify script enforces parity.
 
 ### Standard Alert Rules Hierarchy (`infrastructure/observability/prometheus/rules/alerts.yml`)
 
@@ -630,6 +670,8 @@ For production Kubernetes deployments, use declarative GitOps to enforce environ
 - **Automated Drift Detection**: GitOps controller (ArgoCD/Flux) detects discrepancies between live cluster state and git manifests.
 - **Immutability**: Manifests reference immutable container tags (`sha-<commit>`), never mutable `:latest`.
 - **Fast Rollbacks**: Rolling back a deployment is achieved by reverting the git commit referencing the image tag; GitOps automatically reconciles the cluster to the prior state within seconds.
+- **App-of-apps (M4/M5)**: Argo CD applications under `infrastructure/argocd/applications` manage cells, observability, and multi-region overlays; cell/region overlays compose shared base manifests outside their Kustomize root, so build with `--load-restrictor=LoadRestrictionsNone` (`node scripts/verify-cells.mjs`, `node scripts/verify-multi-region.mjs`). `infrastructure/argocd/cells/apps/kafka-mirror-maker.yaml` deploys the cross-region MirrorMaker 2 kustomization into `larekmart-cell-b`.
+- **Progressive delivery (M3)**: `infrastructure/kubernetes/delivery` defines the opt-in Argo Rollouts canary for `api-gateway` (10% → 25% → 50% → 75% → 100%) with automated AnalysisRun abort. Use `scripts/rollback-deployment.sh <workload> [revision]` (supports `--dry-run`) for both Rollout and Deployment rollbacks; see `docs/PROGRESSIVE-DELIVERY.md` and `node scripts/verify-progressive-delivery.mjs`.
 
 ---
 
@@ -637,6 +679,8 @@ For production Kubernetes deployments, use declarative GitOps to enforce environ
 
 Before advancing any feature or infrastructure change to staging or production, verify:
 
+- [ ] Pre-change analysis, code/infrastructure evaluation, prioritized assessment plan (`Current State`, `Problems & Gaps`, `Recommended Architecture`, `Critical` -> `Future`), and per-service operational evaluation documented (§0.1–§0.4).
+- [ ] Full DevOps workflow executed in order (§0.5); unexecuted runtime checks marked `runtime-validation-required`.
 - [ ] Multi-stage Dockerfile uses `turbo prune` and runs as non-root user (UID 1000).
 - [ ] Kubernetes manifests define explicit CPU/memory `requests` and `limits` based on profiling.
 - [ ] `livenessProbe`, `readinessProbe`, and `startupProbe` (where needed) are configured with sensible timeouts.
@@ -650,6 +694,9 @@ Before advancing any feature or infrastructure change to staging or production, 
 - [ ] CI/CD pipeline builds immutable container tags with Trivy vulnerability scanning.
 - [ ] Database migrations are backward-compatible, tested, and automated.
 - [ ] Backup and disaster recovery procedures (RPO/RTO) are documented and verified.
+- [ ] Hyperscale gates pass: `verify-karpenter.sh`, `verify-capacity-budgets.mjs`, `verify-scaling-policies.mjs`, `verify-slo-and-chaos.mjs`, `verify-progressive-delivery.mjs`, `verify-benchmark-harness.mjs`, `verify-cells.mjs`, `verify-multi-region.mjs`, `verify-hyperscale-evidence.mjs`, `verify-ci-governance.mjs`.
+- [ ] Evidence artifacts are honest: unexecuted runtime checks are marked `runtime-validation-required` rather than reported as measured (`docs/HYPERSCALE-VALIDATION-EVIDENCE.md`).
+- [ ] Documentation, runbooks, and skills updated and synced (`pnpm skills:sync`); concise DevOps, Kubernetes & Observability Assessment Report delivered (§0.7).
 
 ---
 
@@ -660,3 +707,14 @@ When working with ML services (`fraud-service`, `recommendation-service`) or ML 
 - **Local MLOps Stack**: Start MLflow (`:5001`), MinIO S3 (`:9002/:9003`), and Postgres via `docker compose -f docker-compose.mlops.yml up -d`.
 - **Kubernetes ML Infrastructure**: Maintain PSS `restricted` compliance, least-privilege RBAC (`mlops-rbac.yaml`), Zero-Trust `NetworkPolicy` (`mlops-network-policy.yaml`), scheduled `CronJob`s (`retraining-cronjobs.yaml`), and GPU templates (`gpu-inference-template.yaml`) under `infrastructure/kubernetes/base/mlops/`.
 - **Single-Command Verification**: Run `pnpm audit:mlops` before merging ML or MLOps changes (validates Kustomize, Compose, Trivy IaC/Dockerfiles, and all Python ML test suites). See `docs/MLOPS-ARCHITECTURE-AND-RUNBOOKS.md`.
+
+---
+
+## 24. Hardened Infrastructure Guardrails & Active IaC Hotspots
+
+- **Debezium CDC Parity**: Both `infrastructure/cdc/debezium/*/application.properties` and `infrastructure/kubernetes/base/messaging/debezium-cdc.yaml` enforce RF=3 offset storage, `acks=all`, `enable.idempotence=true`, `filtered` publication mode, `heartbeat.interval.ms=10000`, `x-event-id` header placement, K8s `larekmart-secrets` + `POSTGRES_HOST`, and `/q/health/{started,live,ready}` probes.
+- **Database Connection Budget**: Shared PostgreSQL (`max_connections=300`) behind PgBouncer (`max_user_connections=250`, shared pool sum `244`, `query_wait_timeout=15s`, >= 50 reserved headroom) — enforced by `packages/kafka/tests/architecture-governance.test.ts`.
+- **100% K8s Deployment Compliance**: All 36/36 base K8s Deployments (including `email-service` on `:8030` with `RollingUpdate`) enforce CPU/memory requests/limits, `livenessProbe`, `readinessProbe`, and non-root `securityContext`.
+- **Hyperscale Topology Docs (M1–M6)**: `docs/DATA-PLANE-SCALING.md` (sharded Redis stock gatekeeper, read replicas, PgBouncer budgets, partitioning, Mongo sharding, Kafka retention), `docs/SLO.md` (SLO catalog + burn alerts + chaos schedules), `docs/CELL-ARCHITECTURE.md` (cells, gateway routing, reconciliation, Argo CD), `docs/MULTI-REGION-DR.md` (active-passive DR, MirrorMaker 2, EU data-residency example, failover/restore scripts), `docs/PROGRESSIVE-DELIVERY.md`, `docs/BENCHMARK-HARNESS.md`, `docs/HYPERSCALE-VALIDATION-EVIDENCE.md`, `docs/FINOPS.md` (per-cell budgets, OpenCost/Kubecost), `docs/runbooks/online-schema-change.md` (expand/migrate/contract), and `docs/adr/0008-zero-trust-workload-identity.md` (proposed mTLS/SPIFFE). Runtime-only claims must be marked `runtime-validation-required` until a live run is recorded.
+- **Phase 2/3 Load & Chaos Suites**: Run `infrastructure/load-tests/{flash-sale,gateway-and-home,checkout-and-db-saturation,websocket-concurrency}-k6.js` and `infrastructure/chaos/{kafka-broker-kill,redis-state-failover,...}.yaml`.
+- **Tracked IaC / CI Open Hotspots (see `docs/CODEBASE-CONTEXT-INDEX.md`)**: Fix Terraform/Ansible hardcoded `10.0.0.0/16` CIDRs (dev `10.10.0.0/16`, prod `10.20.0.0/16`), CD migration `DATABASE_URL`/`MYSQL_URL` bindings, `production.yml` `curl || true` dead rollback, `fraud-service` Docker context, Go `1.27`/`1.22` skew, `commission-service` root Dockerfile, PgBouncer baked `userlist.txt`, and bypassed CI security gates.

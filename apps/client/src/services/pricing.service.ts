@@ -2,6 +2,7 @@
  * pricing.service.ts — Storefront client for pricing-service (:8019) via API Gateway (:8090).
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   PriceRule,
   PriceQuote,
@@ -11,9 +12,7 @@ import type {
 } from "@repo/types";
 import { getApiGatewayUrl, buildSafeUrl } from "./gateway.service";
 
-const API_BASE = getApiGatewayUrl();
-
-const BASE = `${API_BASE}/api/v1/prices`;
+const BASE = `${getApiGatewayUrl()}/api/v1/prices`;
 
 function getHeaders(
   authToken?: string,
@@ -66,7 +65,7 @@ export async function fetchProductPrice(
       url.searchParams.set("priceListCode", priceListCode);
     }
 
-    const res = await fetch(url.toString(), {
+    const res = await fetchWithTimeout(url.toString(), {
       cache: "no-store",
     });
 
@@ -92,7 +91,7 @@ export async function fetchPriceQuote(
   authToken?: string,
   idempotencyKey?: string,
 ): Promise<PriceQuote> {
-  const res = await fetch(`${BASE}/quote`, {
+  const res = await fetchWithTimeout(`${BASE}/quote`, {
     method: "POST",
     headers: getHeaders(authToken, idempotencyKey),
     body: JSON.stringify(input),
@@ -118,7 +117,7 @@ export async function fetchBulkPriceQuote(
   authToken?: string,
   idempotencyKey?: string,
 ): Promise<PriceQuote[]> {
-  const res = await fetch(`${BASE}/bulk-quote`, {
+  const res = await fetchWithTimeout(`${BASE}/bulk-quote`, {
     method: "POST",
     headers: getHeaders(authToken, idempotencyKey),
     body: JSON.stringify(input),
@@ -142,7 +141,7 @@ export async function fetchBulkPriceQuote(
  */
 export async function fetchCurrencyRates(): Promise<CurrencyRate[]> {
   try {
-    const res = await fetch(`${BASE}/currencies`, {
+    const res = await fetchWithTimeout(`${BASE}/currencies`, {
       cache: "no-store",
     });
 

@@ -37,6 +37,12 @@ export async function startKafkaConsumers(): Promise<void> {
           if (msg.value) await handleUserDeleted(msg.value);
         },
       },
+      {
+        topicName: "user.deletion_requested",
+        topicHandler: async (msg) => {
+          if (msg.value) await handleUserDeleted(msg.value);
+        },
+      },
     ]);
     console.log(
       "review-service Kafka consumers successfully connected and subscribed.",

@@ -19,14 +19,20 @@ patches:
       - op: replace
         path: /spec/rules/2/host
         value: staging-seller.larekmart.com
-      - op: replace
-        path: /spec/rules/3/host
-        value: staging-api.larekmart.com
     target:
       kind: Ingress
       name: larekmart-ingress
+  - patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: staging-api.larekmart.com
+    target:
+      kind: Ingress
+      name: larekmart-api-ingress
 
 images:
+  - name: larekmart/api-gateway
+    newTag: staging
   - name: larekmart/client
     newTag: staging
   - name: larekmart/admin
@@ -85,5 +91,9 @@ images:
     newTag: staging
   - name: larekmart/support-service
     newTag: staging
+  - name: larekmart/chat-service
+    newTag: staging
   - name: larekmart/email-service
     newTag: staging
+  - name: ghcr.io/aiven/karapace
+    newTag: "4.0.0"

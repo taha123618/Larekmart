@@ -55,10 +55,16 @@ export class SchemaRegistryClient {
    * it extracts the Schema ID and deserializes the payload.
    * Otherwise, it transparently decodes as standard UTF-8 JSON / text.
    */
-  public decodeMessage<T = unknown>(buffer: Buffer | string): DecodedMessage<T> {
-    const buf = typeof buffer === "string" ? Buffer.from(buffer, "utf-8") : buffer;
+  public decodeMessage<T = unknown>(
+    buffer: Buffer | string,
+  ): DecodedMessage<T> {
+    const buf =
+      typeof buffer === "string" ? Buffer.from(buffer, "utf-8") : buffer;
 
-    if (buf.length >= WIRE_FORMAT_HEADER_LENGTH && buf[0] === CONFLUENT_MAGIC_BYTE) {
+    if (
+      buf.length >= WIRE_FORMAT_HEADER_LENGTH &&
+      buf[0] === CONFLUENT_MAGIC_BYTE
+    ) {
       const schemaId = buf.readUInt32BE(1);
       const payloadBytes = buf.subarray(WIRE_FORMAT_HEADER_LENGTH);
       try {
@@ -140,7 +146,9 @@ export class SchemaRegistryClient {
     this.schemaCache.set(cacheKey, record);
     this.idToSchemaCache.set(res.id, record);
 
-    logger.info(`Registered schema for subject [${subject}] with id: ${res.id}`);
+    logger.info(
+      `Registered schema for subject [${subject}] with id: ${res.id}`,
+    );
     return record;
   }
 

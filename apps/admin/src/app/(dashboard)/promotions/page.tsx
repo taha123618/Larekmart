@@ -296,7 +296,9 @@ export default function PromotionsAdminDashboardPage() {
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbLink href="/promotions">Marketing & Growth</BreadcrumbLink>
+            <BreadcrumbLink href="/promotions">
+              Marketing & Growth
+            </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
@@ -672,12 +674,16 @@ export default function PromotionsAdminDashboardPage() {
               <TableHeader className="bg-muted/40">
                 <TableRow>
                   <TableHead className="min-w-[220px]">Campaign</TableHead>
-                  <TableHead className="min-w-[140px]">Type & Discount</TableHead>
+                  <TableHead className="min-w-[140px]">
+                    Type & Discount
+                  </TableHead>
                   <TableHead className="min-w-[120px]">Status</TableHead>
                   <TableHead className="min-w-[170px]">Budget Usage</TableHead>
                   <TableHead className="min-w-[110px]">Redemptions</TableHead>
                   <TableHead className="min-w-[140px]">Validity</TableHead>
-                  <TableHead className="text-right min-w-[150px]">Actions</TableHead>
+                  <TableHead className="text-right min-w-[150px]">
+                    Actions
+                  </TableHead>
                 </TableRow>
               </TableHeader>
 

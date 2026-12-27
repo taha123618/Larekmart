@@ -6,7 +6,9 @@ import {
   getTopZeroResultQueries,
 } from "../src/services/merchandising.service.js";
 
-console.log("=== search-service Merchandising, Typo & Zero-Result Analytics Tests ===");
+console.log(
+  "=== search-service Merchandising, Typo & Zero-Result Analytics Tests ===",
+);
 
 upsertMerchandisingRule({
   queryPattern: "earbuds",
@@ -26,4 +28,6 @@ recordZeroResultQuery("hologram projector");
 const topZero = getTopZeroResultQueries(5);
 assert.equal(topZero[0]?.query, "ps6 console");
 assert.equal(topZero[0]?.count, 2);
-console.log("  ✔ Merchandising rules, synonyms, and zero-result analytics verified");
+console.log(
+  "  ✔ Merchandising rules, synonyms, and zero-result analytics verified",
+);

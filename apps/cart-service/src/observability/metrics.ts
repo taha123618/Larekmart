@@ -29,3 +29,9 @@ export const cartValueHistogram = createHistogram(
   "cart_grand_total_amount",
   "Distribution of cart total values",
 );
+
+export const idempotencyLeaseLostCounter = createCounter(
+  metrics,
+  "idempotency_lease_lost_total",
+  "Cart idempotency locks whose Redis lease was lost before completion",
+);

@@ -77,3 +77,8 @@ It provides storefront configuration (store name, slug, tagline, banner, logo, b
 - `seller.updated`
 - `seller.suspended`
 - `seller.storefront.updated`
+
+## Environment Notes
+
+- CORS uses `CORS_ORIGIN` (optional commented `ALLOWED_ORIGINS` alias). Migrations are opt-in via `AUTO_MIGRATE` (default `false`).
+- Development seller login must stay off by default: `ALLOW_DEV_SELLER_LOGIN=false`; any `SELLER_DEV_LOGIN_PASSWORD`, `CLERK_JWT_KEY`, or `CLERK_JWT_HMAC_KEY` overrides remain commented in `.env.example` and must never be committed with real values.

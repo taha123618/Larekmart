@@ -19,6 +19,14 @@ export function normalizePrismaUrl(url?: string): string | undefined {
     const sep = normalized.includes("?") ? "&" : "?";
     normalized = `${normalized}${sep}statement_cache_size=0`;
   }
+  if (!normalized.includes("connection_limit=")) {
+    const sep = normalized.includes("?") ? "&" : "?";
+    normalized = `${normalized}${sep}connection_limit=${process.env.PRISMA_CONNECTION_LIMIT || "10"}`;
+  }
+  if (!normalized.includes("pool_timeout=")) {
+    const sep = normalized.includes("?") ? "&" : "?";
+    normalized = `${normalized}${sep}pool_timeout=${process.env.PRISMA_POOL_TIMEOUT || "15"}`;
+  }
   return normalized;
 }
 

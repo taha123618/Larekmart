@@ -47,7 +47,12 @@ function calculateReviewSummary(reviews: Review[]): ReviewRatingSummary {
     if (review.isVerifiedPurchase) {
       verifiedCount += 1;
     }
-    const star = Math.min(5, Math.max(1, Math.round(review.rating))) as 1 | 2 | 3 | 4 | 5;
+    const star = Math.min(5, Math.max(1, Math.round(review.rating))) as
+      | 1
+      | 2
+      | 3
+      | 4
+      | 5;
     distribution[star] += 1;
   }
 
@@ -74,7 +79,10 @@ function createSellerReply(params: {
     return { isValid: false, error: "Reply cannot exceed 2000 characters" };
   }
   if (params.review.sellerId !== params.sellerUserId) {
-    return { isValid: false, error: "Unauthorized: You can only reply to reviews on your products" };
+    return {
+      isValid: false,
+      error: "Unauthorized: You can only reply to reviews on your products",
+    };
   }
 
   const updatedReview: Review = {
@@ -179,10 +187,13 @@ describe("Reviews, Ratings & Seller Moderation (Integration)", () => {
     const validReply = createSellerReply({
       review,
       sellerUserId: "sel_my_store",
-      replyContent: "Thank you for your feedback! We will update the keycap printing in our next production batch.",
+      replyContent:
+        "Thank you for your feedback! We will update the keycap printing in our next production batch.",
     });
     expect(validReply.isValid).toBe(true);
-    expect(validReply.updatedReview?.sellerResponse?.content).toContain("keycap printing");
+    expect(validReply.updatedReview?.sellerResponse?.content).toContain(
+      "keycap printing",
+    );
     expect(validReply.updatedReview?.sellerResponse?.respondedAt).toBeDefined();
   });
 });

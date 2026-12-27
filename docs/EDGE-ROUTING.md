@@ -140,3 +140,12 @@ docker compose --profile caddy up -d
 # Verify full compose syntax & configuration
 docker compose config --quiet
 ```
+
+## Cell & Region Routing Headers (M4–M5)
+
+Edge routing can additionally pin traffic to a cell or region when the gateway topology features are enabled:
+
+- **Cells**: `CELLS_ENABLED`, `CELL_ID`, and `CELL_ROUTING_TABLE_PATH`/`CELL_ROUTING_TABLE` configure cell-aware routing. The gateway strips any client-supplied `x-cell-id` header at ingress and injects the resolved cell from trusted routing state.
+- **Regions**: `REGIONS_ENABLED`, `REGION_ID`, and `REGION_ROUTING_TABLE_PATH`/`REGION_ROUTING_TABLE` configure active-passive regional routing (`us-east-1`/`eu-west-1`). Client-supplied `x-region` is stripped and replaced from trusted configuration.
+- Both features default off; when disabled, the headers are still stripped so they can never be spoofed by clients.
+- Detailed topology, placement weights, and failover steps live in [CELL-ARCHITECTURE.md](CELL-ARCHITECTURE.md) and [MULTI-REGION-DR.md](MULTI-REGION-DR.md); headers are catalogued in [API.md](API.md).

@@ -21,6 +21,12 @@ export const gatewayRequestDurationSeconds = createHistogram(
   "Duration of proxy requests through gateway in seconds",
 );
 
+export const gatewayInflightRequests = createGauge(
+  metrics,
+  "gateway_inflight_requests",
+  "Current number of in-flight requests being processed by this gateway pod",
+);
+
 export const gatewayRequestErrorsTotal = createCounter(
   metrics,
   "gateway_request_errors_total",
@@ -129,6 +135,24 @@ export const gatewaySingleFlightSharedTotal = createCounter(
   "Total concurrent duplicate requests coalesced to an in-flight promise",
 );
 
+export const gatewayCellRoutedRequestsTotal = createCounter(
+  metrics,
+  "gateway_cell_routed_requests_total",
+  "Total requests routed to a cell upstream partitioned by cell, service and resolution reason",
+);
+
+export const gatewayRegionRoutedRequestsTotal = createCounter(
+  metrics,
+  "gateway_region_routed_requests_total",
+  "Total requests routed to a region partitioned by region, service, role and failover state",
+);
+
+export const gatewayCellRoutingFallbackTotal = createCounter(
+  metrics,
+  "gateway_cell_routing_fallback_total",
+  "Total requests that fell back to the static route target because no cell resolved",
+);
+
 // Aliases for backwards compatibility
 export const gatewayUpstreamErrorsTotal = gatewayProxyErrorsTotal;
 export const gatewayUpstreamTimeoutTotal = gatewayProxyTimeoutsTotal;
@@ -156,4 +180,11 @@ export const canaryProbeSlaPercentage = createGauge(
   metrics,
   "canary_probe_sla_percentage",
   "Rolling SLA uptime percentage for canary scenarios",
+);
+
+// First-party browser error tracking (client / admin error boundaries)
+export const gatewayClientErrorsTotal = createCounter(
+  metrics,
+  "gateway_client_errors_total",
+  "Total browser runtime errors reported by frontends partitioned by app and error kind",
 );

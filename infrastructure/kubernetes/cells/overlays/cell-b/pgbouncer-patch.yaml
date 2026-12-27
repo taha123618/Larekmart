@@ -1,0 +1,12 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cell-pgbouncer
+spec:
+  template:
+    spec:
+      containers:
+        - name: pgbouncer
+          env:
+            - name: DB_HOST
+              value: cell-postgres.larekmart-cell-b.svc.cluster.local

@@ -19,13 +19,16 @@ import { inventoryEdgeRoutes } from "./aggregation/inventory-edge.js";
 import { adminDlqRoutes } from "./routing/admin-dlq.routes.js";
 import { adminFeatureFlagsRoutes } from "./routing/admin-feature-flags.routes.js";
 import { adminCanaryRoutes } from "./routing/admin-canary.routes.js";
+import { clientErrorRoutes } from "./routing/client-errors.routes.js";
 import {
   metrics,
   gatewayRequestsTotal,
   gatewayRequestDurationSeconds,
+  gatewayInflightRequests,
   gateway4xxTotal,
   gateway5xxTotal,
 } from "./observability/metrics.js";
+import { normalizeGatewayRoute } from "./observability/route-label.js";
 
 function parseTrustProxy(value: string): FastifyServerOptions["trustProxy"] {
   if (value === "true") return true;
@@ -52,12 +55,20 @@ export async function buildApp(): Promise<FastifyInstance> {
   // 1. Centralized Error Handler
   app.setErrorHandler(globalErrorHandler);
 
-  // Request telemetry metrics
+  // Request telemetry metrics (bounded route label prevents Prometheus cardinality OOM)
+  let inflightRequests = 0;
   app.addHook("onRequest", async (request) => {
-    gatewayRequestsTotal.inc({ method: request.method, route: request.url });
+    inflightRequests += 1;
+    gatewayInflightRequests.set(inflightRequests);
+    gatewayRequestsTotal.inc({
+      method: request.method,
+      route: normalizeGatewayRoute(request.url, request.routeOptions?.url),
+    });
   });
 
   app.addHook("onResponse", async (request, reply) => {
+    inflightRequests = Math.max(0, inflightRequests - 1);
+    gatewayInflightRequests.set(inflightRequests);
     const elapsed = reply.elapsedTime / 1000;
     gatewayRequestDurationSeconds.observe(
       {
@@ -114,6 +125,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(adminDlqRoutes);
   await app.register(adminFeatureFlagsRoutes);
   await app.register(adminCanaryRoutes);
+  await app.register(clientErrorRoutes);
 
   // 10. Register Microservice Proxy Upstreams
   await registerProxyRoutes(app);

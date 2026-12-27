@@ -162,69 +162,69 @@ export default async function MovementsPage() {
       <div className="rounded-xl border border-border/60 bg-card text-card-foreground shadow-xs overflow-hidden">
         <div className="overflow-x-auto min-w-full">
           <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-[120px]">Movement ID</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Product / Variant</TableHead>
-              <TableHead>Warehouse</TableHead>
-              <TableHead className="text-right">Quantity</TableHead>
-              <TableHead>Reference</TableHead>
-              <TableHead>Reason / Notes</TableHead>
-              <TableHead className="text-right">Timestamp</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {movements.length === 0 ? (
+            <TableHeader>
               <TableRow>
-                <TableCell
-                  colSpan={8}
-                  className="h-32 text-center text-muted-foreground"
-                >
-                  No movement records found.
-                </TableCell>
+                <TableHead className="w-[120px]">Movement ID</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Product / Variant</TableHead>
+                <TableHead>Warehouse</TableHead>
+                <TableHead className="text-right">Quantity</TableHead>
+                <TableHead>Reference</TableHead>
+                <TableHead>Reason / Notes</TableHead>
+                <TableHead className="text-right">Timestamp</TableHead>
               </TableRow>
-            ) : (
-              movements.map((movement) => (
-                <TableRow key={movement.id}>
-                  <TableCell className="font-mono text-xs text-muted-foreground">
-                    {movement.id.slice(-8)}
-                  </TableCell>
-                  <TableCell>{getTypeBadge(movement.type)}</TableCell>
-                  <TableCell className="font-medium text-sm">
-                    {movement.inventoryItem ? (
-                      <>
-                        <span className="font-mono text-xs">
-                          #{movement.inventoryItem.productId}
-                        </span>{" "}
-                        ({movement.inventoryItem.variantId})
-                      </>
-                    ) : (
-                      "—"
-                    )}
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {movement.inventoryItem?.warehouseId ?? "—"}
-                  </TableCell>
-                  <TableCell className="text-right font-mono font-semibold">
-                    {movement.quantity}
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground font-mono">
-                    {movement.referenceType && movement.referenceId
-                      ? `${movement.referenceType}: ${movement.referenceId.slice(0, 12)}...`
-                      : "—"}
-                  </TableCell>
-                  <TableCell className="text-xs max-w-xs truncate">
-                    {movement.reason || "—"}
-                  </TableCell>
-                  <TableCell className="text-right text-xs text-muted-foreground">
-                    {new Date(movement.createdAt).toLocaleString()}
+            </TableHeader>
+            <TableBody>
+              {movements.length === 0 ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={8}
+                    className="h-32 text-center text-muted-foreground"
+                  >
+                    No movement records found.
                   </TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+              ) : (
+                movements.map((movement) => (
+                  <TableRow key={movement.id}>
+                    <TableCell className="font-mono text-xs text-muted-foreground">
+                      {movement.id.slice(-8)}
+                    </TableCell>
+                    <TableCell>{getTypeBadge(movement.type)}</TableCell>
+                    <TableCell className="font-medium text-sm">
+                      {movement.inventoryItem ? (
+                        <>
+                          <span className="font-mono text-xs">
+                            #{movement.inventoryItem.productId}
+                          </span>{" "}
+                          ({movement.inventoryItem.variantId})
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {movement.inventoryItem?.warehouseId ?? "—"}
+                    </TableCell>
+                    <TableCell className="text-right font-mono font-semibold">
+                      {movement.quantity}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground font-mono">
+                      {movement.referenceType && movement.referenceId
+                        ? `${movement.referenceType}: ${movement.referenceId.slice(0, 12)}...`
+                        : "—"}
+                    </TableCell>
+                    <TableCell className="text-xs max-w-xs truncate">
+                      {movement.reason || "—"}
+                    </TableCell>
+                    <TableCell className="text-right text-xs text-muted-foreground">
+                      {new Date(movement.createdAt).toLocaleString()}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
         </div>
       </div>
     </div>

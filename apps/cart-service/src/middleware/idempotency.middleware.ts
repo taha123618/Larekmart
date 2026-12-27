@@ -3,9 +3,15 @@ import {
   acquireIdempotencyLock,
   commitIdempotencyResponse,
   releaseIdempotencyLock,
+  startIdempotencyLeaseRenewal,
+  computeRequestHash,
+  isRedisClientUsable,
 } from "@repo/redis";
-import { redis } from "../utils/redis.js";
-import { logger } from "../observability/metrics.js";
+import { stateRedis } from "../utils/redis.js";
+import {
+  logger,
+  idempotencyLeaseLostCounter,
+} from "../observability/metrics.js";
 
 /**
  * Middleware that enforces distributed idempotency on state-mutating requests
@@ -23,29 +29,31 @@ export async function idempotencyMiddleware(
     return next();
   }
 
-  // Gracefully bypass if Redis is not operational
-  if (redis.client.status !== "ready" && redis.client.status !== "connect") {
+  // Gracefully bypass if State Redis is not operational
+  if (!isRedisClientUsable(stateRedis.client)) {
     return next();
   }
 
   const identity = req.userId || req.guestToken || "anonymous";
-  const idempotencyKey = redis.keys.simple(
+  const idempotencyKey = stateRedis.keys.simple(
     `idempotency:${identity}:${rawKey.trim()}`,
   );
+  const requestHash = computeRequestHash(req.body ?? {});
 
   try {
     const lockResult = await acquireIdempotencyLock(
-      redis.client,
+      stateRedis.client,
       idempotencyKey,
       {
         lockTtlMs: 10000,
         retentionTtlSec: 86400,
+        requestHash,
       },
     );
 
     if (lockResult.status === "conflict") {
       res.status(409).json({
-        message: "A mutation with this Idempotency-Key is currently in-flight",
+        message: lockResult.message,
       });
       return;
     }
@@ -67,6 +75,29 @@ export async function idempotencyMiddleware(
       return next();
     }
 
+    const ownerToken = lockResult.ownerToken;
+    const lockTtlMs = 10000;
+
+    // Keep the session lock alive while the cart mutation runs. Without
+    // renewal a handler slower than the 10s lock TTL could be reclaimed by a
+    // concurrent retry while this request is still writing cart state.
+    const leaseKeeper = startIdempotencyLeaseRenewal(
+      stateRedis.client,
+      idempotencyKey,
+      ownerToken,
+      {
+        lockTtlMs,
+        onLeaseLost: (leaseErr) => {
+          idempotencyLeaseLostCounter.inc();
+          logger.error(
+            "Idempotency lease lost while cart mutation was running",
+            leaseErr,
+            { idempotencyKey },
+          );
+        },
+      },
+    );
+
     // Intercept response to commit or release idempotency lease
     const originalJson = res.json.bind(res);
     const originalSend = res.send.bind(res);
@@ -76,6 +107,7 @@ export async function idempotencyMiddleware(
     const commitOrRelease = async (body: unknown) => {
       if (committed) return;
       committed = true;
+      leaseKeeper.stop();
 
       try {
         if (res.statusCode >= 200 && res.statusCode < 300) {
@@ -87,12 +119,19 @@ export async function idempotencyMiddleware(
               parsedBody = body;
             }
           }
-          await commitIdempotencyResponse(redis.client, idempotencyKey, {
-            statusCode: res.statusCode,
-            body: parsedBody,
-          });
+          await commitIdempotencyResponse(
+            stateRedis.client,
+            idempotencyKey,
+            {
+              statusCode: res.statusCode,
+              body: parsedBody,
+            },
+            { ownerToken, requestHash },
+          );
         } else {
-          await releaseIdempotencyLock(redis.client, idempotencyKey);
+          await releaseIdempotencyLock(stateRedis.client, idempotencyKey, {
+            ownerToken,
+          });
         }
       } catch (err) {
         logger.error(
@@ -105,15 +144,49 @@ export async function idempotencyMiddleware(
       }
     };
 
-    res.json = function (body: unknown): Response {
+    const sendResponse = (
+      body: unknown,
+      send: (body: unknown) => Response,
+    ): Response => {
+      if (!leaseKeeper.hasLease()) {
+        // Ownership was lost mid-flight: fail closed instead of letting two
+        // requests believe their mutation was committed exclusively.
+        leaseKeeper.stop();
+        committed = true;
+        res.status(503);
+        return send({
+          message:
+            "Idempotency lease was lost during processing; retry with the same Idempotency-Key",
+          statusCode: 503,
+        });
+      }
       void commitOrRelease(body);
-      return originalJson(body);
+      return send(body);
+    };
+
+    res.json = function (body: unknown): Response {
+      return sendResponse(body, originalJson);
     };
 
     res.send = function (body: unknown): Response {
-      void commitOrRelease(body);
-      return originalSend(body);
+      return sendResponse(body, originalSend);
     };
+
+    // If the client aborts before a response is sent, stop renewing and release
+    // the lock so a retry is not blocked until the TTL expires.
+    res.once("close", () => {
+      if (committed) return;
+      committed = true;
+      leaseKeeper.stop();
+      void releaseIdempotencyLock(stateRedis.client, idempotencyKey, {
+        ownerToken,
+      }).catch((err) => {
+        logger.warn("Failed to release idempotency lock after response close", {
+          idempotencyKey,
+          error: err,
+        });
+      });
+    });
 
     next();
   } catch (err) {

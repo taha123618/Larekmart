@@ -1,11 +1,7 @@
 import { ref } from "vue";
 import { useApi } from "./useApi";
 
-const ALLOWED_IMAGE_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5MB
 
 export interface PresignedUploadResponse {
@@ -42,13 +38,16 @@ export function useMediaUpload() {
 
     isUploading.value = true;
     try {
-      const initRes = await api.post<PresignedUploadResponse>("/api/v1/media/uploads", {
-        fileName: file.name,
-        contentType: file.type,
-        sizeBytes: file.size,
-        ownerType,
-        ownerId,
-      });
+      const initRes = await api.post<PresignedUploadResponse>(
+        "/api/v1/media/uploads",
+        {
+          fileName: file.name,
+          contentType: file.type,
+          sizeBytes: file.size,
+          ownerType,
+          ownerId,
+        },
+      );
 
       const putRes = await fetch(initRes.uploadUrl, {
         method: "PUT",
@@ -66,7 +65,9 @@ export function useMediaUpload() {
         return { mediaId: initRes.mediaId, url: initRes.publicUrl };
       }
 
-      const urlRes = await api.get<{ url?: string }>(`/api/v1/media/${initRes.mediaId}/url`);
+      const urlRes = await api.get<{ url?: string }>(
+        `/api/v1/media/${initRes.mediaId}/url`,
+      );
       return { mediaId: initRes.mediaId, url: urlRes?.url || null };
     } catch (err: unknown) {
       uploadError.value =

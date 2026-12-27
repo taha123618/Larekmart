@@ -9,6 +9,10 @@ import { publishUserEvent } from "../publishers/user.publisher.js";
 import { userMetrics, logger } from "../observability/metrics.js";
 import type { UpdateUserAccountInput } from "@repo/types";
 import type { UserStatus } from "@repo/user-db";
+import {
+  buildUserDataExport,
+  type UserExportSource,
+} from "./user-export.js";
 
 export class UserService {
   async getOrCreateUser(authUserId: string, email?: string, phone?: string) {
@@ -114,6 +118,17 @@ export class UserService {
       message: "Account deletion requested successfully",
       status: updated.status,
     };
+  }
+
+  async exportUserData(authUserId: string) {
+    // Bypass the read cache so an export always reflects the latest stored data.
+    const user = await userRepository.findByAuthUserId(authUserId);
+    if (!user) {
+      return null;
+    }
+
+    logger.info(`Personal data export generated for userId: ${user.id}`);
+    return buildUserDataExport(user as unknown as UserExportSource);
   }
 
   async adminListUsers(params: {

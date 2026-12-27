@@ -19,9 +19,14 @@ if [ -n "${POSTGRES_MULTIPLE_DATABASES:-}" ]; then
     echo "All requested databases ensured."
 fi
 
-# Enable pgvector extension on recommendation_db
-echo "Ensuring vector extension on recommendation_db..."
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "recommendation_db" <<-EOSQL
-    CREATE EXTENSION IF NOT EXISTS vector;
+# Enable pgvector only when recommendation_db is part of this instance.
+if psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" -tAc \
+    "SELECT 1 FROM pg_database WHERE datname = 'recommendation_db'" | grep -q 1; then
+    echo "Ensuring vector extension on recommendation_db..."
+    psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "recommendation_db" <<-EOSQL
+        CREATE EXTENSION IF NOT EXISTS vector;
 EOSQL
-echo "pgvector enabled on recommendation_db."
+    echo "pgvector enabled on recommendation_db."
+else
+    echo "Skipping pgvector setup; recommendation_db is not configured for this instance."
+fi

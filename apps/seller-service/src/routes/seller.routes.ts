@@ -40,8 +40,16 @@ export const sellerRoutes: FastifyPluginAsync = async (app) => {
   // Enforce project-wide seller feature enablement across all merchant seller operations
   app.addHook("preHandler", requireSellerEnabled);
 
-  // 0. Public Seller Login
+  // 0. Dev-only Seller Login (Production strictly requires Clerk SSO authentication)
   app.post("/api/v1/sellers/login", async (request, reply) => {
+    const isProduction = process.env.NODE_ENV === "production";
+    if (isProduction && process.env.ALLOW_DEV_SELLER_LOGIN !== "true") {
+      return reply.status(403).send({
+        message:
+          "Passwordless seller login is disabled in production. Authenticate via Clerk SSO.",
+      });
+    }
+
     const SellerLoginSchema = z.object({
       email: z.string().email(),
       password: z.string().min(1),
@@ -58,6 +66,19 @@ export const sellerRoutes: FastifyPluginAsync = async (app) => {
     }
 
     const { email, password, rememberMe } = parseResult.data;
+    const expectedDevPassword = process.env.SELLER_DEV_LOGIN_PASSWORD;
+    if (expectedDevPassword) {
+      const providedBuf = Buffer.from(password, "utf-8");
+      const expectedBuf = Buffer.from(expectedDevPassword, "utf-8");
+      if (
+        providedBuf.length !== expectedBuf.length ||
+        !crypto.timingSafeEqual(providedBuf, expectedBuf)
+      ) {
+        return reply.status(401).send({
+          message: "Invalid merchant email or password.",
+        });
+      }
+    }
     const normalizedEmail = email.toLowerCase().trim();
 
     // 1. Dynamic lookup: match by staff email or staff userId
@@ -81,15 +102,17 @@ export const sellerRoutes: FastifyPluginAsync = async (app) => {
       .limit(1);
 
     let staff = staffRows[0];
-    let sellerRecord: {
-      id: string;
-      vendorId: string;
-      primaryUserId: string;
-      status: string;
-      storeName: string | null;
-      slug: string | null;
-      headline: string | null;
-    } | undefined;
+    let sellerRecord:
+      | {
+          id: string;
+          vendorId: string;
+          primaryUserId: string;
+          status: string;
+          storeName: string | null;
+          slug: string | null;
+          headline: string | null;
+        }
+      | undefined;
 
     if (staff) {
       const sellerRows = await db
@@ -189,7 +212,15 @@ export const sellerRoutes: FastifyPluginAsync = async (app) => {
     const signedData = `${encodedHeader}.${encodedPayload}`;
 
     const hmacKey =
-      process.env.CLERK_JWT_HMAC_KEY || "larekmart_seller_hmac_secret_dev_key";
+      process.env.CLERK_JWT_HMAC_KEY ||
+      (process.env.NODE_ENV === "production"
+        ? ""
+        : "larekmart_seller_hmac_secret_dev_key");
+    if (!hmacKey) {
+      return reply.status(503).send({
+        message: "Authentication signing key is not configured.",
+      });
+    }
     const signature = crypto
       .createHmac("sha256", hmacKey)
       .update(signedData)
@@ -250,60 +281,70 @@ export const sellerRoutes: FastifyPluginAsync = async (app) => {
       const staffId = `stf_${uuidv4()}`;
       const perfId = `prf_${uuidv4()}`;
 
-      // Insert seller record
-      await db.insert(sellers).values({
-        id: sellerId,
-        vendorId: body.vendorId,
-        primaryUserId: userId,
-        status: "ACTIVE", // Created & ready
-      });
+      // Atomically persist seller, store, default settings, primary owner staff, and performance snapshot
+      try {
+        await db.transaction(async (tx) => {
+          await tx.insert(sellers).values({
+            id: sellerId,
+            vendorId: body.vendorId,
+            primaryUserId: userId,
+            status: "ACTIVE", // Created & ready
+          });
 
-      // Insert store record
-      await db.insert(sellerStores).values({
-        id: storeId,
-        sellerId,
-        name: body.storeName,
-        slug: computedSlug,
-        headline: body.headline || null,
-        description: body.description || null,
-        logoMediaId: body.logoMediaId || null,
-        bannerMediaId: body.bannerMediaId || null,
-        status: "ACTIVE",
-        vacationMode: false,
-      });
+          await tx.insert(sellerStores).values({
+            id: storeId,
+            sellerId,
+            name: body.storeName,
+            slug: computedSlug,
+            headline: body.headline || null,
+            description: body.description || null,
+            logoMediaId: body.logoMediaId || null,
+            bannerMediaId: body.bannerMediaId || null,
+            status: "ACTIVE",
+            vacationMode: false,
+          });
 
-      // Insert default settings
-      await db.insert(sellerSettings).values({
-        id: settingsId,
-        sellerId,
-        defaultCurrency: "USD",
-        autoAcceptOrders: true,
-        lowStockThreshold: 5,
-      });
+          await tx.insert(sellerSettings).values({
+            id: settingsId,
+            sellerId,
+            defaultCurrency: "USD",
+            autoAcceptOrders: true,
+            lowStockThreshold: 5,
+          });
 
-      // Insert primary owner as staff with OWNER role
-      await db.insert(sellerStaff).values({
-        id: staffId,
-        sellerId,
-        userId,
-        email: `${userId}@marketplace.seller`,
-        name: "Store Owner",
-        role: "OWNER",
-        status: "ACTIVE",
-        permissions: ["*"],
-      });
+          await tx.insert(sellerStaff).values({
+            id: staffId,
+            sellerId,
+            userId,
+            email: `${userId}@marketplace.seller`,
+            name: "Store Owner",
+            role: "OWNER",
+            status: "ACTIVE",
+            permissions: ["*"],
+          });
 
-      // Initialize performance snapshot
-      await db.insert(sellerPerformanceSnapshots).values({
-        id: perfId,
-        sellerId,
-        rating: "5.00",
-        totalReviews: 0,
-        orderFulfillmentRate: "100.00",
-        cancellationRate: "0.00",
-        totalOrdersCompleted: 0,
-        responseTimeHours: "2.00",
-      });
+          await tx.insert(sellerPerformanceSnapshots).values({
+            id: perfId,
+            sellerId,
+            rating: "5.00",
+            totalReviews: 0,
+            orderFulfillmentRate: "100.00",
+            cancellationRate: "0.00",
+            totalOrdersCompleted: 0,
+            responseTimeHours: "2.00",
+          });
+        });
+      } catch (err: unknown) {
+        const pgCode =
+          (err as { code?: string; cause?: { code?: string } })?.code ??
+          (err as { cause?: { code?: string } })?.cause?.code;
+        if (pgCode === "23505") {
+          return reply
+            .status(409)
+            .send({ message: "Store slug or seller profile already exists" });
+        }
+        throw err;
+      }
 
       // Publish Kafka seller.created event
       await sellerEventProducer.publishSellerCreated({

@@ -1,0 +1,118 @@
+# =============================================================================
+# Production Redis metrics exporter (ElastiCache)
+#
+# In the base manifests Redis runs in-cluster with a redis-exporter sidecar and
+# the `redis-master` Service exposes port `metrics` (9121). The production
+# overlay replaces that Service with an ExternalName to ElastiCache (which has
+# no metrics port) and scales the StatefulSet to zero, so the Redis alert rules
+# (`redis_up{job="redis"}`) would lose their target.
+#
+# This Deployment scrapes the managed ElastiCache primary directly over TLS.
+# The Service carries `app.kubernetes.io/name: redis` so the existing
+# ServiceMonitor `redis-master` (jobLabel -> job="redis") scrapes it without
+# any observability changes.
+#
+# Replace the `replace-me` endpoint with `terraform output redis_primary_endpoint`.
+# =============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis-exporter
+  namespace: larekmart
+  labels:
+    app.kubernetes.io/name: redis-exporter
+    app.kubernetes.io/component: metrics-exporter
+    app.kubernetes.io/part-of: larekmart
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: redis-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: redis-exporter
+        app.kubernetes.io/component: metrics-exporter
+        app.kubernetes.io/part-of: larekmart
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis-exporter
+          image: oliver006/redis_exporter:v1.62.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: metrics
+              containerPort: 9121
+              protocol: TCP
+          env:
+            - name: REDIS_ADDR
+              value: "rediss://larekmart-redis.replace-me.use1.cache.amazonaws.com:6379"
+            - name: REDIS_EXPORTER_INCL_SYSTEM_METRICS
+              value: "true"
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          startupProbe:
+            tcpSocket:
+              port: 9121
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            tcpSocket:
+              port: 9121
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: 9121
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-exporter
+  namespace: larekmart
+  labels:
+    # jobLabel for the ServiceMonitor `redis-master` so alerts match job="redis".
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/component: metrics-exporter
+    app.kubernetes.io/part-of: larekmart
+spec:
+  type: ClusterIP
+  ports:
+    - name: metrics
+      port: 9121
+      targetPort: metrics
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: redis-exporter

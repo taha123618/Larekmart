@@ -1,5 +1,6 @@
 import { producer } from "../../utils/kafka.js";
 import { v4 as uuidv4 } from "uuid";
+import { enqueueWishlistOutboxEvent } from "../../outbox/outbox.js";
 import type {
   WishlistCreatedEvent,
   WishlistItemAddedEvent,
@@ -20,6 +21,10 @@ export async function initProducer(): Promise<void> {
   }
 }
 
+export async function disconnectProducer(): Promise<void> {
+  await producer.disconnect().catch(() => {});
+}
+
 async function sendEvent<T extends object>(
   topic: string,
   eventName: string,
@@ -34,10 +39,28 @@ async function sendEvent<T extends object>(
   };
 
   try {
-    await producer.send(topic, { value: payload });
-    logger.info(`[Kafka] Published ${eventName} to topic ${topic}`);
+    await enqueueWishlistOutboxEvent({ topic, payload });
+    logger.info(`[Kafka] Enqueued ${eventName} to outbox for topic ${topic}`);
   } catch (error) {
-    logger.error(`[Kafka] Failed to publish ${eventName}:`, { error });
+    if (process.env.NODE_ENV === "production") {
+      logger.error(`[Kafka] Failed to enqueue ${eventName}:`, { error });
+      throw error;
+    }
+    // Non-production degradation: keep offline/dev flows working when the
+    // database is unavailable; production fails loud above.
+    logger.warn(
+      `[Kafka] Outbox unavailable for ${eventName}; sending directly`,
+      {
+        error,
+      },
+    );
+    try {
+      await producer.send(topic, { value: payload });
+    } catch (sendError) {
+      logger.warn(`[Kafka] Direct publish failed for ${eventName}:`, {
+        error: sendError,
+      });
+    }
   }
 }
 

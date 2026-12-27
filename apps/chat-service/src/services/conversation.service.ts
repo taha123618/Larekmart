@@ -10,8 +10,10 @@ import {
 import {
   CreateConversationDto,
   ConversationFilterDto,
+  CHAT_KAFKA_TOPICS,
 } from "@repo/types";
-import { publishChatConversationCreated } from "../kafka/producer.js";
+import { chatOutboxRelay } from "../kafka/producer.js";
+import { enqueueChatOutboxEvent } from "../outbox/outbox.js";
 
 export class ConversationService {
   /**
@@ -79,7 +81,9 @@ export class ConversationService {
       (id) => id !== creatorUserId,
     );
     if (distinctOtherParticipants.length === 0 && creatorRole !== "admin") {
-      throw new Error("A conversation must include at least one other participant.");
+      throw new Error(
+        "A conversation must include at least one other participant.",
+      );
     }
 
     // Check if blocked by any recipient
@@ -87,7 +91,9 @@ export class ConversationService {
       if (recipientId !== creatorUserId) {
         const blocked = await this.isBlocked(creatorUserId, recipientId);
         if (blocked) {
-          throw new Error("Cannot initiate conversation: Communication is blocked between participants.");
+          throw new Error(
+            "Cannot initiate conversation: Communication is blocked between participants.",
+          );
         }
       }
     }
@@ -98,77 +104,84 @@ export class ConversationService {
         ? `Support Case #${dto.ticketId || "General"}`
         : "Marketplace Inquiry");
 
-    // Insert conversation
-    const [conv] = await db
-      .insert(conversations)
-      .values({
-        id: conversationId,
-        type: dto.type || "DIRECT_BUYER_SELLER",
-        title,
-        status: "ACTIVE",
-        sellerId: dto.sellerId || null,
-        orderId: dto.orderId || null,
-        ticketId: dto.ticketId || null,
-        createdById: creatorUserId,
-        metadata: dto.metadata || {},
-      })
-      .returning();
-
-    // Insert participants
-    for (const uid of participantUserIds) {
-      const role =
-        uid === creatorUserId
-          ? creatorRole === "seller"
-            ? "SELLER"
-            : creatorRole === "admin"
-            ? "ADMIN"
-            : "BUYER"
-          : dto.sellerId && uid.includes("seller")
-          ? "SELLER"
-          : "BUYER";
-
-      await db.insert(conversationParticipants).values({
-        id: uuidv4(),
-        conversationId,
-        userId: uid,
-        role,
-        unreadCount: 0,
-      });
-    }
-
-    // Optional initial message
-    if (dto.initialMessage) {
-      const msgId = uuidv4();
-      await db.insert(messages).values({
-        id: msgId,
-        conversationId,
-        senderId: creatorUserId,
-        senderRole: creatorRole === "seller" ? "SELLER" : "BUYER",
-        messageType: "TEXT",
-        content: dto.initialMessage,
-      });
-
-      await db
-        .update(conversations)
-        .set({
-          lastMessageId: msgId,
-          lastMessageAt: new Date(),
-          updatedAt: new Date(),
+    // Insert conversation, participants, optional initial message, and the
+    // conversation-created outbox event atomically.
+    const conv = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(conversations)
+        .values({
+          id: conversationId,
+          type: dto.type || "DIRECT_BUYER_SELLER",
+          title,
+          status: "ACTIVE",
+          sellerId: dto.sellerId || null,
+          orderId: dto.orderId || null,
+          ticketId: dto.ticketId || null,
+          createdById: creatorUserId,
+          metadata: dto.metadata || {},
         })
-        .where(eq(conversations.id, conversationId));
-    }
+        .returning();
 
-    // Publish Kafka Event
-    await publishChatConversationCreated({
-      conversationId,
-      type: dto.type || "DIRECT_BUYER_SELLER",
-      createdById: creatorUserId,
-      participantUserIds,
-      sellerId: dto.sellerId,
-      ticketId: dto.ticketId,
-      orderId: dto.orderId,
-      createdAt: new Date().toISOString(),
+      for (const uid of participantUserIds) {
+        const role =
+          uid === creatorUserId
+            ? creatorRole === "seller"
+              ? "SELLER"
+              : creatorRole === "admin"
+                ? "ADMIN"
+                : "BUYER"
+            : dto.sellerId && uid.includes("seller")
+              ? "SELLER"
+              : "BUYER";
+
+        await tx.insert(conversationParticipants).values({
+          id: uuidv4(),
+          conversationId,
+          userId: uid,
+          role,
+          unreadCount: 0,
+        });
+      }
+
+      // Optional initial message
+      if (dto.initialMessage) {
+        const msgId = uuidv4();
+        await tx.insert(messages).values({
+          id: msgId,
+          conversationId,
+          senderId: creatorUserId,
+          senderRole: creatorRole === "seller" ? "SELLER" : "BUYER",
+          messageType: "TEXT",
+          content: dto.initialMessage,
+        });
+
+        await tx
+          .update(conversations)
+          .set({
+            lastMessageId: msgId,
+            lastMessageAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(conversations.id, conversationId));
+      }
+
+      await enqueueChatOutboxEvent(tx, {
+        topic: CHAT_KAFKA_TOPICS.CONVERSATION_CREATED,
+        payload: {
+          conversationId,
+          type: dto.type || "DIRECT_BUYER_SELLER",
+          createdById: creatorUserId,
+          participantUserIds,
+          sellerId: dto.sellerId,
+          ticketId: dto.ticketId,
+          orderId: dto.orderId,
+          createdAt: new Date().toISOString(),
+        },
+      });
+
+      return created;
     });
+    if (process.env.NODE_ENV !== "test") chatOutboxRelay.trigger();
 
     return conv;
   }
@@ -203,7 +216,10 @@ export class ConversationService {
         .select()
         .from(conversations)
         .where(conditions.length > 0 ? and(...conditions) : undefined)
-        .orderBy(desc(conversations.lastMessageAt), desc(conversations.createdAt))
+        .orderBy(
+          desc(conversations.lastMessageAt),
+          desc(conversations.createdAt),
+        )
         .limit(filter.limit)
         .offset(filter.offset);
     } else {
@@ -223,7 +239,9 @@ export class ConversationService {
       }
 
       const convIds = participations.map((p) => p.conversationId);
-      participationMap = new Map(participations.map((p) => [p.conversationId, p]));
+      participationMap = new Map(
+        participations.map((p) => [p.conversationId, p]),
+      );
 
       const conditions = [inArray(conversations.id, convIds)];
       if (filter.type) {
@@ -243,7 +261,10 @@ export class ConversationService {
         .select()
         .from(conversations)
         .where(and(...conditions))
-        .orderBy(desc(conversations.lastMessageAt), desc(conversations.createdAt))
+        .orderBy(
+          desc(conversations.lastMessageAt),
+          desc(conversations.createdAt),
+        )
         .limit(filter.limit)
         .offset(filter.offset);
     }
@@ -287,7 +308,9 @@ export class ConversationService {
     if (!isAdmin) {
       const isPart = await this.isParticipant(conversationId, userId);
       if (!isPart) {
-        throw new Error("Unauthorized: You are not a participant in this conversation.");
+        throw new Error(
+          "Unauthorized: You are not a participant in this conversation.",
+        );
       }
     }
 

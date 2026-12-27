@@ -5,6 +5,11 @@ import { ShipmentRepository } from "./repositories/shipment.repository.js";
 import { startShippingConsumers } from "./consumers/index.js";
 import { disconnectPrisma } from "@repo/shipping-db";
 import { producer, consumer } from "./utils/kafka.js";
+import { redis } from "./utils/redis.js";
+import {
+  startShippingOutboxRelay,
+  stopShippingOutboxRelay,
+} from "./outbox/outbox.js";
 
 async function main() {
   console.log(
@@ -47,6 +52,7 @@ async function main() {
   }
 
   // 4. Start HTTP Server
+  startShippingOutboxRelay();
   const app = createServer();
   const server = app.listen(env.PORT, () => {
     console.log(
@@ -67,9 +73,13 @@ async function main() {
     );
     server.close(async () => {
       try {
+        await stopShippingOutboxRelay();
         await disconnectPrisma();
-        await producer.disconnect();
-        await consumer.disconnect();
+        await Promise.allSettled([
+          producer.disconnect(),
+          consumer.disconnect(),
+          redis.close(),
+        ]);
         console.log("[ShippingService] Resources released. Exiting clean.");
         process.exit(0);
       } catch (err) {

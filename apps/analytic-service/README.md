@@ -5,7 +5,7 @@ High-throughput, multithreaded Go analytics microservice and worker that consume
 ## Architecture & Design Highlights
 
 1. **Decoupled Kafka Ingestion**:
-   - Written in **Go 1.22** using `segmentio/kafka-go`.
+   - Written in **Go 1.27** using `segmentio/kafka-go`.
    - Ingestion is fully decoupled from processing: a dedicated reader goroutine consumes 70+ platform topics across all 25 microservices and immediately deposits events into a thread-safe, bounded channel queue buffer (10,000 capacity).
    - Kafka heartbeat loops run uninterrupted in their own goroutine, completely eliminating event-loop starvation, heartbeat timeouts (`session.timeout.ms`), and catastrophic consumer group rebalance storms under peak flash-sale loads.
 
@@ -32,7 +32,7 @@ High-throughput, multithreaded Go analytics microservice and worker that consume
 
 ## Tech Stack
 
-- **Runtime**: Go 1.22+
+- **Runtime**: Go 1.27+
 - **HTTP Router**: `go-chi/chi/v5`
 - **Port**: `8004`
 - **Primary Columnar Database**: ClickHouse 24.8+ (`clickhouse:8123` HTTP / `9000` Native) with native Kafka engine streaming

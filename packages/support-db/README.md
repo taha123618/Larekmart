@@ -5,7 +5,7 @@ Database package providing the Prisma Client and PostgreSQL schema for the **Lar
 ## Database Target
 
 - **Database Engine:** PostgreSQL 16
-- **Database Name:** `larekmart_support_db`
+- **Database Name:** `support_db`
 - **Schema Location:** `prisma/schema.prisma`
 
 ## Schema Models
@@ -40,3 +40,5 @@ pnpm --filter @repo/support-db db:migrate
 # Type-check
 pnpm --filter @repo/support-db check-types
 ```
+
+Connection pool sizing uses `PRISMA_CONNECTION_LIMIT` (default `10`) and `PRISMA_POOL_TIMEOUT` (default `15`) from `.env.example`, sized against the PgBouncer connection budget ([docs/DATA-PLANE-SCALING.md](../../docs/DATA-PLANE-SCALING.md)).

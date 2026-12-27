@@ -4,6 +4,8 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from app.mlops.validator import evaluate_recommendation_quality_gate
+
 
 @dataclass(frozen=True)
 class RankingEvaluationReport:
@@ -14,6 +16,7 @@ class RankingEvaluationReport:
     catalog_coverage: float
     passed_gate: bool
     gate_reason: str
+    gate_margin: float = 0.0
 
 
 def compute_ndcg_at_k(recommended: Sequence[str], ground_truth: set[str], k: int) -> float:
@@ -33,11 +36,14 @@ def evaluate_ranking_quality(
     user_ground_truth: dict[str, set[str]],
     total_catalog_items: int,
     k: int = 10,
-    min_ndcg: float = 0.05,
+    min_ndcg: float | None = None,
+    min_precision: float | None = None,
+    min_coverage: float | None = None,
 ) -> RankingEvaluationReport:
     """
     Evaluates offline recommendation quality using Precision@K, Recall@K, NDCG@K,
-    and Catalog Coverage, enforcing a promotion quality gate.
+    and Catalog Coverage, enforcing the promotion quality gate (thresholds default
+    to infrastructure/mlops/params.yaml: NDCG>=0.30, Precision>=0.15, Coverage>=0.10).
     """
     users = [u for u in user_ground_truth if user_ground_truth[u]]
     if not users:
@@ -71,11 +77,13 @@ def evaluate_ranking_quality(
     avg_ndcg = round(sum(ndcgs) / len(users), 4)
     coverage = round(len(recommended_items_union) / max(total_catalog_items, 1), 4)
 
-    passed = avg_ndcg >= min_ndcg
-    reason = (
-        f"Passed offline quality gate (NDCG@{k}={avg_ndcg} >= {min_ndcg})"
-        if passed
-        else f"Failed offline quality gate (NDCG@{k}={avg_ndcg} < {min_ndcg})"
+    gate = evaluate_recommendation_quality_gate(
+        ndcg_at_k=avg_ndcg,
+        precision_at_k=avg_precision,
+        catalog_coverage=coverage,
+        min_ndcg=min_ndcg,
+        min_precision=min_precision,
+        min_coverage=min_coverage,
     )
 
     return RankingEvaluationReport(
@@ -84,6 +92,7 @@ def evaluate_ranking_quality(
         recall_at_k=avg_recall,
         ndcg_at_k=avg_ndcg,
         catalog_coverage=coverage,
-        passed_gate=passed,
-        gate_reason=reason,
+        passed_gate=gate.passed,
+        gate_reason=gate.reason,
+        gate_margin=gate.margin,
     )

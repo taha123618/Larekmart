@@ -1,14 +1,15 @@
 import os from "node:os";
 import { randomUUID } from "node:crypto";
-import { eq, asc, lt } from "drizzle-orm";
+import { and, eq, asc, lt } from "drizzle-orm";
 import { withClusterLock } from "@repo/redis";
 import { db } from "../db/connection.js";
 import { pricingOutbox, type PricingOutboxEvent } from "../db/schema.js";
 import { producer } from "../utils/kafka.js";
-import { redis } from "../utils/redis.js";
+import { stateRedis } from "../utils/redis.js";
 
 export const PRICING_OUTBOX_WORKER_ID = `${process.env.HOSTNAME || os.hostname() || "pricing-worker"}:${process.pid}:${randomUUID().slice(0, 8)}`;
-export const PRICING_OUTBOX_CLUSTER_LEADER_KEY = "pricing:outbox:sweeper:leader";
+export const PRICING_OUTBOX_CLUSTER_LEADER_KEY =
+  "pricing:outbox:sweeper:leader";
 export const PRICING_OUTBOX_LEADER_TTL_MS = 10_000;
 export const PRICING_OUTBOX_MAX_RETRIES = 5;
 
@@ -23,7 +24,9 @@ const RETENTION_DAYS = 7;
  * @param batchSize - Maximum number of pending records to fetch per sweep
  * @returns Number of successfully published events
  */
-export async function processPricingOutboxBatch(batchSize = 50): Promise<number> {
+export async function processPricingOutboxBatch(
+  batchSize = 50,
+): Promise<number> {
   const events = await db
     .select()
     .from(pricingOutbox)
@@ -41,15 +44,19 @@ export async function processPricingOutboxBatch(batchSize = 50): Promise<number>
     try {
       const payload = event.payload as Record<string, unknown>;
       const partitionKey =
-        payload?.quoteId ||
-        payload?.productId ||
-        payload?.id ||
-        event.id;
+        payload?.quoteId || payload?.productId || payload?.id || event.id;
 
       await producer.send(
         event.topic,
         { value: event.payload },
-        partitionKey ? { key: String(partitionKey) } : undefined,
+        {
+          ...(partitionKey ? { key: String(partitionKey) } : {}),
+          headers: {
+            "x-event-id": String(event.id),
+            "x-outbox-mechanism": "polling",
+            "x-outbox-service": "pricing-service",
+          },
+        },
       );
 
       await db
@@ -77,7 +84,8 @@ export async function processPricingOutboxBatch(batchSize = 50): Promise<number>
         .update(pricingOutbox)
         .set({
           retryCount: nextRetry,
-          status: nextRetry >= PRICING_OUTBOX_MAX_RETRIES ? "FAILED" : "PENDING",
+          status:
+            nextRetry >= PRICING_OUTBOX_MAX_RETRIES ? "FAILED" : "PENDING",
           lastError: errorMessage,
           updatedAt: new Date(),
         })
@@ -96,11 +104,16 @@ export async function processPricingOutboxBatch(batchSize = 50): Promise<number>
       await db
         .delete(pricingOutbox)
         .where(
-          eq(pricingOutbox.status, "PUBLISHED") &&
+          and(
+            eq(pricingOutbox.status, "PUBLISHED"),
             lt(pricingOutbox.publishedAt, retentionThreshold),
+          ),
         );
     } catch (purgeErr) {
-      console.warn("[PricingOutbox] Failed to purge aged outbox events:", purgeErr);
+      console.warn(
+        "[PricingOutbox] Failed to purge aged outbox events:",
+        purgeErr,
+      );
     }
   }
 
@@ -134,7 +147,7 @@ export function startPricingOutboxRelay(
     isSweeping = true;
     try {
       await withClusterLock(
-        redis.client,
+        stateRedis.client,
         PRICING_OUTBOX_CLUSTER_LEADER_KEY,
         PRICING_OUTBOX_WORKER_ID,
         async () => {

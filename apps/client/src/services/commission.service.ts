@@ -2,6 +2,7 @@
  * commission.service.ts — Client service for order commission breakdowns, quotes, and rate transparencies.
  */
 
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 import type {
   CommissionQuoteRequest,
   CommissionQuoteResponse,
@@ -9,8 +10,6 @@ import type {
   CommissionLineItemInput,
 } from "@repo/types";
 import { getApiGatewayUrl } from "./gateway.service";
-
-const API_BASE = getApiGatewayUrl();
 
 function getHeaders(authToken?: string): Record<string, string> {
   const headers: Record<string, string> = {
@@ -37,12 +36,15 @@ export async function fetchCommissionQuote(
     items,
   };
 
-  const res = await fetch(`${API_BASE}/api/v1/internal/commissions/quote`, {
-    method: "POST",
-    headers: getHeaders(authToken),
-    body: JSON.stringify(payload),
-    cache: "no-store",
-  });
+  const res = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/internal/commissions/quote`,
+    {
+      method: "POST",
+      headers: getHeaders(authToken),
+      body: JSON.stringify(payload),
+      cache: "no-store",
+    },
+  );
 
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
@@ -62,8 +64,8 @@ export async function fetchOrderCommission(
   orderId: string,
   authToken?: string,
 ): Promise<{ calculation: CommissionCalculationType | null }> {
-  const res = await fetch(
-    `${API_BASE}/api/v1/internal/commissions/orders/${orderId}`,
+  const res = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/internal/commissions/orders/${orderId}`,
     {
       headers: getHeaders(authToken),
       cache: "no-store",
