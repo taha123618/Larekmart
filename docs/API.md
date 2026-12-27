@@ -1497,6 +1497,35 @@ All requests route through `api-gateway` on port `8080`.
 - **Auth**: Admin (`shouldBeAdmin`)
 - **Response**: `{ success: true, data: SupportAnalytics }` (total tickets, status/priority breakdown, team breakdown, SLA breach rate, resolution duration, agent workloads).
 
+### `POST /api/v1/support/ai/chat`
+
+- **Auth**: Public (rate-limited per identity at the gateway and in-service)
+- **Body**: `AiSupportMessageSchema` (`message`, `history?`, `orderId?`, `context?`, `conversationId?`)
+- **Response**: `{ success: true, data: AiSupportResponse }` (`answer`, `intent`, `confidence`, `sources?`, `canEscalate`, `suggestedAction?`, `provider?`, `model?`, `cached?`, `degraded?`, `promptVersion?`, `conversationId?`, `usage?`)
+- **Errors**: `429 AI_RATE_LIMITED` / `AI_QUOTA_EXCEEDED` with `Retry-After` header; `400 VALIDATION_ERROR` for schema violations.
+- **Behavior**: Safety screening (prompt-injection block) → KB retrieval → cache/single-flight → multi-provider LLM with fallback → output sanitization → graceful degradation to the deterministic knowledge base on any provider failure.
+
+### `POST /api/v1/support/ai/chat/stream`
+
+- **Auth**: Public (same limits as `/chat`)
+- **Body**: `AiSupportMessageSchema`
+- **Response**: `text/event-stream` with `data: <AiSupportStreamEvent>` frames:
+  - `{ type: "meta", conversationId, provider, model, intent, promptVersion }`
+  - `{ type: "delta", text }`
+  - `{ type: "done", response: AiSupportResponse }`
+  - `{ type: "error", code, message, retryAfterSeconds? }`
+- **Errors**: `429` JSON with `Retry-After` (or SSE `error` event if headers already flushed).
+
+### `GET /api/v1/admin/support/ai/metrics`
+
+- **Auth**: Admin (`AuthGuard` + `AdminGuard`; admin JWT at gateway)
+- **Response**: `{ success: true, data: AiSupportMetrics }` (totalInquiries, autoResolved, escalatedToTicket, autoResolutionRate, averageConfidence, intentBreakdown, providerBreakdown, totalTokens, estimatedCostUsd, recentInquiries with redacted queries).
+
+### `GET /api/v1/admin/support/ai/mlops/status`
+
+- **Auth**: Admin (`AuthGuard` + `AdminGuard`; admin JWT at gateway)
+- **Response**: `{ success: true, data: AiSupportMlopsStatus }` (service, modelVersion, driftStatus, totalInferences, averageLatencyMs, baselineConfidence, activeProviders, promptVersion, totalTokens, estimatedCostUsd, cacheHits).
+
 ---
 
 ## Chat Service (`apps/chat-service` :8026)

@@ -222,12 +222,15 @@ export const publicRoutes: GatewayRouteConfig[] = [
     websocket: true,
   },
 
-  // 19. Support Service AI Assistant (Public customer FAQ & guidance)
+  // 19. Support Service AI Assistant (Public customer FAQ & guidance).
+  // Scoped to the chat surface only; administrative AI telemetry lives under
+  // the /api/v1/admin/support prefix and requires an admin JWT.
   {
-    prefix: "/api/v1/support/ai",
+    prefix: "/api/v1/support/ai/chat",
     target: services.support.url,
     serviceName: services.support.name,
-    timeoutMs: services.support.timeoutMs,
-    rewritePrefix: "/api/v1/support/ai",
+    // Streaming SSE responses can stay open across multiple provider chunks.
+    timeoutMs: 30_000,
+    rewritePrefix: "/api/v1/support/ai/chat",
   },
 ];

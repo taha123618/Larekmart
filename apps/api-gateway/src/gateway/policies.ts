@@ -41,6 +41,10 @@ export const RATE_LIMIT_POLICIES: Record<string, RateLimitPolicy> = {
     limit: 30,
     windowSeconds: 60,
   },
+  AI_ASSISTANT: {
+    limit: 20,
+    windowSeconds: 60,
+  },
   DEFAULT: {
     limit: 100,
     windowSeconds: 60,
@@ -67,6 +71,9 @@ export function getRateLimitForRoute(prefix: string): RateLimitPolicy {
   }
   if (prefix.includes("/admin")) {
     return RATE_LIMIT_POLICIES.ADMIN!;
+  }
+  if (prefix.includes("/support/ai")) {
+    return RATE_LIMIT_POLICIES.AI_ASSISTANT!;
   }
   if (prefix.includes("/telemetry")) {
     return RATE_LIMIT_POLICIES.TELEMETRY!;

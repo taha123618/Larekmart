@@ -47,6 +47,7 @@ import {
   TrendingUp,
   Layers,
   ShieldAlert,
+  Sparkles,
 } from "lucide-react";
 import { toast } from "react-toastify";
 
@@ -62,6 +63,11 @@ export default function AiSupportPerformancePage() {
     sources: string[];
     suggestedAction?: string;
     canEscalate: boolean;
+    provider?: string;
+    model?: string;
+    cached?: boolean;
+    degraded?: boolean;
+    promptVersion?: string;
   } | null>(null);
 
   const [searchFilter, setSearchFilter] = useState("");
@@ -123,6 +129,9 @@ export default function AiSupportPerformancePage() {
   const escalated = metrics?.escalatedToTicket || 0;
   const deflectionRate = metrics?.autoResolutionRate ?? 0;
   const avgConfidence = metrics?.averageConfidence ?? 0;
+  const totalTokens = metrics?.totalTokens ?? 0;
+  const estimatedCostUsd = metrics?.estimatedCostUsd ?? 0;
+  const providerEntries = Object.entries(metrics?.providerBreakdown ?? {});
 
   return (
     <div className="flex flex-col gap-6">
@@ -256,6 +265,58 @@ export default function AiSupportPerformancePage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Model, Provider & Usage Telemetry */}
+      <Card className="border shadow-xs">
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-5 w-5 text-primary" />
+            <CardTitle className="text-lg">Model & Usage Telemetry</CardTitle>
+          </div>
+          <CardDescription>
+            Provider routing, token consumption, and estimated cost across AI
+            replies.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-3">
+          <div>
+            <div className="text-xs uppercase tracking-wide text-muted-foreground">
+              Tokens processed
+            </div>
+            <div className="text-2xl font-bold">
+              {totalTokens.toLocaleString()}
+            </div>
+          </div>
+          <div>
+            <div className="text-xs uppercase tracking-wide text-muted-foreground">
+              Estimated cost (USD)
+            </div>
+            <div className="text-2xl font-bold">
+              ${estimatedCostUsd.toFixed(4)}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <div className="text-xs uppercase tracking-wide text-muted-foreground">
+              Provider breakdown
+            </div>
+            {providerEntries.length === 0 ? (
+              <div className="text-xs text-muted-foreground">
+                No AI inquiries recorded yet.
+              </div>
+            ) : (
+              providerEntries.map(([provider, count]) => (
+                <div
+                  key={provider}
+                  className="flex items-center justify-between text-xs"
+                >
+                  <span className="font-mono">{provider}</span>
+                  <span className="text-muted-foreground">{count}</span>
+                </div>
+              ))
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Grid: Intent Breakdown & Live Test Console */}
       <div className="grid gap-6 lg:grid-cols-2">
@@ -400,6 +461,34 @@ export default function AiSupportPerformancePage() {
                     </Badge>
                   )}
                 </div>
+
+                {(testResult.provider ||
+                  testResult.model ||
+                  testResult.cached ||
+                  testResult.degraded) && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {testResult.provider && (
+                      <Badge variant="outline" className="font-mono text-xs">
+                        Provider: {testResult.provider}
+                      </Badge>
+                    )}
+                    {testResult.model && (
+                      <Badge variant="outline" className="font-mono text-xs">
+                        Model: {testResult.model}
+                      </Badge>
+                    )}
+                    {testResult.cached && (
+                      <Badge variant="secondary" className="text-xs">
+                        Cached
+                      </Badge>
+                    )}
+                    {testResult.degraded && (
+                      <Badge className="bg-amber-500/10 text-amber-600 border-amber-500/20 text-xs">
+                        Degraded (KB fallback)
+                      </Badge>
+                    )}
+                  </div>
+                )}
 
                 <div className="text-sm font-medium leading-relaxed bg-background/80 rounded-md p-3 border">
                   {testResult.answer}

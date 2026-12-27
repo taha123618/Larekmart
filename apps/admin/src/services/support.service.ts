@@ -307,16 +307,34 @@ export interface AiSupportMetrics {
   averageConfidence: number;
   intentBreakdown: Record<string, number>;
   recentInquiries: AiSupportInquiryRecord[];
+  providerBreakdown?: Record<string, number>;
+  totalTokens?: number;
+  estimatedCostUsd?: number;
+}
+
+export interface AiSupportMlopsStatus {
+  service: string;
+  modelVersion: string;
+  driftStatus: string;
+  totalInferences: number;
+  averageLatencyMs: number;
+  baselineConfidence: number;
+  activeProviders?: string[];
+  promptVersion?: string;
+  totalTokens?: number;
+  estimatedCostUsd?: number;
+  cacheHits?: number;
 }
 
 /**
- * Fetch AI support performance metrics and recent inquiries
+ * Fetch AI support performance metrics and recent inquiries.
+ * Served from the admin-only telemetry controller behind admin JWT auth.
  */
 export async function fetchAiSupportMetrics(
   authToken?: string | null,
 ): Promise<AiSupportMetrics> {
   const res = await fetchWithTimeout(
-    `${getApiGatewayUrl()}/api/v1/support/ai/metrics`,
+    `${getApiGatewayUrl()}/api/v1/admin/support/ai/metrics`,
     {
       method: "GET",
       headers: getHeaders(authToken),
@@ -328,6 +346,33 @@ export async function fetchAiSupportMetrics(
     const err = await res.json().catch(() => ({}));
     throw new Error(
       err.message || `Failed to fetch AI support metrics (HTTP ${res.status})`,
+    );
+  }
+
+  const json = await res.json();
+  return json.data;
+}
+
+/**
+ * Fetch AI support MLOps status (model version, drift, latency, providers)
+ */
+export async function fetchAiSupportMlopsStatus(
+  authToken?: string | null,
+): Promise<AiSupportMlopsStatus> {
+  const res = await fetchWithTimeout(
+    `${getApiGatewayUrl()}/api/v1/admin/support/ai/mlops/status`,
+    {
+      method: "GET",
+      headers: getHeaders(authToken),
+      cache: "no-store",
+    },
+  );
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(
+      err.message ||
+        `Failed to fetch AI support MLOps status (HTTP ${res.status})`,
     );
   }
 
@@ -348,6 +393,11 @@ export async function sendAiSupportTestQuery(
   sources: string[];
   suggestedAction?: string;
   canEscalate: boolean;
+  provider?: string;
+  model?: string;
+  cached?: boolean;
+  degraded?: boolean;
+  promptVersion?: string;
 }> {
   const res = await fetchWithTimeout(
     `${getApiGatewayUrl()}/api/v1/support/ai/chat`,

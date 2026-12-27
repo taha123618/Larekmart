@@ -1,6 +1,7 @@
 import { Controller, Get, Res, HttpStatus, Inject } from "@nestjs/common";
 import type { FastifyReply } from "fastify";
 import { PrismaService } from "../database/prisma.service.js";
+import { serviceMetrics } from "../observability/metrics.js";
 
 @Controller()
 export class HealthController {
@@ -46,7 +47,7 @@ export class HealthController {
   @Get("metrics")
   metrics(@Res() res: FastifyReply) {
     const memUsage = process.memoryUsage();
-    const body = [
+    const baseMetrics = [
       "# HELP process_uptime_seconds Process uptime in seconds",
       "# TYPE process_uptime_seconds gauge",
       `process_uptime_seconds ${process.uptime()}`,
@@ -54,6 +55,10 @@ export class HealthController {
       "# TYPE process_heap_bytes gauge",
       `process_heap_bytes ${memUsage.heapUsed}`,
     ].join("\n");
+    const registryMetrics = serviceMetrics.toPrometheus();
+    const body = registryMetrics
+      ? `${baseMetrics}\n${registryMetrics}`
+      : baseMetrics;
 
     res.header("Content-Type", "text/plain").send(body);
   }

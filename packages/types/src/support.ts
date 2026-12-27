@@ -306,30 +306,64 @@ export interface SupportTicketResolvedEvent {
 // AI Customer Support Assistant
 // ============================================================================
 
+export const AiSupportHistoryMessageSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: z.string().max(2000),
+});
+export type AiSupportHistoryMessage = z.infer<
+  typeof AiSupportHistoryMessageSchema
+>;
+
+export const AiSupportContextSchema = z.object({
+  orderId: z.string().max(100).optional(),
+  productId: z.string().max(100).optional(),
+  category: z.string().max(100).optional(),
+});
+export type AiSupportContext = z.infer<typeof AiSupportContextSchema>;
+
 export const AiSupportMessageSchema = z.object({
-  message: z.string().min(1).max(2000),
+  message: z.string().trim().min(1).max(2000),
   history: z
-    .array(
-      z.object({
-        role: z.enum(["user", "assistant"]),
-        content: z.string(),
-      }),
-    )
+    .array(AiSupportHistoryMessageSchema)
+    .max(20)
     .optional()
     .default([]),
-  orderId: z.string().optional(),
+  orderId: z.string().max(100).optional(),
+  context: AiSupportContextSchema.optional(),
+  conversationId: z
+    .string()
+    .regex(/^[a-zA-Z0-9_-]{8,64}$/)
+    .optional(),
 });
-export type AiSupportMessageInput = z.infer<typeof AiSupportMessageSchema>;
+// Input (pre-parse) type: `history` is optional for callers because the schema
+// applies `.default([])` on parse, so the output type marks it required.
+export type AiSupportMessageInput = z.input<typeof AiSupportMessageSchema>;
+
+export type AiSupportIntent =
+  | "SHIPPING_INQUIRY"
+  | "RETURN_POLICY"
+  | "PAYMENT_METHODS"
+  | "ORDER_TRACKING"
+  | "SELLER_ONBOARDING"
+  | "GENERAL_HELP";
+
+export type AiSupportProviderId =
+  | "knowledge_base"
+  | "safety_filter"
+  | "openai-compatible"
+  | "anthropic"
+  | "gemini";
+
+export interface AiSupportUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  estimatedCostUsd: number;
+}
 
 export interface AiSupportResponse {
   answer: string;
-  intent:
-    | "SHIPPING_INQUIRY"
-    | "RETURN_POLICY"
-    | "PAYMENT_METHODS"
-    | "ORDER_TRACKING"
-    | "SELLER_ONBOARDING"
-    | "GENERAL_HELP";
+  intent: AiSupportIntent;
   confidence: number;
   sources?: string[];
   canEscalate: boolean;
@@ -338,4 +372,29 @@ export interface AiSupportResponse {
     | "REQUEST_RETURN"
     | "OPEN_TICKET"
     | "VIEW_CART";
+  provider?: AiSupportProviderId;
+  model?: string;
+  cached?: boolean;
+  degraded?: boolean;
+  promptVersion?: string;
+  conversationId?: string;
+  usage?: AiSupportUsage;
 }
+
+export type AiSupportStreamEvent =
+  | {
+      type: "meta";
+      conversationId: string;
+      provider: AiSupportProviderId;
+      model: string;
+      intent: AiSupportIntent;
+      promptVersion: string;
+    }
+  | { type: "delta"; text: string }
+  | { type: "done"; response: AiSupportResponse }
+  | {
+      type: "error";
+      code: string;
+      message: string;
+      retryAfterSeconds?: number;
+    };

@@ -170,19 +170,19 @@ Every request enters through one **API Gateway** (`:8090` locally / Docker, `:80
 
 ### Marketplace, Finance, AI & Operations Services (`apps/`)
 
-| Service                      | Stack / DB                     | Port   | Responsibility                                                     |
-| ---------------------------- | ------------------------------ | ------ | ------------------------------------------------------------------ |
-| **`email-service`**          | Node.js, Nodemailer            | —      | Headless Kafka worker sending welcome & receipt emails             |
-| **`analytic-service`**       | Go 1.27, ClickHouse, Postgres  | `8004` | Event ingestion, OLAP time-series, KPI summaries, HLL unique views |
-| **`notification-service`**   | Go 1.27, Postgres, WebSocket   | `8005` | Multi-channel notifications & real-time WebSocket hub              |
-| **`recommendation-service`** | Python FastAPI, pgvector       | `8008` | Personalized & Top-K Count-Min Sketch trending recommendations     |
-| **`vendor-service`**         | NestJS 11, Postgres            | `8020` | Vendor legal entities & KYB document verification                  |
-| **`seller-service`**         | Fastify 5, Postgres            | `8021` | Storefront branding, policies, seller staff permissions            |
-| **`commission-service`**     | Fastify 5, Postgres            | `8022` | Marketplace fee rules & order commission calculations              |
-| **`payout-service`**         | NestJS 11, Postgres            | `8023` | Double-entry seller ledger, holds, settlement batches              |
-| **`fraud-service`**          | Python FastAPI, scikit-learn   | `8024` | Velocity checks, HLL/CMS/Cuckoo abuse tracking, ML anomaly scoring |
-| **`support-service`**        | NestJS 11, Postgres, Socket.IO | `8025` | Omnichannel support tickets, SLAs, escalations                     |
-| **`chat-service`**           | Fastify 5, Postgres, Socket.IO | `8026` | Real-time buyer–seller and support messaging                       |
+| Service                      | Stack / DB                     | Port   | Responsibility                                                                                          |
+| ---------------------------- | ------------------------------ | ------ | ------------------------------------------------------------------------------------------------------- |
+| **`email-service`**          | Node.js, Nodemailer            | —      | Headless Kafka worker sending welcome & receipt emails                                                  |
+| **`analytic-service`**       | Go 1.27, ClickHouse, Postgres  | `8004` | Event ingestion, OLAP time-series, KPI summaries, HLL unique views                                      |
+| **`notification-service`**   | Go 1.27, Postgres, WebSocket   | `8005` | Multi-channel notifications & real-time WebSocket hub                                                   |
+| **`recommendation-service`** | Python FastAPI, pgvector       | `8008` | Personalized & Top-K Count-Min Sketch trending recommendations                                          |
+| **`vendor-service`**         | NestJS 11, Postgres            | `8020` | Vendor legal entities & KYB document verification                                                       |
+| **`seller-service`**         | Fastify 5, Postgres            | `8021` | Storefront branding, policies, seller staff permissions                                                 |
+| **`commission-service`**     | Fastify 5, Postgres            | `8022` | Marketplace fee rules & order commission calculations                                                   |
+| **`payout-service`**         | NestJS 11, Postgres            | `8023` | Double-entry seller ledger, holds, settlement batches                                                   |
+| **`fraud-service`**          | Python FastAPI, scikit-learn   | `8024` | Velocity checks, HLL/CMS/Cuckoo abuse tracking, ML anomaly scoring                                      |
+| **`support-service`**        | NestJS 11, Postgres, Socket.IO | `8025` | Omnichannel support tickets, SLAs, escalations, Larek AI assistant (multi-provider LLM + RAG streaming) |
+| **`chat-service`**           | Fastify 5, Postgres, Socket.IO | `8026` | Real-time buyer–seller and support messaging                                                            |
 
 ### Shared Internal Packages (`packages/`)
 

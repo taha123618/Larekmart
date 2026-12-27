@@ -233,10 +233,10 @@ export async function registerProxyRoutes(
       const routing =
         cellsRoutingEnabled() || regionsRoutingEnabled()
           ? resolveUpstreamForRequest(
-            originalReq,
-            route.serviceName,
-            route.target,
-          )
+              originalReq,
+              route.serviceName,
+              route.target,
+            )
           : undefined;
 
       gatewayProxyRequestsTotal.inc({
@@ -396,16 +396,16 @@ export async function registerProxyRoutes(
       replyOptions: {
         ...(cellsRoutingEnabled() || regionsRoutingEnabled()
           ? {
-            getUpstream: (
-              request: FastifyRequest<any, any, any>,
-              base: string,
-            ) =>
-              resolveUpstreamForRequest(
-                request,
-                route.serviceName,
-                base || route.target,
-              ).url,
-          }
+              getUpstream: (
+                request: FastifyRequest<any, any, any>,
+                base: string,
+              ) =>
+                resolveUpstreamForRequest(
+                  request,
+                  route.serviceName,
+                  base || route.target,
+                ).url,
+            }
           : {}),
         onError: (
           reply: FastifyReply<any, any, any, any>,
@@ -421,26 +421,39 @@ export async function registerProxyRoutes(
           );
           if (!reply.sent) {
             const req = reply.request as FastifyRequest | undefined;
-            if (
+            const degradedFallback =
               NON_CRITICAL_SERVICES.has(route.serviceName) &&
-              req?.method === "GET"
-            ) {
-              reply.status(200).send({
-                data: [],
-                degraded: true,
-                message: `${route.serviceName} is temporarily unavailable. Serving fallback content.`,
-              });
-            } else {
-              reply
-                .header("Retry-After", "5")
-                .status(503)
-                .send({
-                  statusCode: 503,
-                  error: "Service Unavailable",
-                  message: `${route.serviceName} is temporarily unavailable, please retry.`,
-                  degraded: false,
-                  retryAfter: 5,
+              req?.method === "GET";
+            try {
+              if (degradedFallback) {
+                reply.status(200).send({
+                  data: [],
+                  degraded: true,
+                  message: `${route.serviceName} is temporarily unavailable. Serving fallback content.`,
                 });
+              } else {
+                reply
+                  .header("Retry-After", "5")
+                  .status(503)
+                  .send({
+                    statusCode: 503,
+                    error: "Service Unavailable",
+                    message: `${route.serviceName} is temporarily unavailable, please retry.`,
+                    degraded: false,
+                    retryAfter: 5,
+                  });
+              }
+            } catch (sendErr) {
+              // Fastify may already be running its error pipeline for this
+              // reply (for example when the streamed request body errors as the
+              // upstream connection fails). Calling send there throws
+              // FST_ERR_SEND_INSIDE_ONERR; let the global error handler respond.
+              if (
+                (sendErr as { code?: string }).code !==
+                "FST_ERR_SEND_INSIDE_ONERR"
+              ) {
+                throw sendErr;
+              }
             }
           }
         },
@@ -466,11 +479,11 @@ export async function registerProxyRoutes(
             ).headers?.["retry-after"];
             const retryAfterSecs = retryAfterHeader
               ? parseInt(
-                Array.isArray(retryAfterHeader)
-                  ? (retryAfterHeader[0] ?? "0")
-                  : retryAfterHeader,
-                10,
-              )
+                  Array.isArray(retryAfterHeader)
+                    ? (retryAfterHeader[0] ?? "0")
+                    : retryAfterHeader,
+                  10,
+                )
               : 0;
             if (retryAfterSecs > 0) {
               circuitBreaker.feedUpstreamRetryAfter(

@@ -85,6 +85,139 @@ spec:
                   name: larekmart-secrets
                   key: INTERNAL_SERVICE_SECRET
                   optional: true
+            # Optional AI provider configuration (pods run KB-only when unset)
+            - name: AI_PROVIDER
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: AI_PROVIDER
+                  optional: true
+            - name: AI_FALLBACK_PROVIDERS
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: AI_FALLBACK_PROVIDERS
+                  optional: true
+            - name: AI_MODEL
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: AI_MODEL
+                  optional: true
+            - name: AI_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: AI_BASE_URL
+                  optional: true
+            - name: ANTHROPIC_MODEL
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: ANTHROPIC_MODEL
+                  optional: true
+            - name: ANTHROPIC_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: ANTHROPIC_BASE_URL
+                  optional: true
+            - name: GEMINI_MODEL
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: GEMINI_MODEL
+                  optional: true
+            - name: GEMINI_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: GEMINI_BASE_URL
+                  optional: true
+            - name: AI_TIMEOUT_MS
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: AI_TIMEOUT_MS
+                  optional: true
+            - name: AI_MAX_RETRIES
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: AI_MAX_RETRIES
+                  optional: true
+            - name: AI_MAX_TOKENS
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: AI_MAX_TOKENS
+                  optional: true
+            - name: AI_TEMPERATURE
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: AI_TEMPERATURE
+                  optional: true
+            - name: AI_RATE_LIMIT_PER_MINUTE
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: AI_RATE_LIMIT_PER_MINUTE
+                  optional: true
+            - name: AI_DAILY_TOKEN_QUOTA
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: AI_DAILY_TOKEN_QUOTA
+                  optional: true
+            - name: AI_CACHE_TTL_SECONDS
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: AI_CACHE_TTL_SECONDS
+                  optional: true
+            - name: AI_CONVERSATION_TTL_SECONDS
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: AI_CONVERSATION_TTL_SECONDS
+                  optional: true
+            - name: AI_MAX_HISTORY_MESSAGES
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: AI_MAX_HISTORY_MESSAGES
+                  optional: true
+            - name: AI_INPUT_PRICE_PER_1K_USD
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: AI_INPUT_PRICE_PER_1K_USD
+                  optional: true
+            - name: AI_OUTPUT_PRICE_PER_1K_USD
+              valueFrom:
+                configMapKeyRef:
+                  name: larekmart-common-config
+                  key: AI_OUTPUT_PRICE_PER_1K_USD
+                  optional: true
+            - name: AI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: larekmart-secrets
+                  key: AI_API_KEY
+                  optional: true
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: larekmart-secrets
+                  key: ANTHROPIC_API_KEY
+                  optional: true
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: larekmart-secrets
+                  key: GEMINI_API_KEY
+                  optional: true
           resources:
             requests:
               cpu: 100m
@@ -139,4 +272,3 @@ spec:
       protocol: TCP
   selector:
     app.kubernetes.io/name: support-service
-
