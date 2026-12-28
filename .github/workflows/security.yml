@@ -21,6 +21,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     if: github.event_name == 'pull_request'
+    env:
+      # Must be job-level so the step-level `if:` can evaluate it.
+      CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -96,7 +99,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Run Trivy filesystem scan
-        uses: aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a19a5fe2 # v0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -108,7 +111,7 @@ jobs:
           ignore-unfixed: true
 
       - name: Upload Trivy SARIF to GitHub Security
-        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always()
         with:
           sarif_file: trivy-results.sarif
@@ -126,6 +129,19 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Install Docker Scout CLI (pinned + checksum verified)
+        run: |
+          set -euo pipefail
+          SCOUT_VERSION="1.30.0"
+          SCOUT_TAR="docker-scout_${SCOUT_VERSION}_linux_amd64.tar.gz"
+          SCOUT_BASE_URL="https://github.com/docker/scout-cli/releases/download/v${SCOUT_VERSION}"
+          mkdir -p "$HOME/.docker/cli-plugins" /tmp/scout-install
+          curl -fsSL -o "/tmp/scout-install/${SCOUT_TAR}" "${SCOUT_BASE_URL}/${SCOUT_TAR}"
+          curl -fsSL -o "/tmp/scout-install/docker-scout_checksums.txt" "${SCOUT_BASE_URL}/docker-scout_${SCOUT_VERSION}_checksums.txt"
+          (cd /tmp/scout-install && grep " ${SCOUT_TAR}$" docker-scout_checksums.txt | sha256sum -c -)
+          tar -xzf "/tmp/scout-install/${SCOUT_TAR}" -C "$HOME/.docker/cli-plugins" docker-scout
+          chmod +x "$HOME/.docker/cli-plugins/docker-scout"
+          docker scout version
       - name: Log in to Docker Hub
         if: env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != ''
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3

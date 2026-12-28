@@ -35,7 +35,7 @@ const setFlagBodySchema = z.object({
   key: z.string().min(1),
   enabled: z.boolean(),
   defaultValue: z.any(),
-  variations: z.record(z.any()).optional(),
+  variations: z.record(z.string(), z.any()).optional(),
   defaultVariation: z.string().optional(),
   disabledVariation: z.string().optional(),
   rules: z.array(featureFlagRuleSchema).optional(),
@@ -55,7 +55,7 @@ const evaluateBodySchema = z.object({
   context: z
     .object({
       targetingKey: z.string().optional(),
-      attributes: z.record(z.any()).optional(),
+      attributes: z.record(z.string(), z.any()).optional(),
     })
     .optional(),
   defaultValue: z.any().optional(),

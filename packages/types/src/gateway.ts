@@ -56,10 +56,10 @@ export const INSECURE_INTERNAL_SECRET_PLACEHOLDERS = [
  * verification forgeable).
  */
 export const INSECURE_CLERK_SECRET_PLACEHOLDERS = [
-  "sk_test_placeholder",
-  "sk_test_placeholder_key",
+  "CLERK_SECRET_KEY_PLACEHOLDER",
+  "CLERK_SECRET_KEY_PLACEHOLDER_KEY",
   "sk_test_mock_clerk_secret_key",
-  "sk_test_123456789012345678901234567890",
+  "CLERK_SECRET_KEY_MOCK_VALUE",
   "sk_test_fake_secret_key_for_testing_12345",
 ] as const;
 
@@ -68,7 +68,9 @@ export function isInsecureClerkSecretKey(secret?: string | null): boolean {
   const value = secret.trim();
   return (
     INSECURE_CLERK_SECRET_PLACEHOLDERS.includes(value as any) ||
-    /placeholder|change[_-]?me|for_testing|mock_clerk|fake_secret/i.test(value)
+    /placeholder|change[_-]?me|for_testing|mock_clerk|fake_secret|^sk_test_\d{10,}$/i.test(
+      value,
+    )
   );
 }
 

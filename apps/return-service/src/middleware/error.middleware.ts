@@ -9,7 +9,7 @@ export async function errorMiddleware(ctx: Context, next: Next): Promise<void> {
       ctx.status = 400;
       ctx.body = {
         message: "Validation Error",
-        errors: err.errors.map((e) => ({
+        errors: err.issues.map((e) => ({
           path: e.path.join("."),
           message: e.message,
         })),

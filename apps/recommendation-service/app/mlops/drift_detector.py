@@ -84,8 +84,7 @@ class FeatureDriftDetector:
             if critical_threshold is not None
             else _read_threshold("PSI_DRIFT_THRESHOLD_CRITICAL", 0.25)
         )
-        if self._critical_threshold < self._warning_threshold:
-            self._critical_threshold = self._warning_threshold
+        self._critical_threshold = max(self._critical_threshold, self._warning_threshold)
         self._window: deque[np.ndarray] = deque(maxlen=window_size)
         self._baseline: np.ndarray | None = None
         self._baseline_means: list[float] = [0.0 for _ in FEATURE_NAMES]

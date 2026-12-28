@@ -14,15 +14,20 @@ export interface ApiError {
   data?: unknown;
 }
 
+function toNonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
 export function useApi() {
   const config = useRuntimeConfig();
   const authStore = useAuthStore();
 
   const getBaseUrl = (): string => {
+    const publicBaseUrl = toNonEmptyString(config.public?.apiGatewayUrl);
     // In client browser, call the public gateway URL (or local proxy)
     if (import.meta.client) {
       return (
-        config.public?.apiGatewayUrl ||
+        publicBaseUrl ||
         process.env.NUXT_PUBLIC_API_GATEWAY_URL ||
         "http://localhost:8090"
       );
@@ -31,8 +36,8 @@ export function useApi() {
     return (
       process.env.API_GATEWAY_URL ||
       process.env.NUXT_API_GATEWAY_URL ||
-      config.apiGatewayUrl ||
-      config.public?.apiGatewayUrl ||
+      toNonEmptyString(config.apiGatewayUrl) ||
+      publicBaseUrl ||
       "http://localhost:8090"
     );
   };

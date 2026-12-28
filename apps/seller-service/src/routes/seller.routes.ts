@@ -61,7 +61,7 @@ export const sellerRoutes: FastifyPluginAsync = async (app) => {
       return reply.status(400).send({
         message:
           "Invalid login payload: " +
-          parseResult.error.errors.map((e) => e.message).join(", "),
+          parseResult.error.issues.map((e) => e.message).join(", "),
       });
     }
 

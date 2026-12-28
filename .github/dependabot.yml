@@ -27,7 +27,10 @@ updates:
 
   # 2. Container Images (Dockerfiles)
   - package-ecosystem: "docker"
-    directory: "/"
+    directories:
+      - "/apps/*"
+      - "/docker/*"
+      - "/infrastructure/mlops/docker"
     schedule:
       interval: "weekly"
       day: "monday"

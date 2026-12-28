@@ -30,10 +30,11 @@ export default function ProductCard({ product }: ProductCardProps) {
     color: defaultColor,
   });
 
-  const { addToCart } = useCartStore();
-  const { toggleWishlist, isInWishlist } = useWishlistStore();
-  const { openQuickView } = useUIStore();
-  const { formatPrice } = useCurrencyStore();
+  const addToCart = useCartStore((state) => state.addToCart);
+  const toggleWishlist = useWishlistStore((state) => state.toggleWishlist);
+  const isInWishlist = useWishlistStore((state) => state.isInWishlist);
+  const openQuickView = useUIStore((state) => state.openQuickView);
+  const formatPrice = useCurrencyStore((state) => state.formatPrice);
 
   const [isMounted, setIsMounted] = useState(false);
   useEffect(() => {

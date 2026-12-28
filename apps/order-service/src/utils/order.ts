@@ -1,3 +1,4 @@
+import type { QueryFilter } from "mongoose";
 import {
   Order,
   OrderIdempotency,
@@ -5,6 +6,7 @@ import {
   SagaEarlyAck,
   mongoose,
   type OutboxEventDocument,
+  type OrderSchemaType,
   type SagaAckType,
 } from "@repo/order-db";
 import {
@@ -31,9 +33,9 @@ const logger = createLogger("order-service:saga-orchestrator");
 function isDuplicateKeyError(err: unknown): boolean {
   return Boolean(
     err &&
-    typeof err === "object" &&
-    "code" in err &&
-    (err as { code?: unknown }).code === 11000,
+      typeof err === "object" &&
+      "code" in err &&
+      (err as { code?: unknown }).code === 11000,
   );
 }
 
@@ -355,8 +357,8 @@ async function tryAtomicConfirmOrder(
   orderId: unknown,
   trigger: string,
 ): Promise<any | null> {
-  const confirmFilter = {
-    _id: orderId,
+  const confirmFilter: QueryFilter<OrderSchemaType> = {
+    _id: orderId as string,
     status: "pending_confirmation",
     inventoryStatus: "sold",
     $or: [
@@ -420,7 +422,7 @@ async function tryAtomicConfirmOrder(
         throw txErr;
       }
     } finally {
-      await session.endSession().catch(() => { });
+      await session.endSession().catch(() => {});
     }
 
     if (!fallbackToStandalone) {
@@ -773,7 +775,7 @@ export const createOrder = async (orderPayload: any) => {
       await syncSellerOrderProjection(savedOrder);
     } catch (saveErr) {
       if (claimedIdempotency && sessionId) {
-        await OrderIdempotency.deleteOne({ _id: sessionId }).catch(() => { });
+        await OrderIdempotency.deleteOne({ _id: sessionId }).catch(() => {});
       }
       if (sessionId && isDuplicateKeyError(saveErr)) {
         const existing = await Order.findOne({ paymentSessionId: sessionId });
@@ -1127,7 +1129,7 @@ export const handleTaxFailed = async (
   );
 
   try {
-    const query = referenceId
+    const query: QueryFilter<OrderSchemaType> = referenceId
       ? { _id: referenceId, status: "pending_confirmation" }
       : { taxCalculationId: calculationId, status: "pending_confirmation" };
 
@@ -1220,7 +1222,7 @@ export const cancelOutOfStockOrder = async (failedPayload: any) => {
   );
 
   try {
-    const query = orderId
+    const query: QueryFilter<OrderSchemaType> = orderId
       ? { _id: orderId, status: "pending_confirmation" }
       : reservationId
         ? { reservationId, status: "pending_confirmation" }
@@ -1318,7 +1320,7 @@ export const handlePaymentFailed = async (failedPayload: any) => {
   );
 
   try {
-    const query = reservationId
+    const query: QueryFilter<OrderSchemaType> = reservationId
       ? { reservationId, status: "pending_confirmation" }
       : { paymentSessionId: ref, status: "pending_confirmation" };
 

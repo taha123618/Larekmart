@@ -77,11 +77,54 @@ resource "aws_cloudwatch_event_rule" "securityhub_findings" {
 
 # ── SNS fan-out ──────────────────────────────────────────────────────────────
 
+resource "aws_kms_key" "security_findings" {
+  count = local.create_findings_routing ? 1 : 0
+
+  description             = "Larekmart security findings SNS topic encryption key"
+  deletion_window_in_days = 30
+  enable_key_rotation     = true
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "EnableRootAccountPermissions"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:root" }
+        Action    = "kms:*"
+        Resource  = "*"
+      },
+      {
+        Sid       = "AllowEventBridgePublish"
+        Effect    = "Allow"
+        Principal = { Service = "events.amazonaws.com" }
+        Action    = ["kms:GenerateDataKey*", "kms:Decrypt"]
+        Resource  = "*"
+        Condition = {
+          StringEquals = {
+            "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+          }
+        }
+      },
+      {
+        Sid       = "AllowSnsEncryption"
+        Effect    = "Allow"
+        Principal = { Service = "sns.amazonaws.com" }
+        Action    = ["kms:GenerateDataKey*", "kms:Decrypt"]
+        Resource  = "*"
+      },
+    ]
+  })
+
+  tags = local.findings_tags
+}
+
 resource "aws_sns_topic" "security_findings" {
   count = local.create_findings_routing ? 1 : 0
 
-  name = "larekmart-${var.environment}-security-findings"
-  tags = local.findings_tags
+  name              = "larekmart-${var.environment}-security-findings"
+  kms_master_key_id = aws_kms_key.security_findings[0].arn
+  tags              = local.findings_tags
 }
 
 resource "aws_sns_topic_policy" "security_findings" {

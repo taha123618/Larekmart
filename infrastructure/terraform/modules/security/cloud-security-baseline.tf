@@ -69,6 +69,60 @@ locals {
 }
 
 # -----------------------------------------------------------------------------
+# Customer-managed KMS key for audit logs (CloudTrail + AWS Config buckets)
+# -----------------------------------------------------------------------------
+resource "aws_kms_key" "audit" {
+  count = var.enable_cloudtrail || var.enable_aws_config ? 1 : 0
+
+  description             = "Larekmart audit log encryption key"
+  deletion_window_in_days = 30
+  enable_key_rotation     = true
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "EnableRootAccountPermissions"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:${local.partition}:iam::${local.account_id}:root" }
+        Action    = "kms:*"
+        Resource  = "*"
+      },
+      {
+        Sid       = "AllowCloudTrailEncryption"
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = ["kms:GenerateDataKey*", "kms:DescribeKey"]
+        Resource  = "*"
+        Condition = {
+          StringEquals = {
+            "aws:SourceArn" = "arn:${local.partition}:cloudtrail:${local.region}:${local.account_id}:trail/${local.cloudtrail_name}"
+          }
+        }
+      },
+      {
+        Sid       = "AllowConfigEncryption"
+        Effect    = "Allow"
+        Principal = { Service = "config.amazonaws.com" }
+        Action    = ["kms:Decrypt", "kms:GenerateDataKey"]
+        Resource  = "*"
+      },
+      {
+        Sid       = "AllowS3BucketEncryption"
+        Effect    = "Allow"
+        Principal = { Service = "s3.amazonaws.com" }
+        Action    = ["kms:Decrypt", "kms:GenerateDataKey"]
+        Resource  = "*"
+      },
+    ]
+  })
+
+  tags = {
+    Name = "larekmart-${var.environment}-audit-logs"
+  }
+}
+
+# -----------------------------------------------------------------------------
 # CloudTrail — multi-region, log-file-validated audit trail
 # -----------------------------------------------------------------------------
 resource "aws_s3_bucket" "cloudtrail" {
@@ -90,8 +144,10 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "cloudtrail" {
   bucket = aws_s3_bucket.cloudtrail[0].id
   rule {
     apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.audit[0].arn
     }
+    bucket_key_enabled = true
   }
 }
 
@@ -173,6 +229,7 @@ resource "aws_cloudtrail" "main" {
   include_global_service_events = true
   enable_log_file_validation    = true
   enable_logging                = true
+  kms_key_id                    = aws_kms_key.audit[0].arn
 
   depends_on = [aws_s3_bucket_policy.cloudtrail]
 
@@ -203,8 +260,10 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "config" {
   bucket = aws_s3_bucket.config[0].id
   rule {
     apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.audit[0].arn
     }
+    bucket_key_enabled = true
   }
 }
 

@@ -23,7 +23,7 @@ const EnvSchema = z
       .default("localhost:9094,localhost:9095,localhost:9096"),
     KAFKA_CLIENT_ID: z.string().default("wishlist-service"),
     KAFKA_GROUP_ID: z.string().default("wishlist-service-group"),
-    CLERK_SECRET_KEY: z.string().default("sk_test_placeholder"),
+    CLERK_SECRET_KEY: z.string().default("CLERK_SECRET_KEY_PLACEHOLDER"),
     CLERK_PUBLISHABLE_KEY: z.string().default("pk_test_placeholder"),
     INTERNAL_SERVICE_SECRET: z
       .string()

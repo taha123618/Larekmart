@@ -19,6 +19,7 @@ module "eks" {
   cluster_version         = var.cluster_version
   environment             = var.environment
   vpc_id                  = module.vpc.vpc_id
+  vpc_cidr                = var.vpc_cidr
   subnet_ids              = module.vpc.private_subnet_ids
   node_group_desired_size = var.node_group_desired_size
   node_group_min_size     = var.node_group_min_size

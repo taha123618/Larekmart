@@ -5,7 +5,10 @@ export default defineNuxtPlugin((nuxtApp) => {
   const publishableKey = config.public.clerkPublishableKey;
 
   if (publishableKey) {
-    nuxtApp.vueApp.use(clerkPlugin, {
+    // @clerk/vue types clerkPlugin against its own Vue copy, which does not
+    // match the Vue runtime instance used by the Nuxt app.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    nuxtApp.vueApp.use(clerkPlugin as any, {
       publishableKey,
     });
   }

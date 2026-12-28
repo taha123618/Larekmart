@@ -18,6 +18,11 @@ variable "vpc_id" {
   type        = string
 }
 
+variable "vpc_cidr" {
+  description = "VPC CIDR block allowed for cluster security group egress"
+  type        = string
+}
+
 variable "subnet_ids" {
   description = "Subnet IDs for EKS control plane and worker nodes"
   type        = list(string)

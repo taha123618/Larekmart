@@ -45,26 +45,37 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: "pnpm"
 
-      - name: Enable Corepack
-        run: corepack enable
-
-      - name: Require benchmark target configuration
+      - name: Check benchmark target configuration
+        id: config
         run: |
           set -euo pipefail
+          missing=()
           for var in GATEWAY_URL AUTH_TOKEN ADMIN_TOKEN; do
             if [ -z "${!var:-}" ]; then
-              echo "::error::Missing required secret for ${var}. Configure the PERF_* repository secrets before running the performance gate."
-              exit 1
+              missing+=("${var}")
             fi
           done
+          if [ "${#missing[@]}" -eq 0 ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "configured=false" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            echo "::error::Missing required secret(s): ${missing[*]}. Configure the PERF_* repository secrets before running the performance gate."
+            exit 1
+          fi
+          echo "::notice::Scheduled benchmark skipped — missing PERF_* repository secrets (${missing[*]}). Configure them to enable the nightly regression gate."
 
       - name: Run staged benchmark
+        if: steps.config.outputs.configured == 'true'
         env:
           STAGE: ${{ github.event.inputs.stage || 'smoke' }}
           FAILURE_INJECTION: ${{ github.event.inputs.failure_injection == true && '1' || '0' }}
@@ -75,6 +86,7 @@ jobs:
             ./infrastructure/load-tests/staged-benchmark.sh
 
       - name: Enforce live evidence and inventory invariant
+        if: steps.config.outputs.configured == 'true'
         run: |
           set -euo pipefail
           node --input-type=module <<'EOF'
@@ -109,7 +121,7 @@ jobs:
           BENCHMARK_RUN_ID: ${{ env.BENCHMARK_RUN_ID }}
 
       - name: Upload benchmark evidence
-        if: always()
+        if: always() && steps.config.outputs.configured == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: performance-evidence-${{ github.run_id }}

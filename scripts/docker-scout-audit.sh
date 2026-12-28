@@ -141,15 +141,6 @@ if ! command -v docker &> /dev/null; then
     exit 1
 fi
 
-# Verify docker scout plugin unless in dry-run mode
-if [ "$DRY_RUN" = false ]; then
-    if ! docker scout version &> /dev/null; then
-        echo -e "${YELLOW}Warning: docker scout plugin not detected.${NC}" >&2
-        echo -e "${YELLOW}Install Docker Scout: https://docs.docker.com/scout/install/${NC}" >&2
-        exit 1
-    fi
-fi
-
 # Detect whether Docker daemon is active locally
 DOCKER_DAEMON_AVAILABLE=true
 if ! docker info &> /dev/null; then
@@ -185,6 +176,15 @@ if [ "$CHECK_VEX" = true ]; then
     fi
     if [ -z "$TARGET_SINGLE_IMAGE" ] && [ "$CATEGORY_FILTER" = "all" ] && [ "$SHOW_CVES" = false ]; then
         exit 0
+    fi
+fi
+
+# Verify docker scout plugin unless in dry-run mode (VEX-only inspection does not need it)
+if [ "$DRY_RUN" = false ]; then
+    if ! docker scout version &> /dev/null; then
+        echo -e "${YELLOW}Warning: docker scout plugin not detected.${NC}" >&2
+        echo -e "${YELLOW}Install Docker Scout: https://docs.docker.com/scout/install/${NC}" >&2
+        exit 1
     fi
 fi
 

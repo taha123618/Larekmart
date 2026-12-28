@@ -4,9 +4,8 @@ import os
 from dataclasses import dataclass
 
 import numpy as np
-from sklearn.ensemble import IsolationForest
-
 from app.mlops.params import get_fraud_params
+from sklearn.ensemble import IsolationForest
 
 
 @dataclass(frozen=True)

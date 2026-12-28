@@ -1,0 +1,100 @@
+misconfigurations:
+  # Stateful data stores legitimately require a writable root filesystem for
+  # data directories, config rendering and temp files. The application
+  # containers (api-gateway and all microservices/frontends) run with
+  # readOnlyRootFilesystem: true; only database/storage workloads opt out.
+  - id: KSV-0014
+    paths:
+      - "kubernetes/base/data/clickhouse.yaml"
+      - "kubernetes/base/data/opensearch.yaml"
+      - "kubernetes/base/data/postgres-primary.yaml"
+      - "kubernetes/base/data/postgres-read-replica.yaml"
+      - "kubernetes/cells/base/cell-database.yaml"
+      - "kubernetes/cells/base/cell-storage.yaml"
+    statement: "Stateful database/storage workloads require a writable root filesystem for their data directories and runtime state."
+    expired_at: 2027-12-31
+
+  # Kustomize strategic-merge patches intentionally contain only the fields
+  # they override (env, volumes, DB host). Kubescape/Trivy evaluates such
+  # fragments as if they were complete Deployments, so the base Deployment's
+  # hardened pod/container securityContext is not visible in the fragment.
+  - id: KSV-0014
+    paths:
+      - "kubernetes/cells/base/cell-gateway-patch.yaml"
+      - "kubernetes/cells/overlays/cell-a/gateway-cell-patch.yaml"
+      - "kubernetes/cells/overlays/cell-a/pgbouncer-patch.yaml"
+      - "kubernetes/cells/overlays/cell-b/gateway-cell-patch.yaml"
+      - "kubernetes/cells/overlays/cell-b/pgbouncer-patch.yaml"
+      - "kubernetes/multi-region/base/region-gateway-patch.yaml"
+      - "kubernetes/multi-region/overlays/eu-west-1/gateway-region-id-patch.yaml"
+    statement: "Kustomize strategic-merge patch fragments inherit readOnlyRootFilesystem from their hardened base Deployment."
+    expired_at: 2027-12-31
+
+  - id: KSV-0118
+    paths:
+      - "kubernetes/cells/base/cell-gateway-patch.yaml"
+      - "kubernetes/cells/overlays/cell-a/gateway-cell-patch.yaml"
+      - "kubernetes/cells/overlays/cell-a/pgbouncer-patch.yaml"
+      - "kubernetes/cells/overlays/cell-b/gateway-cell-patch.yaml"
+      - "kubernetes/cells/overlays/cell-b/pgbouncer-patch.yaml"
+      - "kubernetes/multi-region/base/region-gateway-patch.yaml"
+      - "kubernetes/multi-region/overlays/eu-west-1/gateway-region-id-patch.yaml"
+    statement: "Kustomize strategic-merge patch fragments inherit the hardened pod/container securityContext from their base Deployment."
+    expired_at: 2027-12-31
+
+  # MongoDB bootstrap scripts read credentials from Secret-backed env vars at
+  # runtime; the ConfigMap stores only script text, no credential values.
+  - id: KSV-0109
+    paths:
+      - "kubernetes/base/data/mongodb-sharded.yaml"
+      - "kubernetes/base/data/mongodb-sharding-init.yaml"
+    statement: "ConfigMaps contain only bootstrap script code; credentials are injected from the mongodb-sharded-auth Secret/env vars at runtime."
+    expired_at: 2027-12-31
+
+  # ExternalName Services resolve to DNS CNAMEs for managed AWS data-plane
+  # endpoints (RDS, ElastiCache, OpenSearch, S3). They do not allocate an
+  # ExternalIP and are not reachable directly from the internet.
+  - id: KSV-0108
+    paths:
+      - "kubernetes/overlays/production/data-external-services.yaml"
+    statement: "ExternalName Services are DNS aliases for managed AWS endpoints, not ExternalIP CVE-2020-8554 exposure."
+    expired_at: 2027-12-31
+
+  # Falco is a runtime threat-detection DaemonSet that must use hostPID,
+  # hostNetwork and hostPath mounts (eBPF/kernel modules, /var/run/docker.sock)
+  # and privileged mode to observe container syscalls on each node.
+  - id: KSV-0009
+    paths:
+      - "observability/falco/falco-daemonset.yaml"
+    statement: "Falco runtime security DaemonSet requires hostNetwork to monitor node-level container activity."
+    expired_at: 2027-12-31
+
+  - id: KSV-0010
+    paths:
+      - "observability/falco/falco-daemonset.yaml"
+    statement: "Falco runtime security DaemonSet requires hostPID to correlate host and container syscalls."
+    expired_at: 2027-12-31
+
+  - id: KSV-0014
+    paths:
+      - "observability/falco/falco-daemonset.yaml"
+    statement: "Falco writes runtime state/config to its root filesystem for kernel module loading and driver extraction."
+    expired_at: 2027-12-31
+
+  - id: KSV-0017
+    paths:
+      - "observability/falco/falco-daemonset.yaml"
+    statement: "Falco requires privileged mode to load eBPF probes/kernel modules and observe container syscalls."
+    expired_at: 2027-12-31
+
+  - id: KSV-0118
+    paths:
+      - "observability/falco/falco-daemonset.yaml"
+    statement: "Falco DaemonSet requires host-level security context by design; it runs as a trusted node agent."
+    expired_at: 2027-12-31
+
+  - id: KSV-0121
+    paths:
+      - "observability/falco/falco-daemonset.yaml"
+    statement: "Falco requires read-only hostPath mounts (/proc, /sys, /var/run/docker.sock) to observe node and container activity."
+    expired_at: 2027-12-31

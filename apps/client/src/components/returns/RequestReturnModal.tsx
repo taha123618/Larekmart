@@ -51,6 +51,25 @@ interface SelectedItemState {
   note: string;
 }
 
+type OrderProductItem = NonNullable<OrderType["products"]>[number];
+type OrderProductWithId = OrderProductItem & {
+  id?: string;
+  _id?: string | { toString(): string };
+};
+
+// Mongoose 9 no longer types the virtual `id` on subdocuments; resolve the
+// identifier defensively from `id`, then `_id`, then a stable index fallback.
+function getOrderItemId(
+  product: OrderProductItem,
+  index: number,
+  fallbackPrefix = "item",
+): string {
+  const item = product as OrderProductWithId;
+  if (item.id) return item.id;
+  if (item._id) return item._id.toString();
+  return `${fallbackPrefix}_${index}`;
+}
+
 export default function RequestReturnModal({
   order,
   isOpen,
@@ -74,7 +93,7 @@ export default function RequestReturnModal({
     if (order && isOpen) {
       const initial: Record<string, SelectedItemState> = {};
       (order.products || []).forEach((p, idx) => {
-        const itemKey = p.id || `item_${idx}`;
+        const itemKey = getOrderItemId(p, idx);
         initial[itemKey] = {
           selected: true,
           quantity: p.quantity || 1,
@@ -183,7 +202,7 @@ export default function RequestReturnModal({
 
   // Calculate estimated refund
   const estimatedSubtotal = (order.products || []).reduce((acc, p, idx) => {
-    const key = p.id || `item_${idx}`;
+    const key = getOrderItemId(p, idx);
     const state = itemStates[key];
     if (state && state.selected) {
       const unitPrice = p.price || 0;
@@ -206,12 +225,12 @@ export default function RequestReturnModal({
 
     const returnItems = (order.products || [])
       .map((p, idx) => {
-        const key = p.id || `item_${idx}`;
+        const key = getOrderItemId(p, idx);
         const state = itemStates[key];
         if (!state || !state.selected) return null;
         return {
           orderItemId: key,
-          productId: p.id || `prod_${idx}`,
+          productId: getOrderItemId(p, idx, "prod"),
           variantId: undefined,
           quantity: state.quantity,
           reason: reasonCategory,
@@ -325,7 +344,7 @@ export default function RequestReturnModal({
 
             <div className="space-y-3">
               {(order.products || []).map((p, idx) => {
-                const key = p.id || `item_${idx}`;
+                const key = getOrderItemId(p, idx);
                 const state = itemStates[key] || {
                   selected: false,
                   quantity: 1,
@@ -487,7 +506,7 @@ export default function RequestReturnModal({
                     key={idx}
                     className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
                   >
-                    <span className="truncate max-w-[150px]">{file.name}</span>
+                    <span className="truncate max-w-37.5">{file.name}</span>
                     <button
                       type="button"
                       onClick={() => removePhoto(idx)}

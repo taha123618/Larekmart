@@ -1,4 +1,8 @@
-from app.mlops.drift_detector import FeatureDriftDetector, FeatureDriftReport, compute_psi
+from app.mlops.drift_detector import (
+    FeatureDriftDetector,
+    FeatureDriftReport,
+    compute_psi,
+)
 from app.mlops.params import get_fraud_params
 from app.mlops.registry import ModelRegistryClient
 from app.mlops.tuner import TuningResult, tune_isolation_forest

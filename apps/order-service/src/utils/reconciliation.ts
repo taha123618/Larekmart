@@ -1,4 +1,10 @@
-import { Order, OutboxEvent, SagaEarlyAck } from "@repo/order-db";
+import type { QueryFilter } from "mongoose";
+import {
+  Order,
+  OutboxEvent,
+  SagaEarlyAck,
+  type OrderSchemaType,
+} from "@repo/order-db";
 import { createLogger } from "@repo/monitoring";
 import { dispatchViaOutbox } from "../outbox/outbox-relay.js";
 import {
@@ -81,11 +87,13 @@ export async function reconcileStuckRefundRequests(
 ): Promise<number> {
   const cutoff = new Date(Date.now() - refundSlaMs);
   const stuckOrders = await resolveQueryResult<any>(
+    // Legacy saga statuses ("cancelling", "refund_requested") may exist on older
+    // documents even though they are not part of the current OrderStatus enum.
     Order.find({
       status: { $in: ["cancelling", "refund_requested"] },
       paymentSessionId: { $ne: null },
       updatedAt: { $lte: cutoff },
-    }),
+    } as unknown as QueryFilter<OrderSchemaType>),
     limit,
   );
 
@@ -216,7 +224,7 @@ export async function getReconciliationStatusSnapshot(): Promise<ReconciliationS
     Order.countDocuments({
       status: { $in: ["cancelling", "refund_requested"] },
       updatedAt: { $lte: refundCutoff },
-    }),
+    } as unknown as QueryFilter<OrderSchemaType>),
     SagaEarlyAck.countDocuments({
       consumedAt: null,
       claimExpiresAt: { $ne: null, $lte: now },

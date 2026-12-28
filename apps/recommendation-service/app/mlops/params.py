@@ -7,7 +7,7 @@ from typing import Any
 
 try:  # PyYAML ships with uvicorn[standard]; fall back to defaults when unavailable.
     import yaml
-except Exception:  # pragma: no cover - defensive fallback
+except ImportError:  # pragma: no cover - defensive fallback
     yaml = None  # type: ignore[assignment]
 
 

@@ -117,7 +117,7 @@ async function runE2EClusterSimulation() {
           amount: order.amount,
         },
         status: "PENDING",
-        retryCount: 0,
+        attempts: 0,
         lockedUntil: null,
         fencingToken: 1,
       });

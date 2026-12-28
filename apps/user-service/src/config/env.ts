@@ -26,9 +26,7 @@ const envSchema = z
     CLERK_PUBLISHABLE_KEY: z
       .string()
       .default("pk_test_Y2xlcmsuZXhhbXBsZS5jb20k"),
-    CLERK_SECRET_KEY: z
-      .string()
-      .default("sk_test_123456789012345678901234567890"),
+    CLERK_SECRET_KEY: z.string().default("CLERK_SECRET_KEY_PLACEHOLDER"),
     INTERNAL_SERVICE_SECRET: z
       .string()
       .default("dev-shared-internal-secret-larekmart"),

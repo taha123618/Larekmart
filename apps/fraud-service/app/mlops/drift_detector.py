@@ -6,7 +6,6 @@ from collections import deque
 from dataclasses import dataclass
 
 import numpy as np
-
 from app.mlops.params import get_fraud_params
 
 FEATURE_NAMES = ["amount", "velocity", "failed_attempts", "hour"]

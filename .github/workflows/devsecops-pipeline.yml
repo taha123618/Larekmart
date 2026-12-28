@@ -42,7 +42,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Trivy Secret Scan (filesystem)
-        uses: aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a19a5fe2 # v0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: "fs"
           scan-ref: "."
@@ -54,7 +54,7 @@ jobs:
           exit-code: "1"
 
       - name: Upload Trivy Secret SARIF
-        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always()
         with:
           sarif_file: "trivy-secrets.sarif"
@@ -74,7 +74,7 @@ jobs:
             semgrep scan \
             --config p/security-audit \
             --config p/secrets \
-            --config p/owasp-top-10 \
+            --config p/owasp-top-ten \
             --config p/typescript \
             --config p/javascript \
             --config p/golang \
@@ -84,7 +84,7 @@ jobs:
             --output /src/semgrep.sarif
 
       - name: Upload Semgrep SARIF
-        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always()
         with:
           sarif_file: semgrep.sarif
@@ -105,7 +105,7 @@ jobs:
       - name: pnpm Audit (High/Critical Gate)
         run: pnpm audit --audit-level=high
       - name: Trivy Filesystem Vulnerability Scan
-        uses: aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a19a5fe2 # v0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: "fs"
           scan-ref: "."
@@ -116,7 +116,7 @@ jobs:
           output: "trivy-fs-results.sarif"
           exit-code: "1"
       - name: Upload Trivy FS SARIF
-        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always()
         with:
           sarif_file: "trivy-fs-results.sarif"
@@ -129,17 +129,18 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Trivy IaC Scan (Kubernetes, Helm, Terraform)
-        uses: aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a19a5fe2 # v0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: "config"
           scan-ref: "infrastructure/"
+          trivyignores: ".trivyignore.yaml"
           severity: "CRITICAL,HIGH"
           format: "sarif"
           output: "trivy-iac-results.sarif"
           exit-code: "1"
 
       - name: Upload Trivy IaC SARIF
-        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always()
         with:
           sarif_file: "trivy-iac-results.sarif"
@@ -221,7 +222,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Audit Monorepo Licenses
-        run: pnpm dlx license-checker@25.0.1 --summary --production --onlyAllow "MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC;Unlicense;CC0-1.0;0BSD"
+        run: pnpm dlx license-checker@25.0.1 --summary --production --excludePrivatePackages --onlyAllow "MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC;Unlicense;CC0-1.0;0BSD"
 
   zap-baseline:
     name: OWASP ZAP Baseline Scan (Manual Runtime Validation)

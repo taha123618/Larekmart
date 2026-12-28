@@ -34,8 +34,8 @@ export const handleOrderCreated = async (
 
   try {
     const filter = cartId
-      ? { _id: cartId, status: "active" }
-      : { userId, status: "active" };
+      ? ({ _id: cartId, status: "active" } as const)
+      : ({ userId, status: "active" } as const);
 
     const cart = await Cart.findOne(filter);
     if (cart) {
@@ -89,9 +89,7 @@ export const handleUserDeleted = async (payload: {
     payload.data?.authUserId,
     payload.userId,
     payload.data?.userId,
-  ].filter(
-    (id): id is string => typeof id === "string" && id.trim() !== "",
-  );
+  ].filter((id): id is string => typeof id === "string" && id.trim() !== "");
   const userIds = [...new Set(candidates.map((id) => id.trim()))];
   if (userIds.length === 0) return;
 
