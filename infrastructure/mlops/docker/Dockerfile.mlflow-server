@@ -9,7 +9,7 @@
 #     -t larekmart-mlflow-server:local .
 #
 # Version-pin base image — never use :latest in production.
-FROM ghcr.io/mlflow/mlflow:v2.19.0
+FROM ghcr.io/mlflow/mlflow:v3.19.0
 
 # Install psycopg2-binary (PostgreSQL driver) + boto3 (S3/MinIO artifact client).
 # Using --no-cache-dir keeps the image layer small.
