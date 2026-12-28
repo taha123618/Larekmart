@@ -11,7 +11,7 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
-    "@clerk/express": "^1.7.30",
+    "@clerk/express": "^2.1.112",
     "@repo/cart-db": "workspace:*",
     "@repo/kafka": "workspace:*",
     "@repo/monitoring": "workspace:*",
