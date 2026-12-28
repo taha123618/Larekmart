@@ -61,8 +61,8 @@ export async function handleUserDeletionRequestedEvent(
     await client.users.deleteUser(targetUserId);
     return true;
   } catch (error) {
-    const status = (error as { status?: number; statusCode?: number } | null)
-      ?.status ??
+    const status =
+      (error as { status?: number; statusCode?: number } | null)?.status ??
       (error as { statusCode?: number } | null)?.statusCode;
     if (status === 404) {
       logger.info(

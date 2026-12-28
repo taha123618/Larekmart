@@ -32,9 +32,11 @@ export const adminDlqRoutes: FastifyPluginAsync = async (fastify) => {
     process.env.OPENSEARCH_NODE ||
     process.env.OPENSEARCH_URL ||
     "http://localhost:9200";
+  const rejectUnauthorized =
+    process.env.OPENSEARCH_TLS_REJECT_UNAUTHORIZED !== "false";
   const opensearchClient = createOpenSearchClient({
     node: opensearchHost,
-    rejectUnauthorized: false,
+    rejectUnauthorized,
   });
 
   /**

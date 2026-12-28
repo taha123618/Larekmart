@@ -90,8 +90,7 @@ export async function executeWithIdempotency<T>(
   if (!rawKey || typeof rawKey !== "string" || rawKey.trim().length === 0) {
     if (options.requireKey) {
       return reply.status(400).send({
-        message:
-          "Idempotency-Key header is required for this operation",
+        message: "Idempotency-Key header is required for this operation",
         statusCode: 400,
       });
     }
@@ -154,8 +153,7 @@ export async function executeWithIdempotency<T>(
   // -------------------------------------------------------------------------
   // Durable uniqueness claim (MongoDB, unsharded deterministic `_id`)
   // -------------------------------------------------------------------------
-  const useDurable =
-    options.durable !== false && isDurableStoreReady();
+  const useDurable = options.durable !== false && isDurableStoreReady();
   const durableId = `http:${userId ?? "anonymous"}:${rawKey.trim()}`;
   let durableOwned = false;
 
@@ -188,8 +186,9 @@ export async function executeWithIdempotency<T>(
         // Non-production: keep the Redis lock and continue with Redis-only
         // coordination so local/dev flows are not blocked by a missing Mongo.
       } else {
-        const existing = (await OrderIdempotency.findById(durableId)
-          .lean()) as DurableIdempotencyRecord | null;
+        const existing = (await OrderIdempotency.findById(
+          durableId,
+        ).lean()) as DurableIdempotencyRecord | null;
 
         if (existing?.requestHash && existing.requestHash !== requestHash) {
           await releaseIdempotencyLock(redis.client, redisKey, { ownerToken });

@@ -35,7 +35,7 @@ export class SupportConsumerService implements OnModuleInit, OnModuleDestroy {
   constructor(
     @Inject(forwardRef(() => TicketsService))
     private readonly ticketsService: TicketsService,
-  ) { }
+  ) {}
 
   async onModuleInit(): Promise<void> {
     if (env.NODE_ENV === "test") {
@@ -124,8 +124,8 @@ export class SupportConsumerService implements OnModuleInit, OnModuleDestroy {
     const customerId = String(payload.customerId || payload.userId || "");
     const reason = String(
       payload.rejectionReason ||
-      payload.reason ||
-      "Return request rejected by seller or inspector",
+        payload.reason ||
+        "Return request rejected by seller or inspector",
     );
 
     if (!returnId && !orderId) return;
@@ -238,9 +238,7 @@ export class SupportConsumerService implements OnModuleInit, OnModuleDestroy {
       payload.userId,
       data.userId,
       payload.id,
-    ].filter(
-      (id): id is string => typeof id === "string" && id.trim() !== "",
-    );
+    ].filter((id): id is string => typeof id === "string" && id.trim() !== "");
 
     if (identifiers.length === 0) return;
 

@@ -25,7 +25,9 @@ function manifestRoutingTableJson(relativePath: string): string {
     .join("\n");
 }
 
-function activePassiveTable(overrides: Record<string, unknown> = {}): RegionRoutingTable {
+function activePassiveTable(
+  overrides: Record<string, unknown> = {},
+): RegionRoutingTable {
   return parseRegionRoutingTable({
     version: 1,
     mode: "active-passive",
@@ -224,11 +226,13 @@ export async function runRegionRoutingTests(): Promise<void> {
     }),
   );
   assert.equal(
-    activeActive.resolveRegion({ authUserId: "usr_eu" }, "catalog-service").regionId,
+    activeActive.resolveRegion({ authUserId: "usr_eu" }, "catalog-service")
+      .regionId,
     "eu-west-1",
   );
   assert.equal(
-    activeActive.resolveRegion({ authUserId: "usr_eu" }, "inventory-service").regionId,
+    activeActive.resolveRegion({ authUserId: "usr_eu" }, "inventory-service")
+      .regionId,
     "us-east-1",
     "Non-active-active domain must stay single-writer in active-active mode",
   );
@@ -280,7 +284,8 @@ export async function runRegionRoutingTests(): Promise<void> {
     10,
   );
   assert.ok(
-    withReserve.allocations.find((a) => a.regionId === "us-east-1")!.quantity >= 4,
+    withReserve.allocations.find((a) => a.regionId === "us-east-1")!.quantity >=
+      4,
   );
 
   const capped = allocateInventoryByRegion(100, [
@@ -364,7 +369,9 @@ export async function runRegionRoutingTests(): Promise<void> {
   ]);
   assert.equal(imbalanced.balanced, false);
   assert.equal(imbalanced.globalNetMinor, 5);
-  assert.ok(imbalanced.discrepancies.some((d) => d.type === "global-imbalance"));
+  assert.ok(
+    imbalanced.discrepancies.some((d) => d.type === "global-imbalance"),
+  );
 
   const multiCurrency = reconcileRegionalFinance([
     {
@@ -382,7 +389,9 @@ export async function runRegionRoutingTests(): Promise<void> {
       currency: "EUR",
     },
   ]);
-  assert.ok(multiCurrency.discrepancies.some((d) => d.type === "currency-mixing"));
+  assert.ok(
+    multiCurrency.discrepancies.some((d) => d.type === "currency-mixing"),
+  );
 
   // 9. Shipped multi-region manifests parse as valid routing tables
   const baseTable = parseRegionRoutingTableJson(

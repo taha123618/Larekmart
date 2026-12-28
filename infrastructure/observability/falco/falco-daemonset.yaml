@@ -26,8 +26,9 @@ spec:
       containers:
         - name: falco
           image: falcosecurity/falco-no-driver:0.38.0
-          securityContext:
-            privileged: true
+          # Runtime syscall threat detection requires privileged container access.
+          securityContext: # nosemgrep
+            privileged: true # nosemgrep
           args:
             - /usr/bin/falco
             - -K

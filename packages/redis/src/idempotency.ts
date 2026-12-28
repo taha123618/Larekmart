@@ -36,7 +36,7 @@ export class IdempotencyLeaseLostError extends Error {
   constructor(key: string, ownerToken: string, message?: string) {
     super(
       message ??
-      `Idempotency lease lost for key "${key}" (owner token no longer valid)`,
+        `Idempotency lease lost for key "${key}" (owner token no longer valid)`,
     );
     this.name = "IdempotencyLeaseLostError";
     this.key = key;
@@ -524,12 +524,7 @@ export async function renewIdempotencyLease(
       renewedAt: now,
       leaseExpiresAt: now + lockTtlMs,
     };
-    const res = await client.set(
-      key,
-      JSON.stringify(updated),
-      "PX",
-      lockTtlMs,
-    );
+    const res = await client.set(key, JSON.stringify(updated), "PX", lockTtlMs);
     return res === "OK";
   } catch {
     return false;

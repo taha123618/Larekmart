@@ -34,10 +34,7 @@
     },
     "honestyPolicy": {
       "type": "object",
-      "required": [
-        "principles",
-        "reportingRules"
-      ],
+      "required": ["principles", "reportingRules"],
       "properties": {
         "principles": {
           "type": "array",
@@ -81,15 +78,10 @@
             "minLength": 1
           },
           "status": {
-            "enum": [
-              "verified-in-repo"
-            ]
+            "enum": ["verified-in-repo"]
           },
           "runtimeValidation": {
-            "enum": [
-              "required",
-              "none"
-            ]
+            "enum": ["required", "none"]
           },
           "summary": {
             "type": "string",
@@ -100,10 +92,7 @@
             "minItems": 1,
             "items": {
               "type": "object",
-              "required": [
-                "path",
-                "kind"
-              ],
+              "required": ["path", "kind"],
               "properties": {
                 "path": {
                   "type": "string",
@@ -128,11 +117,7 @@
             "minItems": 1,
             "items": {
               "type": "object",
-              "required": [
-                "name",
-                "command",
-                "script"
-              ],
+              "required": ["name", "command", "script"],
               "properties": {
                 "name": {
                   "type": "string",
@@ -230,10 +215,7 @@
       "minItems": 10,
       "items": {
         "type": "object",
-        "required": [
-          "name",
-          "command"
-        ],
+        "required": ["name", "command"],
         "properties": {
           "name": {
             "type": "string",
@@ -250,22 +232,14 @@
             "type": "boolean"
           },
           "kind": {
-            "enum": [
-              "test",
-              "typecheck",
-              "live-cluster"
-            ]
+            "enum": ["test", "typecheck", "live-cluster"]
           }
         }
       }
     },
     "runtimeValidationSummary": {
       "type": "object",
-      "required": [
-        "required",
-        "statement",
-        "pendingEvidenceIds"
-      ],
+      "required": ["required", "statement", "pendingEvidenceIds"],
       "properties": {
         "required": {
           "const": true

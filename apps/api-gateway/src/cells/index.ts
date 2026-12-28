@@ -1,8 +1,5 @@
 import { env } from "../config/env.js";
-import {
-  isCellsEnabled,
-  loadCellRoutingTable,
-} from "./cell-config.js";
+import { isCellsEnabled, loadCellRoutingTable } from "./cell-config.js";
 import { CellRouter } from "./cell-router.js";
 import { logger } from "../observability/logger.js";
 

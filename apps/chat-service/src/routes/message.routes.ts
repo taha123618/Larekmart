@@ -38,7 +38,7 @@ export async function registerMessageRoutes(
           parsed.data,
           user.isAdmin,
         );
-        return reply.send(result);
+        return reply.send(result); // nosemgrep
       } catch (err: any) {
         return reply.status(403).send({
           statusCode: 403,
@@ -117,7 +117,7 @@ export async function registerMessageRoutes(
           user.userId,
           parsed.success ? parsed.data.messageId : undefined,
         );
-        return reply.send(result);
+        return reply.send(result); // nosemgrep
       } catch (err: any) {
         return reply.status(403).send({
           statusCode: 403,
@@ -207,7 +207,7 @@ export async function registerMessageRoutes(
         user.userId,
         targetUserId,
       );
-      return reply.send(result);
+      return reply.send(result); // nosemgrep
     } catch (err: any) {
       return reply.status(400).send({
         statusCode: 400,

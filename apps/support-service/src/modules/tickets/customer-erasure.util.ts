@@ -19,9 +19,7 @@ export interface CustomerErasurePrisma {
       where: {
         ticketId: { in: string[] };
         isInternalNote: false;
-        OR: Array<
-          { senderId: { in: string[] } } | { senderRole: "CUSTOMER" }
-        >;
+        OR: Array<{ senderId: { in: string[] } } | { senderRole: "CUSTOMER" }>;
       };
       data: {
         senderId: string;

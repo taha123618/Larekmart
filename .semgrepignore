@@ -1,0 +1,46 @@
+# Larekmart Semgrep ignore list (gitignore-style patterns).
+# AI editor skill mirrors contain sample YAML, fixtures, and test harness
+# scripts that are not part of the runtime codebase; scanning every mirror
+# duplicates the same findings across ~30 directories.
+/.agents/
+/.aider-desk/
+/.augment/
+/.autohand/
+/.bob/
+/.claude/
+/.codeartsdoer/
+/.codebuddy/
+/.codemaker/
+/.codestudio/
+/.commandcode/
+/.continue/
+/.cortex/
+/.crush/
+/.cursor/
+/.devin/
+/.forge/
+/.gemini/
+/.goose/
+/.hermes/
+/.iflow/
+/.inferencesh/
+/.jazz/
+/.junie/
+/.kiro/
+/.kode/
+/.mux/
+/.qoder/
+/.qwen/
+/.sandcastle/
+/.superpowers/
+/.terramind/
+/.trae/
+/.windsurf/
+/.github/skills/
+/skills/
+/data/skills/
+
+# Build and dependency artifacts
+/node_modules/
+/.turbo/
+/.ruff_cache/

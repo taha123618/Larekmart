@@ -11,7 +11,10 @@ import {
 
 class InMemoryQuotaShardStore implements QuotaShardStore {
   readonly quotas = new Map<string, number>();
-  readonly claims = new Map<string, { quantity: number; fingerprint: string }>();
+  readonly claims = new Map<
+    string,
+    { quantity: number; fingerprint: string }
+  >();
 
   async claim(params: {
     quotaKey: string;
@@ -55,7 +58,10 @@ class InMemoryQuotaShardStore implements QuotaShardStore {
     return { status: "CLAIMED", quantity: take, available: available - take };
   }
 
-  async rollback(params: { quotaKey: string; claimKey: string }): Promise<number> {
+  async rollback(params: {
+    quotaKey: string;
+    claimKey: string;
+  }): Promise<number> {
     const existing = this.claims.get(params.claimKey);
     if (!existing) return 0;
     this.quotas.set(
@@ -125,7 +131,10 @@ async function runQuotaStockAllocatorTests(): Promise<void> {
     ttlSeconds: 120,
   });
   await allocator.setStockCounter(itemKey, 9);
-  assert.deepEqual(stores.map((store) => [...store.quotas.values()][0]), [3, 3, 3]);
+  assert.deepEqual(
+    stores.map((store) => [...store.quotas.values()][0]),
+    [3, 3, 3],
+  );
 
   const claim = await allocator.precheckAndClaim({
     itemKey,
@@ -146,7 +155,9 @@ async function runQuotaStockAllocatorTests(): Promise<void> {
     stores.reduce((sum, store) => sum + store.claims.size, 0),
     0,
   );
-  console.log("  ✓ Claim reduced quota on shards; rollback restored exact total");
+  console.log(
+    "  ✓ Claim reduced quota on shards; rollback restored exact total",
+  );
 
   // 3. Insufficient total across shards compensates partial claims.
   console.log("\n3. Testing insufficient quota partial compensation...");
@@ -165,7 +176,9 @@ async function runQuotaStockAllocatorTests(): Promise<void> {
     stores.reduce((sum, store) => sum + store.claims.size, 0),
     0,
   );
-  console.log("  ✓ Partial allocations rolled back on insufficient total quota");
+  console.log(
+    "  ✓ Partial allocations rolled back on insufficient total quota",
+  );
 
   // 4. Duplicate referenceId returns idempotent success without double-deducting.
   console.log("\n4. Testing idempotent duplicate claims...");

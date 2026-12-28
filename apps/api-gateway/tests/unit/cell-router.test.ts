@@ -139,7 +139,11 @@ export async function runCellRouterTests(): Promise<void> {
     "http://inventory-service.larekmart-cell-a.svc.cluster.local:8007",
   );
   assert.equal(
-    router.resolveServiceUrl("cell-b", "catalog-service", "http://localhost:8010"),
+    router.resolveServiceUrl(
+      "cell-b",
+      "catalog-service",
+      "http://localhost:8010",
+    ),
     "http://catalog-service.larekmart-cell-b.svc.cluster.local:8000",
   );
   assert.equal(
@@ -147,11 +151,19 @@ export async function runCellRouterTests(): Promise<void> {
     "http://order-service.larekmart-cell-b.svc.cluster.local:8000",
   );
   assert.equal(
-    router.resolveServiceUrl("cell-b", "inventory-service", "http://fallback:8007"),
+    router.resolveServiceUrl(
+      "cell-b",
+      "inventory-service",
+      "http://fallback:8007",
+    ),
     "http://inventory-service.larekmart-cell-b.svc.cluster.local:8007",
   );
   assert.equal(
-    router.resolveServiceUrl("missing-cell", "order-service", "http://fallback:8001"),
+    router.resolveServiceUrl(
+      "missing-cell",
+      "order-service",
+      "http://fallback:8001",
+    ),
     "http://fallback:8001",
   );
 
@@ -168,10 +180,7 @@ export async function runCellRouterTests(): Promise<void> {
   );
 
   // 5. Table validation rejects malformed configuration
-  assert.throws(
-    () => parseCellRoutingTableJson("{not-json"),
-    /not valid JSON/,
-  );
+  assert.throws(() => parseCellRoutingTableJson("{not-json"), /not valid JSON/);
   assert.throws(
     () =>
       parseCellRoutingTable({
@@ -216,7 +225,10 @@ export async function runCellRouterTests(): Promise<void> {
   assert.equal(input.sellerId, "sel-7");
   assert.equal(input.guestToken, "guest-abc");
   assert.equal(input.sessionId, "sess-xyz");
-  assert.equal((input as unknown as Record<string, unknown>).headers, undefined);
+  assert.equal(
+    (input as unknown as Record<string, unknown>).headers,
+    undefined,
+  );
 
   // 7. Deterministic capacity-aware placement with pins and weighted targets
   const cells = [
@@ -255,8 +267,14 @@ export async function runCellRouterTests(): Promise<void> {
     { kind: "seller", key: "new-seller" },
   ]);
   const reasons = reconciled.changes.map((c) => c.reason);
-  assert.ok(reasons.includes("missing-assignment"), "Expected missing seller assignment");
-  assert.ok(reasons.includes("remove-orphan"), "Expected orphan assignment removal");
+  assert.ok(
+    reasons.includes("missing-assignment"),
+    "Expected missing seller assignment",
+  );
+  assert.ok(
+    reasons.includes("remove-orphan"),
+    "Expected orphan assignment removal",
+  );
   assert.ok(
     reconciled.table.assignments?.sellers?.["new-seller"],
     "New seller should receive a placement",

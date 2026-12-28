@@ -15,7 +15,9 @@ locals {
   dnssec_enabled = var.create_zone && var.enable_dnssec
 }
 
-resource "aws_kms_key" "dnssec" {
+# Route 53 DNSSEC signing keys are asymmetric SIGN_VERIFY keys; rotation requires
+# a coordinated DNSKEY/DS rollover and cannot use automatic annual rotation.
+resource "aws_kms_key" "dnssec" { # nosemgrep
   count = local.dnssec_enabled ? 1 : 0
 
   customer_master_key_spec = "ECC_NIST_P256"

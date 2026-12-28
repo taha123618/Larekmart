@@ -31,21 +31,33 @@ export function allocateInventoryByRegion(
     throw new Error("totalQuantity must be a non-negative integer");
   }
   if (policy.length === 0) {
-    throw new Error("Regional allocation policy must include at least one region");
+    throw new Error(
+      "Regional allocation policy must include at least one region",
+    );
   }
   const seen = new Set<string>();
   for (const entry of policy) {
     if (seen.has(entry.regionId)) {
-      throw new Error(`Duplicate region in allocation policy: ${entry.regionId}`);
+      throw new Error(
+        `Duplicate region in allocation policy: ${entry.regionId}`,
+      );
     }
     seen.add(entry.regionId);
     if (!Number.isFinite(entry.weight) || entry.weight <= 0) {
       throw new Error(`Region ${entry.regionId} weight must be positive`);
     }
-    if (entry.minReserve !== undefined && (!Number.isInteger(entry.minReserve) || entry.minReserve < 0)) {
-      throw new Error(`Region ${entry.regionId} minReserve must be a non-negative integer`);
+    if (
+      entry.minReserve !== undefined &&
+      (!Number.isInteger(entry.minReserve) || entry.minReserve < 0)
+    ) {
+      throw new Error(
+        `Region ${entry.regionId} minReserve must be a non-negative integer`,
+      );
     }
-    if (entry.maxShare !== undefined && (entry.maxShare <= 0 || entry.maxShare > 1)) {
+    if (
+      entry.maxShare !== undefined &&
+      (entry.maxShare <= 0 || entry.maxShare > 1)
+    ) {
       throw new Error(`Region ${entry.regionId} maxShare must be in (0, 1]`);
     }
   }
@@ -146,7 +158,10 @@ export interface RegionalFinanceReconciliation {
   globalNetMinor: number;
   regionBalances: Record<string, number>;
   settlements: InterRegionSettlement[];
-  discrepancies: Array<{ type: "global-imbalance" | "currency-mixing"; detail: string }>;
+  discrepancies: Array<{
+    type: "global-imbalance" | "currency-mixing";
+    detail: string;
+  }>;
 }
 
 /**
@@ -158,7 +173,10 @@ export interface RegionalFinanceReconciliation {
 export function reconcileRegionalFinance(
   entries: FinancialLedgerEntry[],
 ): RegionalFinanceReconciliation {
-  const discrepancies: Array<{ type: "global-imbalance" | "currency-mixing"; detail: string }> = [];
+  const discrepancies: Array<{
+    type: "global-imbalance" | "currency-mixing";
+    detail: string;
+  }> = [];
   const currencies = new Set(entries.map((e) => e.currency));
   if (currencies.size > 1) {
     discrepancies.push({
@@ -172,7 +190,8 @@ export function reconcileRegionalFinance(
     if (!Number.isFinite(entry.amountMinor)) {
       throw new Error("amountMinor must be a finite number");
     }
-    regionBalances[entry.regionId] = (regionBalances[entry.regionId] ?? 0) + entry.amountMinor;
+    regionBalances[entry.regionId] =
+      (regionBalances[entry.regionId] ?? 0) + entry.amountMinor;
     globalNetMinor += entry.amountMinor;
   }
   if (globalNetMinor !== 0) {
@@ -235,6 +254,11 @@ export function reconcileRegionalInventory(
   const violations = allocations.filter(
     (a) => !Number.isInteger(a.quantity) || a.quantity < 0,
   );
-  const delta = allocations.reduce((sum, a) => sum + a.quantity, 0) - totalQuantity;
-  return { conserved: delta === 0 && violations.length === 0, delta, violations };
+  const delta =
+    allocations.reduce((sum, a) => sum + a.quantity, 0) - totalQuantity;
+  return {
+    conserved: delta === 0 && violations.length === 0,
+    delta,
+    violations,
+  };
 }

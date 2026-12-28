@@ -41,4 +41,3 @@ export async function handleUserDeleted(payload: any): Promise<void> {
     throw error;
   }
 }
-

@@ -9,7 +9,11 @@ import type { KafkaProducer } from "./producer";
  */
 export const SECURITY_AUDIT_TOPIC = "audit.security.events" as const;
 
-export const SECURITY_AUDIT_SEVERITIES = ["INFO", "WARNING", "CRITICAL"] as const;
+export const SECURITY_AUDIT_SEVERITIES = [
+  "INFO",
+  "WARNING",
+  "CRITICAL",
+] as const;
 export type SecurityAuditSeverity = (typeof SECURITY_AUDIT_SEVERITIES)[number];
 
 export const SECURITY_AUDIT_CATEGORIES = [
@@ -41,7 +45,8 @@ export const SECURITY_AUDIT_ACTOR_TYPES = [
   "ANONYMOUS",
   "SYSTEM",
 ] as const;
-export type SecurityAuditActorType = (typeof SECURITY_AUDIT_ACTOR_TYPES)[number];
+export type SecurityAuditActorType =
+  (typeof SECURITY_AUDIT_ACTOR_TYPES)[number];
 
 export type SecurityAuditMetadata = Record<string, string | number | boolean>;
 
@@ -175,11 +180,28 @@ function assertBoundedString(
 export function buildSecurityAuditEvent(
   input: SecurityAuditEventInput,
 ): SecurityAuditEvent {
-  const eventType = assertBoundedString(input.eventType, "eventType", 128, true)!;
+  const eventType = assertBoundedString(
+    input.eventType,
+    "eventType",
+    128,
+    true,
+  )!;
   const service = assertBoundedString(input.service, "service", 128, true)!;
-  const category = assertAllowed(input.category, SECURITY_AUDIT_CATEGORIES, "category");
-  const severity = assertAllowed(input.severity, SECURITY_AUDIT_SEVERITIES, "severity");
-  const outcome = assertAllowed(input.outcome, SECURITY_AUDIT_OUTCOMES, "outcome");
+  const category = assertAllowed(
+    input.category,
+    SECURITY_AUDIT_CATEGORIES,
+    "category",
+  );
+  const severity = assertAllowed(
+    input.severity,
+    SECURITY_AUDIT_SEVERITIES,
+    "severity",
+  );
+  const outcome = assertAllowed(
+    input.outcome,
+    SECURITY_AUDIT_OUTCOMES,
+    "outcome",
+  );
   const actorType = assertAllowed(
     input.actorType,
     SECURITY_AUDIT_ACTOR_TYPES,
@@ -194,7 +216,9 @@ export function buildSecurityAuditEvent(
   if (input.ipHash !== undefined) {
     const provided = assertBoundedString(input.ipHash, "ipHash", 64, true)!;
     if (!SHA256_HEX.test(provided)) {
-      throw new Error("Security audit ipHash must be a 64-character lowercase hex digest");
+      throw new Error(
+        "Security audit ipHash must be a 64-character lowercase hex digest",
+      );
     }
     ipHash = provided;
   } else {

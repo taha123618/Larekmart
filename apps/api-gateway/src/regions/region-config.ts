@@ -12,11 +12,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function parseOwnership(raw: unknown, domain: string): DataOwnership {
   if (!isRecord(raw)) {
-    throw new Error(`REGION_ROUTING_TABLE.dataOwnership.${domain} must be an object`);
+    throw new Error(
+      `REGION_ROUTING_TABLE.dataOwnership.${domain} must be an object`,
+    );
   }
   const owner = raw.owner;
   if (typeof owner !== "string" || owner.trim() === "") {
-    throw new Error(`REGION_ROUTING_TABLE.dataOwnership.${domain}.owner is required`);
+    throw new Error(
+      `REGION_ROUTING_TABLE.dataOwnership.${domain}.owner is required`,
+    );
   }
   const consistencyModels = [
     "single-writer",
@@ -58,7 +62,10 @@ function parseOwnership(raw: unknown, domain: string): DataOwnership {
     rtoSeconds,
     replication: raw.replication,
   };
-  if (typeof raw.failoverOwner === "string" && raw.failoverOwner.trim() !== "") {
+  if (
+    typeof raw.failoverOwner === "string" &&
+    raw.failoverOwner.trim() !== ""
+  ) {
     ownership.failoverOwner = raw.failoverOwner;
   }
   return ownership;
@@ -86,7 +93,9 @@ export function parseRegionRoutingTable(raw: unknown): RegionRoutingTable {
   const seen = new Set<string>();
   for (const [index, entry] of raw.regions.entries()) {
     if (!isRecord(entry)) {
-      throw new Error(`REGION_ROUTING_TABLE.regions[${index}] must be an object`);
+      throw new Error(
+        `REGION_ROUTING_TABLE.regions[${index}] must be an object`,
+      );
     }
     const id = entry.id;
     if (typeof id !== "string" || id.trim() === "") {
@@ -96,21 +105,34 @@ export function parseRegionRoutingTable(raw: unknown): RegionRoutingTable {
       throw new Error(`REGION_ROUTING_TABLE: duplicate region id "${id}"`);
     }
     seen.add(id);
-    const role = entry.role === "active" ? "active" : entry.role === "passive" ? "passive" : undefined;
+    const role =
+      entry.role === "active"
+        ? "active"
+        : entry.role === "passive"
+          ? "passive"
+          : undefined;
     if (!role) {
       throw new Error(
         `REGION_ROUTING_TABLE.regions[${index}].role must be active or passive`,
       );
     }
     const region: RegionDefinition = { id, role };
-    if (typeof entry.gatewayUrl === "string" && entry.gatewayUrl.trim() !== "") {
+    if (
+      typeof entry.gatewayUrl === "string" &&
+      entry.gatewayUrl.trim() !== ""
+    ) {
       region.gatewayUrl = entry.gatewayUrl.replace(/\/+$/, "");
     }
-    if (typeof entry.serviceUrlTemplate === "string" && entry.serviceUrlTemplate.trim() !== "") {
+    if (
+      typeof entry.serviceUrlTemplate === "string" &&
+      entry.serviceUrlTemplate.trim() !== ""
+    ) {
       region.serviceUrlTemplate = entry.serviceUrlTemplate;
     }
     if (Array.isArray(entry.cells)) {
-      region.cells = entry.cells.filter((c): c is string => typeof c === "string");
+      region.cells = entry.cells.filter(
+        (c): c is string => typeof c === "string",
+      );
     }
     if (isRecord(entry.services)) {
       const services: Record<string, string> = {};
@@ -129,15 +151,22 @@ export function parseRegionRoutingTable(raw: unknown): RegionRoutingTable {
 
   const activeRegion = raw.activeRegion;
   if (typeof activeRegion !== "string" || !seen.has(activeRegion)) {
-    throw new Error("REGION_ROUTING_TABLE.activeRegion must reference a known region");
+    throw new Error(
+      "REGION_ROUTING_TABLE.activeRegion must reference a known region",
+    );
   }
   const activeDef = regions.find((r) => r.id === activeRegion);
   if (activeDef?.role !== "active") {
     throw new Error("REGION_ROUTING_TABLE.activeRegion must have role=active");
   }
 
-  if (!isRecord(raw.dataOwnership) || Object.keys(raw.dataOwnership).length === 0) {
-    throw new Error("REGION_ROUTING_TABLE.dataOwnership must declare at least one domain");
+  if (
+    !isRecord(raw.dataOwnership) ||
+    Object.keys(raw.dataOwnership).length === 0
+  ) {
+    throw new Error(
+      "REGION_ROUTING_TABLE.dataOwnership must declare at least one domain",
+    );
   }
   const dataOwnership: Record<string, DataOwnership> = {};
   for (const [domain, value] of Object.entries(raw.dataOwnership)) {
@@ -152,10 +181,7 @@ export function parseRegionRoutingTable(raw: unknown): RegionRoutingTable {
         `REGION_ROUTING_TABLE.dataOwnership.${domain}.failoverOwner references unknown region "${ownership.failoverOwner}"`,
       );
     }
-    if (
-      mode === "active-passive" &&
-      ownership.owner !== activeRegion
-    ) {
+    if (mode === "active-passive" && ownership.owner !== activeRegion) {
       throw new Error(
         `REGION_ROUTING_TABLE.dataOwnership.${domain}.owner must equal activeRegion in active-passive mode`,
       );
@@ -164,7 +190,10 @@ export function parseRegionRoutingTable(raw: unknown): RegionRoutingTable {
   }
 
   if (mode === "active-active") {
-    if (typeof raw.consistencyModel !== "string" || raw.consistencyModel.trim() === "") {
+    if (
+      typeof raw.consistencyModel !== "string" ||
+      raw.consistencyModel.trim() === ""
+    ) {
       throw new Error(
         "REGION_ROUTING_TABLE.consistencyModel is required in active-active mode",
       );
@@ -183,7 +212,9 @@ export function parseRegionRoutingTable(raw: unknown): RegionRoutingTable {
     ...(typeof failoverRaw.promotedRegion === "string"
       ? { promotedRegion: failoverRaw.promotedRegion }
       : {}),
-    ...(typeof failoverRaw.reason === "string" ? { reason: failoverRaw.reason } : {}),
+    ...(typeof failoverRaw.reason === "string"
+      ? { reason: failoverRaw.reason }
+      : {}),
     ...(typeof failoverRaw.promotedAt === "string"
       ? { promotedAt: failoverRaw.promotedAt }
       : {}),

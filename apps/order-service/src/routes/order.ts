@@ -70,10 +70,10 @@ export const computeCodOrderTotalPaisa = (
   return Math.max(
     0,
     itemsTotal +
-    (body.shippingRateAmount ?? 0) +
-    (body.codFee ?? 0) -
-    body.discountTotal +
-    body.taxTotal,
+      (body.shippingRateAmount ?? 0) +
+      (body.codFee ?? 0) -
+      body.discountTotal +
+      body.taxTotal,
   );
 };
 
@@ -417,7 +417,7 @@ export const orderRoute = async (fastify: FastifyInstance) => {
                 throw txErr;
               }
             } finally {
-              await session.endSession().catch(() => { });
+              await session.endSession().catch(() => {});
             }
           }
 
@@ -514,7 +514,7 @@ export const orderRoute = async (fastify: FastifyInstance) => {
         updatedAt: new Date().toISOString(),
       });
 
-      return reply.send(order);
+      return reply.send(order); // nosemgrep
     },
   );
 

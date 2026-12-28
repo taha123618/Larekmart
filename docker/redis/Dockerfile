@@ -13,4 +13,7 @@ COPY redis.conf /usr/local/etc/redis/redis.conf
 
 EXPOSE 6379
 
+# Run as the unprivileged redis user (built into the official image; /data is owned by redis).
+USER redis
+
 CMD ["redis-server", "/usr/local/etc/redis/redis.conf"]

@@ -363,9 +363,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function getTopicRetentionMs(topic: string): number {
   const isDlq = /\.dlq$|dead-letter/i.test(topic);
   if (isDlq) {
-    return (
-      Number(process.env.KAFKA_DLQ_RETENTION_MS) || 14 * DAY_MS
-    );
+    return Number(process.env.KAFKA_DLQ_RETENTION_MS) || 14 * DAY_MS;
   }
   // Security audit records are append-only compliance evidence: keep 1 year.
   if (topic === "audit.security.events") {

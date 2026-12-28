@@ -379,9 +379,7 @@ async function runAuthServiceTests(): Promise<void> {
       deletionMockClient,
     );
     assert.equal(alreadyDeleted, true);
-    console.log(
-      "  ✓ Clerk 404 on deletion treated as idempotent success",
-    );
+    console.log("  ✓ Clerk 404 on deletion treated as idempotent success");
 
     const missingAuthUserId = await handleUserDeletionRequestedEvent(
       { userId: "internal-uuid-only" },
@@ -389,9 +387,7 @@ async function runAuthServiceTests(): Promise<void> {
     );
     assert.equal(missingAuthUserId, false);
     assert.equal(deletedClerkIds.length, 1);
-    console.log(
-      "  ✓ Missing authUserId is not forwarded to Clerk",
-    );
+    console.log("  ✓ Missing authUserId is not forwarded to Clerk");
 
     console.log("\n==================================================");
     console.log("🎉 ALL AUTH SERVICE SQA TESTS PASSED (100%)");

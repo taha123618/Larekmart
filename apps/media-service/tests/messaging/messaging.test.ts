@@ -25,9 +25,9 @@ export async function runMessagingTests(): Promise<void> {
   assert.ok(DOMAIN_CLEANUP_TOPICS.includes("review.deleted"));
   assert.ok(DOMAIN_CLEANUP_TOPICS.includes("user.deleted"));
   assert.ok(DOMAIN_CLEANUP_TOPICS.includes("user.deletion_requested"));
-  const deletionHandlerTopics = getDomainDeletionTopicHandlers(
-    {} as never,
-  ).map((handler) => handler.topicName);
+  const deletionHandlerTopics = getDomainDeletionTopicHandlers({} as never).map(
+    (handler) => handler.topicName,
+  );
   assert.ok(deletionHandlerTopics.includes("user.deletion_requested"));
 
   // 3. Product media ID extraction

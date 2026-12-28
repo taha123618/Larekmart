@@ -22,30 +22,17 @@
       "type": "string"
     },
     "stage": {
-      "enum": [
-        "smoke",
-        "baseline",
-        "target",
-        "sustained",
-        "adhoc"
-      ]
+      "enum": ["smoke", "baseline", "target", "sustained", "adhoc"]
     },
     "capturedAt": {
       "type": "string",
       "format": "date-time"
     },
     "executionMode": {
-      "enum": [
-        "live",
-        "partial",
-        "unavailable"
-      ]
+      "enum": ["live", "partial", "unavailable"]
     },
     "failureInjection": {
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": ["string", "null"]
     },
     "summary": {
       "type": "object",
@@ -73,125 +60,67 @@
       ],
       "properties": {
         "actualHttpRps": {
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": ["number", "null"]
         },
         "iterationRate": {
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": ["number", "null"]
         },
         "droppedIterations": {
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": ["number", "null"]
         },
         "latencyMs": {
           "type": "object",
           "properties": {
             "p50": {
-              "type": [
-                "number",
-                "null"
-              ]
+              "type": ["number", "null"]
             },
             "p95": {
-              "type": [
-                "number",
-                "null"
-              ]
+              "type": ["number", "null"]
             },
             "p99": {
-              "type": [
-                "number",
-                "null"
-              ]
+              "type": ["number", "null"]
             }
           }
         },
         "errorRate": {
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": ["number", "null"]
         },
         "timeoutRate": {
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": ["number", "null"]
         },
         "dbQueryLatencyMs": {
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": ["number", "null"]
         },
         "dbLocks": {
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": ["number", "null"]
         },
         "dbConnectionWait": {
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": ["number", "null"]
         },
         "redisLatencyMs": {
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": ["number", "null"]
         },
         "redisPrimaryUtilization": {
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": ["number", "null"]
         },
         "kafkaEventAgeSeconds": {
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": ["number", "null"]
         },
         "kafkaLagMessages": {
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": ["number", "null"]
         },
         "kafkaDlqUnreadMessages": {
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": ["number", "null"]
         },
         "durableReservations": {
-          "type": [
-            "object",
-            "null"
-          ]
+          "type": ["object", "null"]
         },
         "durableOrders": {
-          "type": [
-            "object",
-            "null"
-          ]
+          "type": ["object", "null"]
         },
         "inventoryInvariant": {
           "type": "object",
-          "required": [
-            "expression",
-            "violations",
-            "checkedRows"
-          ],
+          "required": ["expression", "violations", "checkedRows"],
           "properties": {
             "expression": {
               "const": "availableQuantity + reservedQuantity + soldQuantity = quantity"
@@ -200,36 +129,21 @@
               "type": "string"
             },
             "violations": {
-              "type": [
-                "number",
-                "null"
-              ]
+              "type": ["number", "null"]
             },
             "checkedRows": {
-              "type": [
-                "number",
-                "null"
-              ]
+              "type": ["number", "null"]
             }
           }
         },
         "podRestarts": {
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": ["number", "null"]
         },
         "oomKills": {
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": ["number", "null"]
         },
         "nodeCount": {
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": ["number", "null"]
         }
       }
     },
@@ -237,16 +151,10 @@
       "type": "object",
       "properties": {
         "passed": {
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": ["boolean", "null"]
         },
         "violations": {
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": ["number", "null"]
         }
       }
     }

@@ -156,7 +156,7 @@ export const createConsumer = (
     backoffMultiplier = 2,
     dlqTopicSuffix = ".dlq",
     fromBeginning: defaultFromBeginning = process.env.KAFKA_FROM_BEGINNING ===
-    "true",
+      "true",
     autoCreateTopics = process.env.KAFKA_AUTO_CREATE_TOPICS === "true"
       ? true
       : process.env.KAFKA_AUTO_CREATE_TOPICS === "false"
@@ -251,7 +251,10 @@ export const createConsumer = (
         ],
       });
 
-      kafkaConsumerDlqMessagesTotal.inc({ topic: params.topic, group: groupId });
+      kafkaConsumerDlqMessagesTotal.inc({
+        topic: params.topic,
+        group: groupId,
+      });
       logger.warn(`Forwarded message to DLQ topic [${dlqTopic}]`, {
         originalTopic: params.topic,
         partition: params.partition,
@@ -362,7 +365,7 @@ export const createConsumer = (
       );
     } finally {
       if (connected) {
-        await admin.disconnect().catch(() => { });
+        await admin.disconnect().catch(() => {});
       }
     }
   };
@@ -813,10 +816,13 @@ export const createConsumer = (
               if (!Number.isFinite(timestampMs)) return maxAge;
               return Math.max(maxAge, (Date.now() - timestampMs) / 1000);
             }, 0);
-            kafkaConsumerEventAgeSeconds.set(Math.max(0, chunkEventAgeSeconds), {
-              topic: batch.topic,
-              group: groupId,
-            });
+            kafkaConsumerEventAgeSeconds.set(
+              Math.max(0, chunkEventAgeSeconds),
+              {
+                topic: batch.topic,
+                group: groupId,
+              },
+            );
             await heartbeat();
 
             let attempt = 1;

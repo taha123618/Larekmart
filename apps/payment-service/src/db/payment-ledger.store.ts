@@ -120,10 +120,7 @@ export interface PaymentLedgerStore {
     claimToken: string,
     options?: PaymentOutboxClaimOptions,
   ): Promise<PaymentOutboxRecord[]>;
-  markPaymentOutboxPublished(
-    id: string,
-    claimToken: string,
-  ): Promise<boolean>;
+  markPaymentOutboxPublished(id: string, claimToken: string): Promise<boolean>;
   markPaymentOutboxFailed(
     id: string,
     claimToken: string,
@@ -437,7 +434,7 @@ export class PostgresPaymentLedgerStore implements PaymentLedgerStore {
       await client.query("COMMIT");
       return result;
     } catch (err) {
-      await client.query("ROLLBACK").catch(() => { });
+      await client.query("ROLLBACK").catch(() => {});
       throw err;
     } finally {
       client.release();
@@ -963,11 +960,11 @@ export class InMemoryPaymentLedgerStore implements PaymentLedgerStore {
   private readonly outboxById = new Map<string, InMemoryOutboxRecord>();
   private readonly outboxIdByEventKey = new Map<string, string>();
 
-  public async init(): Promise<void> { }
+  public async init(): Promise<void> {}
   public async ping(): Promise<boolean> {
     return true;
   }
-  public async close(): Promise<void> { }
+  public async close(): Promise<void> {}
 
   public async reconcileBatch(
     records: ReconciliationInputRecord[],
@@ -1205,9 +1202,7 @@ export class InMemoryPaymentLedgerStore implements PaymentLedgerStore {
     const due = [...this.outboxById.values()]
       .filter((record) => record.status === "PENDING")
       .filter((record) => !record.lockedBy || (record.lockedUntil ?? 0) < now)
-      .filter(
-        (record) => !record.nextAttemptAt || record.nextAttemptAt <= now,
-      )
+      .filter((record) => !record.nextAttemptAt || record.nextAttemptAt <= now)
       .sort(
         (a, b) =>
           a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
@@ -1269,9 +1264,7 @@ export class InMemoryPaymentLedgerStore implements PaymentLedgerStore {
     return "retried";
   }
 
-  private cloneOutboxRecord(
-    record: InMemoryOutboxRecord,
-  ): PaymentOutboxRecord {
+  private cloneOutboxRecord(record: InMemoryOutboxRecord): PaymentOutboxRecord {
     return {
       id: record.id,
       eventKey: record.eventKey,

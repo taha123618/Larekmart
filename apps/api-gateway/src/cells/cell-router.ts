@@ -19,9 +19,7 @@ function firstHeader(
     const first = value[0];
     return typeof first === "string" && first.trim() !== "" ? first : undefined;
   }
-  return typeof value === "string" && value.trim() !== ""
-    ? value
-    : undefined;
+  return typeof value === "string" && value.trim() !== "" ? value : undefined;
 }
 
 function queryValue(
@@ -40,7 +38,10 @@ function queryValue(
   return undefined;
 }
 
-function pathEntity(url: string | undefined, segment: string): string | undefined {
+function pathEntity(
+  url: string | undefined,
+  segment: string,
+): string | undefined {
   if (!url) return undefined;
   const match = new RegExp(`/${segment}s?/([^/?#]+)`, "i").exec(url);
   const value = match?.[1];
@@ -60,7 +61,9 @@ export interface RequestLike {
  * auth user id is trusted as identity; query/path entity ids are shard hints
  * and never used for authorization.
  */
-export function extractCellRoutingInput(request: RequestLike): CellRoutingInput {
+export function extractCellRoutingInput(
+  request: RequestLike,
+): CellRoutingInput {
   const headers = request.headers;
   const query = request.query as Record<string, unknown> | undefined;
   const url = request.url ?? "";
@@ -78,7 +81,10 @@ export function extractCellRoutingInput(request: RequestLike): CellRoutingInput 
       }
     }
   }
-  const mergedQuery: Record<string, unknown> = { ...urlQuery, ...(query ?? {}) };
+  const mergedQuery: Record<string, unknown> = {
+    ...urlQuery,
+    ...(query ?? {}),
+  };
 
   const guestToken = firstHeader(headers, GATEWAY_HEADERS.GUEST_TOKEN);
   const sessionId = firstHeader(headers, GATEWAY_HEADERS.CLIENT_SESSION_ID);
@@ -171,13 +177,18 @@ export class CellRouter {
   resolveCell(input: CellRoutingInput, region?: string): CellResolution | null {
     const active = this.activeCells(region);
     const allowed = new Set(active.map((cell) => cell.id));
-    const accept = (res: CellResolution | undefined): CellResolution | undefined => {
+    const accept = (
+      res: CellResolution | undefined,
+    ): CellResolution | undefined => {
       if (!res) return undefined;
-      if (region && active.length > 0 && !allowed.has(res.cellId)) return undefined;
+      if (region && active.length > 0 && !allowed.has(res.cellId))
+        return undefined;
       return res;
     };
 
-    const explicit: Array<[keyof CellAssignments, string | undefined, CellResolution["reason"]]> = [
+    const explicit: Array<
+      [keyof CellAssignments, string | undefined, CellResolution["reason"]]
+    > = [
       ["warehouses", input.warehouseId, "warehouse"],
       ["sellers", input.sellerId, "seller"],
       ["vendors", input.vendorId, "vendor"],
@@ -261,11 +272,7 @@ export class CellRouter {
       return { url: fallbackBase, cellId: "", reason: "default" };
     }
     return {
-      url: this.resolveServiceUrl(
-        resolution.cellId,
-        serviceName,
-        fallbackBase,
-      ),
+      url: this.resolveServiceUrl(resolution.cellId, serviceName, fallbackBase),
       cellId: resolution.cellId,
       reason: resolution.reason,
     };

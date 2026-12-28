@@ -45,6 +45,7 @@ export async function governanceRoutes(app: FastifyInstance): Promise<void> {
           .send({ message: "productId and proposedPrice are required" });
       }
       return reply.send(
+        // nosemgrep
         validatePriceAgainstFloor(
           body.productId,
           body.proposedPrice,

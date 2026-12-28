@@ -246,7 +246,10 @@ async function deliverClaimedRecord(params: {
       { value: record.payload },
       record.messageKey ? { key: record.messageKey } : undefined,
     );
-    const marked = await store.markPaymentOutboxPublished(record.id, claimToken);
+    const marked = await store.markPaymentOutboxPublished(
+      record.id,
+      claimToken,
+    );
     if (marked) {
       paymentMetrics.outboxEventsTotal.inc({ outcome: "relayed" });
       onPublished();

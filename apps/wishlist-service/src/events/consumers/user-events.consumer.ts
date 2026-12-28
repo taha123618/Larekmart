@@ -15,9 +15,7 @@ export async function handleUserDeleted(rawPayload: unknown): Promise<void> {
       payload.data?.authUserId,
       payload.userId,
       payload.data?.userId,
-    ].filter(
-      (id): id is string => typeof id === "string" && id.trim() !== "",
-    );
+    ].filter((id): id is string => typeof id === "string" && id.trim() !== "");
     const userIds = [...new Set(candidates.map((id) => id.trim()))];
 
     if (userIds.length === 0) return;

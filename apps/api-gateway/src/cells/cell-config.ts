@@ -28,7 +28,9 @@ function parseAssignmentMap(
 ): Record<string, string> | undefined {
   if (raw === undefined) return undefined;
   if (!isRecord(raw)) {
-    throw new Error(`CELL_ROUTING_TABLE: assignments.${label} must be an object`);
+    throw new Error(
+      `CELL_ROUTING_TABLE: assignments.${label} must be an object`,
+    );
   }
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(raw)) {
@@ -82,8 +84,7 @@ export function parseCellRoutingTable(raw: unknown): CellRoutingTable {
       );
     }
 
-    const weight =
-      entry.weight === undefined ? 1 : Number(entry.weight);
+    const weight = entry.weight === undefined ? 1 : Number(entry.weight);
     if (!Number.isFinite(weight) || weight <= 0) {
       throw new Error(
         `CELL_ROUTING_TABLE.cells[${index}].weight must be a positive number`,
@@ -143,7 +144,10 @@ export function parseCellRoutingTable(raw: unknown): CellRoutingTable {
     if (typeof entry.region === "string" && entry.region.trim() !== "") {
       cell.region = entry.region;
     }
-    if (typeof entry.gatewayUrl === "string" && entry.gatewayUrl.trim() !== "") {
+    if (
+      typeof entry.gatewayUrl === "string" &&
+      entry.gatewayUrl.trim() !== ""
+    ) {
       cell.gatewayUrl = entry.gatewayUrl.replace(/\/+$/, "");
     }
     if (

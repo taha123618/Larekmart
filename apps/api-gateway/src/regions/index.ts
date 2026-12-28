@@ -1,9 +1,6 @@
 import { env } from "../config/env.js";
 import { logger } from "../observability/logger.js";
-import {
-  isRegionsEnabled,
-  loadRegionRoutingTable,
-} from "./region-config.js";
+import { isRegionsEnabled, loadRegionRoutingTable } from "./region-config.js";
 import { RegionRouter } from "./region-router.js";
 
 export * from "./types.js";

@@ -115,9 +115,12 @@ resource "aws_db_instance" "postgres" {
   backup_window              = "03:00-04:00"
   maintenance_window         = "Sun:04:30-Sun:05:30"
   auto_minor_version_upgrade = true
-  deletion_protection        = var.environment == "prod" ? true : false
-  skip_final_snapshot        = var.environment == "prod" ? false : true
-  final_snapshot_identifier  = "larekmart-postgres-${var.environment}-final-snap"
+
+  enabled_cloudwatch_logs_exports = ["postgresql", "upgrade"]
+
+  deletion_protection       = var.environment == "prod" ? true : false
+  skip_final_snapshot       = var.environment == "prod" ? false : true
+  final_snapshot_identifier = "larekmart-postgres-${var.environment}-final-snap"
 
   tags = {
     Name = "larekmart-postgres-${var.environment}"
@@ -144,9 +147,12 @@ resource "aws_db_instance" "postgres_replica" {
   publicly_accessible    = false
 
   auto_minor_version_upgrade = true
-  deletion_protection        = var.environment == "prod" ? true : false
-  skip_final_snapshot        = var.environment == "prod" ? false : true
-  final_snapshot_identifier  = "larekmart-postgres-reader-${var.environment}-final-snap"
+
+  enabled_cloudwatch_logs_exports = ["postgresql", "upgrade"]
+
+  deletion_protection       = var.environment == "prod" ? true : false
+  skip_final_snapshot       = var.environment == "prod" ? false : true
+  final_snapshot_identifier = "larekmart-postgres-reader-${var.environment}-final-snap"
 
   tags = {
     Name = "larekmart-postgres-reader-${var.environment}"

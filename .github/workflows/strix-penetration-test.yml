@@ -27,7 +27,9 @@ jobs:
         env:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           STRIX_LLM: ${{ secrets.STRIX_LLM }}
-        run: curl -sSL https://strix.ai/install | bash
+        run: |
+          curl -sSfL https://strix.ai/install -o /tmp/strix-install.sh
+          bash /tmp/strix-install.sh
 
       - name: Run Strix
         if: env.LLM_API_KEY != '' && env.STRIX_LLM != ''

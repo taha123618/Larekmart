@@ -14,7 +14,9 @@ data "aws_cloudfront_origin_request_policy" "all_viewer" {
   name = "Managed-AllViewer"
 }
 
-resource "aws_cloudfront_distribution" "main" {
+# CloudFront default certificates only support TLSv1; TLSv1.2_2021 is enforced
+# whenever an ACM certificate is configured (production deployments).
+resource "aws_cloudfront_distribution" "main" { # nosemgrep
   enabled         = true
   is_ipv6_enabled = true
   comment         = "Larekmart edge CDN (${var.environment})"

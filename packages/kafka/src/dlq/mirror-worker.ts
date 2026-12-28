@@ -26,9 +26,11 @@ export async function runDlqMirrorWorker(
   console.log(
     `\n📦 Initializing OpenSearch client for DLQ mirror at ${node}...`,
   );
+  const rejectUnauthorized =
+    process.env.OPENSEARCH_TLS_REJECT_UNAUTHORIZED !== "false";
   const osClient = createOpenSearchClient({
     node,
-    rejectUnauthorized: false,
+    rejectUnauthorized,
   });
 
   await ensureDlqIndexExists(osClient);

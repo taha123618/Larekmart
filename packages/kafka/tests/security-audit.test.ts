@@ -160,7 +160,9 @@ assert.equal(options.key, "admin_7");
 assert.equal(options.headers["x-audit-event-id"], published.eventId);
 assert.equal(options.headers["x-audit-category"], "ADMIN_ACTION");
 assert.equal(options.headers["x-audit-service"], "user-service");
-console.log("✓ publishSecurityAuditEvent publishes with partition key & headers");
+console.log(
+  "✓ publishSecurityAuditEvent publishes with partition key & headers",
+);
 
 // 6. Topic registration, long retention, and config entries
 assert.ok(

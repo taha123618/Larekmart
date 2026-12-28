@@ -546,13 +546,12 @@ export class RedisStockGatekeeper {
     const expiry =
       expiresAt instanceof Date ? expiresAt.getTime() : Date.parse(expiresAt);
     if (!Number.isFinite(expiry)) return this.getDefaultClaimTtlSeconds();
-    const graceRaw = Number(process.env.INVENTORY_CLAIM_TTL_GRACE_SECONDS ?? 300);
+    const graceRaw = Number(
+      process.env.INVENTORY_CLAIM_TTL_GRACE_SECONDS ?? 300,
+    );
     const grace = Number.isFinite(graceRaw) && graceRaw >= 0 ? graceRaw : 300;
     const remaining = Math.ceil((expiry - Date.now()) / 1000);
-    return Math.min(
-      Math.max(60, remaining + grace),
-      MAX_CLAIM_TTL_SECONDS,
-    );
+    return Math.min(Math.max(60, remaining + grace), MAX_CLAIM_TTL_SECONDS);
   }
 
   /**
@@ -1334,8 +1333,8 @@ export class RedisStockGatekeeper {
     const bucketKeys =
       bucketCount > 1
         ? Array.from({ length: bucketCount }, (_, index) =>
-          this.getStockKey({ ...key, bucketIndex: index }),
-        )
+            this.getStockKey({ ...key, bucketIndex: index }),
+          )
         : [this.getStockKey(key)];
     const stateKey = this.getBucketStateKey(key);
     const activeKey = this.getActiveClaimsKey(key);

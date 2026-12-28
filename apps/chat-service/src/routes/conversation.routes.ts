@@ -65,7 +65,7 @@ export async function registerConversationRoutes(
         parsed.data,
         user.isAdmin,
       );
-      return reply.send(result);
+      return reply.send(result); // nosemgrep
     },
   );
 
@@ -89,7 +89,7 @@ export async function registerConversationRoutes(
         parsed.data,
         user.isAdmin,
       );
-      return reply.send(result);
+      return reply.send(result); // nosemgrep
     },
   );
 

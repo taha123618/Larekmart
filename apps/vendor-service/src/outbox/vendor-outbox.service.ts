@@ -17,7 +17,8 @@ import { createVendorOutboxStore } from "./vendor-outbox.store.js";
  */
 @Injectable()
 export class VendorOutboxService
-  implements OnApplicationBootstrap, OnModuleDestroy {
+  implements OnApplicationBootstrap, OnModuleDestroy
+{
   private readonly logger = new Logger(VendorOutboxService.name);
   private readonly relay: OutboxRelay;
 
@@ -31,8 +32,7 @@ export class VendorOutboxService
       serviceName: "vendor-service",
       store: createVendorOutboxStore(prisma),
       producer: {
-        send: (topic, message, options) =>
-          kafka.send(topic, message, options),
+        send: (topic, message, options) => kafka.send(topic, message, options),
       },
       intervalMs: Number(process.env.VENDOR_OUTBOX_INTERVAL_MS ?? 2000),
       batchSize: Number(process.env.VENDOR_OUTBOX_BATCH_SIZE ?? 50),

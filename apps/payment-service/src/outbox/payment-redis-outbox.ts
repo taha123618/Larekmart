@@ -212,7 +212,7 @@ export function startPaymentOutboxSweeper(
 ): () => void {
   if (intervalMs <= 0) {
     logger.info("Payment State Redis outbox sweeper is disabled");
-    return () => { };
+    return () => {};
   }
 
   logger.info("Starting payment State Redis outbox sweeper", {
@@ -236,16 +236,10 @@ export function startPaymentOutboxSweeper(
               dbResult.published > 0 ||
               dbResult.deadLettered > 0
             ) {
-              logger.info(
-                "Drained PostgreSQL payment outbox events",
-                dbResult,
-              );
+              logger.info("Drained PostgreSQL payment outbox events", dbResult);
             }
           } catch (dbErr) {
-            logger.error(
-              "Error during payment PostgreSQL outbox sweep",
-              dbErr,
-            );
+            logger.error("Error during payment PostgreSQL outbox sweep", dbErr);
           }
 
           const result = await sweepPaymentRedisOutbox();

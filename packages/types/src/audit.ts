@@ -90,7 +90,10 @@ export const SecurityAuditEventInputSchema = SecurityAuditEventSchema.omit({
   occurredAt: timestampSchema.optional(),
   metadata: SecurityAuditMetadataSchema.optional(),
   /** Pre-computed SHA-256 hash of the source IP. */
-  ipHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  ipHash: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   /** Raw source IP; the producer hashes it with SHA-256 and never persists it. */
   ipAddress: z.string().max(64).optional(),
 });

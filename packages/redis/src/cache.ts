@@ -98,7 +98,10 @@ export async function cacheSet<T>(
  * Deletes a single key.  Returns `true` if the key existed, `false` otherwise
  * (including when Redis is unreachable).
  */
-export async function cacheDel(client: RedisClient, key: string): Promise<boolean> {
+export async function cacheDel(
+  client: RedisClient,
+  key: string,
+): Promise<boolean> {
   try {
     const count = await client.del(key);
     return count > 0;

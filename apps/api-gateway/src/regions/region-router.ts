@@ -33,7 +33,9 @@ export class RegionRouter {
   }
 
   isFailoverPromoted(): boolean {
-    return Boolean(this.table.failover.enabled && this.table.failover.promotedRegion);
+    return Boolean(
+      this.table.failover.enabled && this.table.failover.promotedRegion,
+    );
   }
 
   /** Region that currently serves traffic under the active-passive model. */
@@ -63,7 +65,11 @@ export class RegionRouter {
       : undefined;
     const ownership = domain ? this.table.dataOwnership[domain] : undefined;
 
-    if (ownership && ownership.activeActive && this.table.mode === "active-active") {
+    if (
+      ownership &&
+      ownership.activeActive &&
+      this.table.mode === "active-active"
+    ) {
       const candidates = this.table.regions.filter((r) => r.role === "active");
       if (candidates.length > 0) {
         const identityKey =
@@ -73,7 +79,8 @@ export class RegionRouter {
           input.sessionId ||
           input.clientIp ||
           "anonymous";
-        const assigned = this.table.regionAssignments?.[`${domain}:${identityKey}`] ??
+        const assigned =
+          this.table.regionAssignments?.[`${domain}:${identityKey}`] ??
           this.table.regionAssignments?.[identityKey];
         const chosen =
           (assigned ? candidates.find((r) => r.id === assigned) : undefined) ??
@@ -163,12 +170,17 @@ export class RegionRouter {
   }
 
   /** RPO/RTO objectives advertised for a domain. */
-  getObjectives(domain: string): {
-    rpoSeconds: number;
-    rtoSeconds: number;
-  } | undefined {
+  getObjectives(domain: string):
+    | {
+        rpoSeconds: number;
+        rtoSeconds: number;
+      }
+    | undefined {
     const ownership = this.table.dataOwnership[domain];
     if (!ownership) return undefined;
-    return { rpoSeconds: ownership.rpoSeconds, rtoSeconds: ownership.rtoSeconds };
+    return {
+      rpoSeconds: ownership.rpoSeconds,
+      rtoSeconds: ownership.rtoSeconds,
+    };
   }
 }

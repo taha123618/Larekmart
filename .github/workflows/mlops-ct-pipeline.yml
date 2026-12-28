@@ -76,16 +76,18 @@ jobs:
         working-directory: apps/fraud-service
         env:
           ML_ARTIFACT_DIR: /tmp/larekmart-ml-artifacts/fraud
+          RETRAIN_MODEL_NAME: ${{ github.event.inputs.retrain_model_name || 'isolation_forest_ct' }}
         run: |
           uv sync --frozen || uv sync
           uv run python -c "
           import json
+          import os
           from app.engine.ml_engine import SYNTHETIC_BENIGN_TRAINING_DATA, ml_engine
           from app.mlops.tuner import tune_isolation_forest
 
           tuned = tune_isolation_forest(SYNTHETIC_BENIGN_TRAINING_DATA)
           print('Hyperparameter Tuning Result:', tuned)
-          model_name = '${{ github.event.inputs.retrain_model_name || 'isolation_forest_ct' }}'
+          model_name = os.environ['RETRAIN_MODEL_NAME']
           res = ml_engine.retrain(
               model_name=model_name,
               n_estimators=tuned.best_params['n_estimators'],

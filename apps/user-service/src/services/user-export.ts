@@ -91,13 +91,7 @@ export function buildUserDataExport(source: UserExportSource) {
     regulation: "GDPR Art. 15 (access) / Art. 20 (portability)",
     format: "json" as const,
     scope: {
-      included: [
-        "account",
-        "profile",
-        "addresses",
-        "preferences",
-        "settings",
-      ],
+      included: ["account", "profile", "addresses", "preferences", "settings"],
       excluded: [
         "orders",
         "payments",
@@ -123,19 +117,19 @@ export function buildUserDataExport(source: UserExportSource) {
     },
     profile: profile
       ? {
-        id: profile.id ?? null,
-        firstName: profile.firstName ?? null,
-        lastName: profile.lastName ?? null,
-        displayName: profile.displayName ?? null,
-        avatarUrl: profile.avatarUrl ?? null,
-        avatarMediaId: profile.avatarMediaId ?? null,
-        dateOfBirth: toIso(profile.dateOfBirth),
-        gender: profile.gender ?? null,
-        bio: profile.bio ?? null,
-        metadata: profile.metadata ?? null,
-        createdAt: toIso(profile.createdAt),
-        updatedAt: toIso(profile.updatedAt),
-      }
+          id: profile.id ?? null,
+          firstName: profile.firstName ?? null,
+          lastName: profile.lastName ?? null,
+          displayName: profile.displayName ?? null,
+          avatarUrl: profile.avatarUrl ?? null,
+          avatarMediaId: profile.avatarMediaId ?? null,
+          dateOfBirth: toIso(profile.dateOfBirth),
+          gender: profile.gender ?? null,
+          bio: profile.bio ?? null,
+          metadata: profile.metadata ?? null,
+          createdAt: toIso(profile.createdAt),
+          updatedAt: toIso(profile.updatedAt),
+        }
       : null,
     addresses: (source.addresses ?? []).map((address) => ({
       id: address.id ?? null,
@@ -155,30 +149,30 @@ export function buildUserDataExport(source: UserExportSource) {
     })),
     preferences: preferences
       ? {
-        id: preferences.id ?? null,
-        preferredLanguage: preferences.preferredLanguage ?? null,
-        currency: preferences.currency ?? null,
-        timezone: preferences.timezone ?? null,
-        marketingEmail: preferences.marketingEmail ?? null,
-        marketingSms: preferences.marketingSms ?? null,
-        pushNotifications: preferences.pushNotifications ?? null,
-        productRecommendations: preferences.productRecommendations ?? null,
-        metadata: preferences.metadata ?? null,
-        createdAt: toIso(preferences.createdAt),
-        updatedAt: toIso(preferences.updatedAt),
-      }
+          id: preferences.id ?? null,
+          preferredLanguage: preferences.preferredLanguage ?? null,
+          currency: preferences.currency ?? null,
+          timezone: preferences.timezone ?? null,
+          marketingEmail: preferences.marketingEmail ?? null,
+          marketingSms: preferences.marketingSms ?? null,
+          pushNotifications: preferences.pushNotifications ?? null,
+          productRecommendations: preferences.productRecommendations ?? null,
+          metadata: preferences.metadata ?? null,
+          createdAt: toIso(preferences.createdAt),
+          updatedAt: toIso(preferences.updatedAt),
+        }
       : null,
     settings: settings
       ? {
-        id: settings.id ?? null,
-        twoFactorPrompt: settings.twoFactorPrompt ?? null,
-        profileVisibility: settings.profileVisibility ?? null,
-        orderUpdatesEmail: settings.orderUpdatesEmail ?? null,
-        orderUpdatesSms: settings.orderUpdatesSms ?? null,
-        metadata: settings.metadata ?? null,
-        createdAt: toIso(settings.createdAt),
-        updatedAt: toIso(settings.updatedAt),
-      }
+          id: settings.id ?? null,
+          twoFactorPrompt: settings.twoFactorPrompt ?? null,
+          profileVisibility: settings.profileVisibility ?? null,
+          orderUpdatesEmail: settings.orderUpdatesEmail ?? null,
+          orderUpdatesSms: settings.orderUpdatesSms ?? null,
+          metadata: settings.metadata ?? null,
+          createdAt: toIso(settings.createdAt),
+          updatedAt: toIso(settings.updatedAt),
+        }
       : null,
   };
 }

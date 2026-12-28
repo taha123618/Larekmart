@@ -9,10 +9,7 @@ import { publishUserEvent } from "../publishers/user.publisher.js";
 import { userMetrics, logger } from "../observability/metrics.js";
 import type { UpdateUserAccountInput } from "@repo/types";
 import type { UserStatus } from "@repo/user-db";
-import {
-  buildUserDataExport,
-  type UserExportSource,
-} from "./user-export.js";
+import { buildUserDataExport, type UserExportSource } from "./user-export.js";
 
 export class UserService {
   async getOrCreateUser(authUserId: string, email?: string, phone?: string) {

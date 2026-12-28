@@ -11,7 +11,9 @@ function isTestExecution(): boolean {
   );
 }
 
-function resolveStateRedisClient(explicit?: RedisClient | null): RedisClient | null {
+function resolveStateRedisClient(
+  explicit?: RedisClient | null,
+): RedisClient | null {
   if (isTestExecution()) return null;
   if (explicit !== undefined) return explicit;
   if (sharedStateRedis !== undefined) return sharedStateRedis;

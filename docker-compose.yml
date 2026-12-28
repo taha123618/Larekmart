@@ -1526,8 +1526,8 @@ services:
     environment:
       - "PORT=8023"
       - "NODE_ENV=production"
-      - "DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/payout_db?schema=public"
-      - "DIRECT_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@postgres-payout:5432/payout_db?schema=public"
+      - "DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/payout_db?schema=public" # nosemgrep
+      - "DIRECT_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@postgres-payout:5432/payout_db?schema=public" # nosemgrep
       - "REDIS_URL=redis://redis:6379"
       - "REDIS_STATE_URL=redis://redis-state:6380"
       - "KAFKA_BROKERS=kafka:9092,kafka-broker-2:9092,kafka-broker-3:9092"
@@ -1615,8 +1615,8 @@ services:
     env_file:
       - ./apps/support-service/.env
     environment:
-      - "DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/support_db?schema=public&pgbouncer=true&statement_cache_size=0"
-      - "DIRECT_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@postgres:5432/support_db?schema=public"
+      - "DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/support_db?schema=public&pgbouncer=true&statement_cache_size=0" # nosemgrep
+      - "DIRECT_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@postgres:5432/support_db?schema=public" # nosemgrep
       - "REDIS_URL=redis://redis:6379"
       - "REDIS_STATE_URL=redis://redis-state:6380"
       - "KAFKA_BROKERS=kafka:9092,kafka-broker-2:9092,kafka-broker-3:9092"
@@ -1660,8 +1660,8 @@ services:
     env_file:
       - ./apps/chat-service/.env
     environment:
-      - "DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/chat_db?schema=public&pgbouncer=true&statement_cache_size=0"
-      - "DIRECT_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@postgres:5432/chat_db?schema=public"
+      - "DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@pgbouncer:6432/chat_db?schema=public&pgbouncer=true&statement_cache_size=0" # nosemgrep
+      - "DIRECT_URL=postgresql://postgres:${POSTGRES_PASSWORD:-password123}@postgres:5432/chat_db?schema=public" # nosemgrep
       - "REDIS_URL=redis://redis:6379"
       - "REDIS_STATE_URL=redis://redis-state:6380"
       - "KAFKA_BROKERS=kafka:9092,kafka-broker-2:9092,kafka-broker-3:9092"

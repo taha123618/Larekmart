@@ -36,8 +36,15 @@ export function pickWeightedCell(
   let best: CellDefinition | undefined;
   let bestScore = -Infinity;
   for (const cell of cells) {
-    const score = rendezvousScore(key, cell.id, cell.weight > 0 ? cell.weight : 1);
-    if (score > bestScore || (score === bestScore && (!best || cell.id < best.id))) {
+    const score = rendezvousScore(
+      key,
+      cell.id,
+      cell.weight > 0 ? cell.weight : 1,
+    );
+    if (
+      score > bestScore ||
+      (score === bestScore && (!best || cell.id < best.id))
+    ) {
       best = cell;
       bestScore = score;
     }
@@ -64,7 +71,9 @@ function emptyAssignments(): PlacementAssignments {
 export function placeEntities(
   cells: CellDefinition[],
   entities: PlacementEntity[],
-  currentAssignments?: Partial<Record<PlacementEntityKind, Record<string, string>>>,
+  currentAssignments?: Partial<
+    Record<PlacementEntityKind, Record<string, string>>
+  >,
 ): PlacementResult {
   const active = cells
     .filter((c) => c.status === "active" && c.weight > 0)
@@ -87,7 +96,9 @@ export function placeEntities(
         : undefined;
     deduped.set(
       composite,
-      pinned ? { ...entity, pinnedCell: pinned } : { ...entity, pinnedCell: undefined },
+      pinned
+        ? { ...entity, pinnedCell: pinned }
+        : { ...entity, pinnedCell: undefined },
     );
   }
 

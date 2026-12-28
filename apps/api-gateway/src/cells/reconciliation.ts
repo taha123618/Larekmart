@@ -22,7 +22,10 @@ export interface PlacementReconciliation {
   counts: Record<string, number>;
 }
 
-const ASSIGNMENT_FIELD: Record<PlacementEntityKind, keyof NonNullable<CellRoutingTable["assignments"]>> = {
+const ASSIGNMENT_FIELD: Record<
+  PlacementEntityKind,
+  keyof NonNullable<CellRoutingTable["assignments"]>
+> = {
   warehouse: "warehouses",
   seller: "sellers",
   vendor: "vendors",
@@ -40,7 +43,9 @@ export function reconcilePlacements(
   entities: PlacementEntity[],
 ): PlacementReconciliation {
   const current = table.assignments ?? {};
-  const currentByKind: Partial<Record<PlacementEntityKind, Record<string, string>>> = {};
+  const currentByKind: Partial<
+    Record<PlacementEntityKind, Record<string, string>>
+  > = {};
   for (const kind of PLACEMENT_KINDS) {
     const existing = current[ASSIGNMENT_FIELD[kind]];
     if (existing) currentByKind[kind] = existing;
@@ -129,10 +134,10 @@ export interface CrossCellOperation {
 
 export interface ReconciliationDiscrepancy {
   type:
-  | "self-transfer"
-  | "conflicting-duplicate"
-  | "quantity-not-conserved"
-  | "amount-not-conserved";
+    | "self-transfer"
+    | "conflicting-duplicate"
+    | "quantity-not-conserved"
+    | "amount-not-conserved";
   workflowId?: string;
   entityKey?: string;
   cellId?: string;
