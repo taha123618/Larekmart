@@ -3,6 +3,7 @@ import hmac
 import hashlib
 import json
 import os
+import time
 from typing import Any
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -41,9 +42,6 @@ def setup_security(app: FastAPI) -> None:
     )
 
     app.add_middleware(SecurityHeadersMiddleware)
-
-
-import time
 
 
 def safe_timing_compare(a: str, b: str) -> bool:

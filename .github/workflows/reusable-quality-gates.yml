@@ -94,6 +94,19 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 5
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password123
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout Code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -125,6 +138,30 @@ jobs:
 
       - name: Generate Database Clients
         run: pnpm db:generate
+
+      - name: Provision Test Databases & Run Migrations
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: password123
+        run: |
+          for db in user_db inventory_db commission_db larekmart_payout_db larekmart_promotion_db seller_db pricing_db review_db wishlist_db; do
+            psql -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"$db\";"
+          done
+          DATABASE_URL="postgresql://postgres:password123@localhost:5432/user_db?schema=public" \
+            DIRECT_URL="postgresql://postgres:password123@localhost:5432/user_db?schema=public" \
+            pnpm --filter @repo/user-db db:deploy
+          DATABASE_URL="postgresql://postgres:password123@localhost:5432/inventory_db?schema=public" \
+            DIRECT_URL="postgresql://postgres:password123@localhost:5432/inventory_db?schema=public" \
+            pnpm --filter @repo/inventory-db db:deploy
+          pnpm --filter commission-service db:migrate
+          pnpm --filter payout-service db:migrate
+          pnpm --filter promotion-service db:migrate
+          pnpm --filter seller-service db:migrate
+          pnpm --filter pricing-service db:migrate
+          pnpm --filter review-service db:migrate
+          pnpm --filter wishlist-service db:migrate
 
       - name: Run Workspace Test Suites (Turborepo)
         run: pnpm test
@@ -216,6 +253,9 @@ jobs:
         run: pnpm db:generate
 
       - name: Build All Frontends & Services
+        env:
+          CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS5jb20k
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS5jb20k
         run: pnpm build
 
   validate-infra:
@@ -258,6 +298,10 @@ jobs:
 
       - name: Validate Docker Compose Configurations
         run: |
+          # Compose references gitignored per-service .env files; create empty placeholders in CI
+          for dir in apps/*/; do
+            [ -f "${dir}.env" ] || touch "${dir}.env"
+          done
           docker compose config --quiet
           docker compose -f docker-compose.observability.yml config --quiet
           docker compose -f docker-compose.tier1-db.yml config --quiet

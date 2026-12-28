@@ -22,7 +22,9 @@ const envSchema = z
     INTERNAL_SERVICE_SECRET: z
       .string()
       .default("dev-internal-secret-change-in-production"),
-    CLERK_PUBLISHABLE_KEY: z.string().default("pk_test_placeholder"),
+    CLERK_PUBLISHABLE_KEY: z
+      .string()
+      .default("pk_test_Y2xlcmsuZXhhbXBsZS5jb20k"),
     CLERK_SECRET_KEY: z.string().default("CLERK_SECRET_KEY_PLACEHOLDER"),
   })
   .superRefine((data, ctx) => {

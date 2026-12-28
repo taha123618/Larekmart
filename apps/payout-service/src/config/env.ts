@@ -21,7 +21,9 @@ const EnvSchema = z
       .string()
       .default("dev-shared-internal-secret-larekmart"),
     CLERK_SECRET_KEY: z.string().default("sk_test_mock_secret_key_dev"),
-    CLERK_PUBLISHABLE_KEY: z.string().default("pk_test_mock_pubkey_dev"),
+    CLERK_PUBLISHABLE_KEY: z
+      .string()
+      .default("pk_test_Y2xlcmsuZXhhbXBsZS5jb20k"),
     PAYOUT_MIN_THRESHOLD: z.coerce.number().default(500),
     PAYOUT_RESERVE_PERCENTAGE: z.coerce.number().default(10),
     PAYOUT_HOLD_DAYS: z.coerce.number().default(14),

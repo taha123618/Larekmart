@@ -29,11 +29,6 @@ from app.providers import get_risk_provider
 from app.redis.velocity import velocity_tracker
 from app.redis.probabilistic import CountMinSketch, CuckooFilter, DistinctAccountHLL
 from app.redis.replay import DistributedReplayGuard
-
-_ip_frequency_cms = CountMinSketch(epsilon=0.002, delta=0.01)
-_distinct_accounts_hll = DistinctAccountHLL()
-_replay_cuckoo_filter = CuckooFilter(num_buckets=2048, bucket_size=4, fingerprint_bits=16, max_kicks=500)
-_replay_guard = DistributedReplayGuard(fallback_filter=_replay_cuckoo_filter)
 from app.schemas.fraud import (
     AssessRiskRequest,
     AssessRiskResponse,
@@ -49,6 +44,11 @@ from app.schemas.fraud import (
     RulePerformanceStat,
     SignalDetail,
 )
+
+_ip_frequency_cms = CountMinSketch(epsilon=0.002, delta=0.01)
+_distinct_accounts_hll = DistinctAccountHLL()
+_replay_cuckoo_filter = CuckooFilter(num_buckets=2048, bucket_size=4, fingerprint_bits=16, max_kicks=500)
+_replay_guard = DistributedReplayGuard(fallback_filter=_replay_cuckoo_filter)
 
 logger = get_logger("fraud-service.service")
 

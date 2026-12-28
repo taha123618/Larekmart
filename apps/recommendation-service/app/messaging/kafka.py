@@ -5,6 +5,7 @@ from aiokafka import AIOKafkaConsumer
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
+from app.messaging.publishers.event_publisher import KafkaProducerManager, kafka_producer
 from app.observability.metrics import KAFKA_EVENTS_CONSUMED_TOTAL, KAFKA_EVENTS_FAILED_TOTAL
 
 logger = get_logger("kafka_consumer")
@@ -226,8 +227,6 @@ class KafkaConsumerManager:
 
 # Global singleton instance
 kafka_manager = KafkaConsumerManager()
-
-from app.messaging.publishers.event_publisher import KafkaProducerManager, kafka_producer
 
 __all__ = [
     "KafkaConsumerManager",

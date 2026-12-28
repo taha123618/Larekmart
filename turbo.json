@@ -65,7 +65,9 @@
         "CLIENT_WS_URL",
         "ADMIN_API_GATEWAY_URL",
         "ADMIN_WS_URL",
-        "NOTIFICATION_WS_URL"
+        "NOTIFICATION_WS_URL",
+        "CLERK_PUBLISHABLE_KEY",
+        "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY"
       ]
     },
     "lint": {

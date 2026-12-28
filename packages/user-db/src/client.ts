@@ -29,7 +29,11 @@ export function normalizePrismaUrl(url?: string): string | undefined {
   return normalized;
 }
 
-const dbUrl = normalizePrismaUrl(process.env.DATABASE_URL);
+const DEFAULT_DATABASE_URL =
+  "postgresql://postgres:password123@localhost:5432/user_db?schema=public";
+const dbUrl = normalizePrismaUrl(
+  process.env.DATABASE_URL || DEFAULT_DATABASE_URL,
+);
 
 export const prisma =
   globalForPrisma.userPrisma ||

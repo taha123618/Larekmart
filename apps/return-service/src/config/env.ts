@@ -37,7 +37,7 @@ const envSchema = z
     // Auth
     CLERK_PUBLISHABLE_KEY: z
       .string()
-      .default("pk_test_mock_clerk_publishable_key"),
+      .default("pk_test_Y2xlcmsuZXhhbXBsZS5jb20k"),
     CLERK_SECRET_KEY: z.string().default("sk_test_mock_clerk_secret_key"),
     GATEWAY_INTERNAL_SECRET: z.string().default(DEFAULT_INTERNAL_SECRET),
 

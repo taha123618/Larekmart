@@ -22,7 +22,9 @@ const EnvSchema = z
     KAFKA_CLIENT_ID: z.string().default("review-service"),
     KAFKA_GROUP_ID: z.string().default("review-service-group"),
     CLERK_SECRET_KEY: z.string().default("CLERK_SECRET_KEY_PLACEHOLDER"),
-    CLERK_PUBLISHABLE_KEY: z.string().default("pk_test_placeholder"),
+    CLERK_PUBLISHABLE_KEY: z
+      .string()
+      .default("pk_test_Y2xlcmsuZXhhbXBsZS5jb20k"),
     INTERNAL_SERVICE_SECRET: z
       .string()
       .default("dev-shared-internal-secret-larekmart"),
