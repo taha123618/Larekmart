@@ -7,11 +7,7 @@ on:
         description: "Primary image tag (e.g. staging, latest)"
         required: true
         type: string
-        default: "staging"
     secrets:
-      GITHUB_TOKEN:
-        description: "GitHub token used to authenticate to GHCR"
-        required: true
       NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:
         required: false
       NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY:

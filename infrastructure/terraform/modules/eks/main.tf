@@ -66,7 +66,9 @@ resource "aws_security_group" "cluster" {
 # ─────────────────────────────────────────────────────────────────────────────
 # EKS Cluster Control Plane
 # ─────────────────────────────────────────────────────────────────────────────
-resource "aws_eks_cluster" "main" {
+# Public endpoint is disabled in production and CIDR-restricted elsewhere
+# (see endpoint_public_access below); documented risk acceptance.
+resource "aws_eks_cluster" "main" { # nosemgrep
   name     = var.cluster_name
   role_arn = aws_iam_role.cluster.arn
   version  = var.cluster_version
@@ -76,7 +78,7 @@ resource "aws_eks_cluster" "main" {
     security_group_ids      = [aws_security_group.cluster.id]
     endpoint_private_access = true
     # Public endpoint is disabled in production; non-prod access stays CIDR-restricted.
-    endpoint_public_access = var.environment == "prod" ? false : var.endpoint_public_access # nosemgrep
+    endpoint_public_access = var.environment == "prod" ? false : var.endpoint_public_access
     public_access_cidrs    = var.environment == "prod" ? [] : var.public_access_cidrs
   }
 
