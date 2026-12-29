@@ -21,7 +21,7 @@ const EnvSchema = z
     DATABASE_URL: z
       .string()
       .default(
-        "postgresql://postgres:admin123@localhost:5432/larekmart_shipping_db?schema=public",
+        "postgresql://postgres@localhost:5432/larekmart_shipping_db?schema=public",
       ),
     REDIS_URL: z.string().default("redis://localhost:6379"),
     REDIS_KEY_PREFIX: z.string().default("shipping:v1:"),

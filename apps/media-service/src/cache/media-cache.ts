@@ -35,8 +35,7 @@ const NEGATIVE = "-";
 /** Stable cache key for an arbitrary list of media references. */
 export function resolveKeyFor(refs: string[]): string {
   const sorted = [...refs].sort();
-  // SHA-1 of sorted refs — not a security boundary, just batch dedup.
-  return createHash("sha1").update(sorted.join("\n")).digest("hex");
+  return createHash("sha256").update(sorted.join("\n")).digest("hex");
 }
 
 /**

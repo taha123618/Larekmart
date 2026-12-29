@@ -24,7 +24,7 @@ export function normalizeDatabaseUrl(url?: string): string | undefined {
 
 const connectionString =
   normalizeDatabaseUrl(env.DATABASE_URL) ||
-  "postgresql://postgres:admin123@localhost:5432/commission_db?sslmode=disable";
+  "postgresql://postgres@localhost:5432/commission_db?sslmode=disable";
 
 export const pool = new Pool({
   connectionString,

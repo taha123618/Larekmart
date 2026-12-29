@@ -11,7 +11,7 @@ const envSchema = z
     DATABASE_URL: z
       .string()
       .default(
-        "postgresql://postgres:admin123@localhost:5432/commission_db?sslmode=disable",
+        "postgresql://postgres@localhost:5432/commission_db?sslmode=disable",
       ),
     DATABASE_READ_REPLICA_URL: z.string().optional(),
     REDIS_URL: z.string().default("redis://localhost:6379"),

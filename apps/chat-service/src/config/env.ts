@@ -8,12 +8,12 @@ const envSchema = z.object({
   DATABASE_URL: z
     .string()
     .default(
-      "postgresql://postgres:admin123@localhost:5432/larekmart_chat_db?schema=public",
+      "postgresql://postgres@localhost:5432/larekmart_chat_db?schema=public",
     ),
   DIRECT_URL: z
     .string()
     .default(
-      "postgresql://postgres:admin123@localhost:5432/larekmart_chat_db?schema=public",
+      "postgresql://postgres@localhost:5432/larekmart_chat_db?schema=public",
     ),
   REDIS_URL: z.string().default("redis://localhost:6379"),
   KAFKA_BROKERS: z
