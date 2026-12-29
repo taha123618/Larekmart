@@ -72,7 +72,7 @@ function stableStringify(value: unknown): string {
   }
   const record = value as Record<string, unknown>;
   const entries = Object.keys(record)
-    .sort()
+    .sort((a, b) => a.localeCompare(b))
     .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`);
   return `{${entries.join(",")}}`;
 }

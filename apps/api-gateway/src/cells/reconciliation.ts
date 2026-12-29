@@ -248,7 +248,7 @@ export function reconcileCrossCellOperations(
         type: "quantity-not-conserved",
         workflowId,
         entityKey,
-        detail: `inventory quantity delta ${bucket.quantity} across cells ${[...bucket.cells].sort().join(",")}`,
+        detail: `inventory quantity delta ${bucket.quantity} across cells ${[...bucket.cells].sort((a, b) => a.localeCompare(b)).join(",")}`,
       });
     }
     if (kind === "financial-settlement" && bucket.amountMinor !== 0) {
@@ -256,7 +256,7 @@ export function reconcileCrossCellOperations(
         type: "amount-not-conserved",
         workflowId,
         entityKey,
-        detail: `financial amount delta ${bucket.amountMinor} across cells ${[...bucket.cells].sort().join(",")}`,
+        detail: `financial amount delta ${bucket.amountMinor} across cells ${[...bucket.cells].sort((a, b) => a.localeCompare(b)).join(",")}`,
       });
     }
   }

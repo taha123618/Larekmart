@@ -185,7 +185,9 @@ export class BoundedStateList<T> {
   public filter(
     predicate: (value: T, index: number, array: T[]) => boolean,
   ): T[] {
-    return this.items.filter(predicate);
+    return this.items.filter((value, index, array) =>
+      predicate(value, index, array),
+    );
   }
 
   public toArray(): T[] {

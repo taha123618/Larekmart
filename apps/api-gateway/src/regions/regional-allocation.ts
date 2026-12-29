@@ -181,7 +181,7 @@ export function reconcileRegionalFinance(
   if (currencies.size > 1) {
     discrepancies.push({
       type: "currency-mixing",
-      detail: `entries span multiple currencies: ${[...currencies].sort().join(",")}`,
+      detail: `entries span multiple currencies: ${[...currencies].sort((a, b) => a.localeCompare(b)).join(",")}`,
     });
   }
   const regionBalances: Record<string, number> = {};
