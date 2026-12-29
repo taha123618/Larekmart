@@ -18,7 +18,7 @@ class SimilarityService:
     async def get_similar_products_by_vector(
         self, product_id: int, limit: int = 10
     ) -> list[CandidateItem]:
-        neighbors = await self.embedding_repo.find_nearest_neighbors_by_product_id(
+        neighbors = await self.embedding_repo.find_similar_products_by_id(
             product_id=product_id, limit=limit
         )
         return [

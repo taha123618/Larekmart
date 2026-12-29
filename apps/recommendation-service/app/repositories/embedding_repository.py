@@ -82,6 +82,33 @@ class EmbeddingRepository:
 
         return items
 
+    async def find_similar_by_vector(
+        self,
+        vector: list[float],
+        limit: int = 20,
+        exclude_product_id: int | None = None,
+        category_slug: str | None = None,
+    ) -> list[tuple[ProductEmbedding, float]]:
+        """Finds nearest neighbor ProductEmbedding records and cosine distances."""
+        distance_expr = ProductEmbedding.embedding.cosine_distance(vector)
+
+        stmt = select(ProductEmbedding, distance_expr.label("distance"))
+        if exclude_product_id:
+            stmt = stmt.where(ProductEmbedding.product_id != exclude_product_id)
+        if category_slug:
+            stmt = stmt.where(ProductEmbedding.category_slug == category_slug)
+
+        stmt = stmt.order_by(distance_expr).limit(limit)
+        result = await self.session.execute(stmt)
+
+        items: list[tuple[ProductEmbedding, float]] = []
+        for row in result.all():
+            prod = row[0]
+            dist = float(row[1]) if row[1] is not None else 1.0
+            items.append((prod, dist))
+
+        return items
+
     async def find_similar_products_by_id(
         self, product_id: int, limit: int = 20
     ) -> list[tuple[int, float]]:

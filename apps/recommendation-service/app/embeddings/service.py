@@ -22,6 +22,7 @@ class EmbeddingService:
         session: AsyncSession | None = None,
         provider: EmbeddingProvider | None = None,
     ) -> None:
+        self.interaction_repo: InteractionRepository | None
         if session is not None:
             self.embedding_repo = embedding_repo or EmbeddingRepository(session)
             self.interaction_repo = interaction_repo or InteractionRepository(session)

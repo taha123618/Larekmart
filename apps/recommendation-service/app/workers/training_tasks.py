@@ -96,7 +96,7 @@ def train_recommendation_model(self: Any, model_name: str = "collaborative_item_
             user_truth: dict[str, set[str]] = {}
             user_counts: dict[str, int] = {}
             item_counts: dict[str, int] = {}
-            for user_id, product_id in pairs:
+            for user_id, product_id, _weight in pairs:
                 u_str, p_str = str(user_id), str(product_id)
                 user_truth.setdefault(u_str, set()).add(p_str)
                 user_counts[u_str] = user_counts.get(u_str, 0) + 1
@@ -174,7 +174,7 @@ def train_recommendation_model(self: Any, model_name: str = "collaborative_item_
             baseline = np.array(
                 [
                     [float(user_counts[str(u)]), float(item_counts[str(p)]), 24.0, 1.0]
-                    for u, p in pairs
+                    for u, p, _w in pairs
                 ],
                 dtype=float,
             )

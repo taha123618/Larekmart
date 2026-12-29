@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator
+from typing import Any
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -65,12 +66,12 @@ async def close_db() -> None:
 
 
 class _EngineProxy:
-    def __getattr__(self, name: str) -> object:
+    def __getattr__(self, name: str) -> Any:
         return getattr(get_engine(), name)
 
 
 class _SessionFactoryProxy:
-    def __call__(self, *args: object, **kwargs: object) -> object:
+    def __call__(self, *args: Any, **kwargs: Any) -> AsyncSession:
         return get_session_maker()(*args, **kwargs)
 
 

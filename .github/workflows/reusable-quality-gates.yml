@@ -212,7 +212,7 @@ jobs:
 
       - name: Python Mypy Static Type Analysis
         working-directory: apps/recommendation-service
-        run: uv run mypy app/ --ignore-missing-imports
+        run: uvx mypy app/ --ignore-missing-imports
 
       - name: Recommendation Service Pytest Suite
         working-directory: apps/recommendation-service
