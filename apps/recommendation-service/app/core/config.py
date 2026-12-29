@@ -21,8 +21,8 @@ class Settings(BaseSettings):
 
     # PostgreSQL Database URL with asyncpg
     DATABASE_URL: str = Field(
-        default="postgresql://postgres@localhost:5432/larekmart_recommendation_db",
-        description="Async PostgreSQL connection URI",
+        default="",
+        description="Async PostgreSQL connection URI (required via environment / .env)",
     )
     DB_POOL_SIZE: int = 10
     DB_MAX_OVERFLOW: int = 20
