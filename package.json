@@ -114,6 +114,7 @@
     "overrides": {
       "proxy-addr": "^2.0.8",
       "fast-xml-parser": "^5.11.2",
+      "js-yaml": "^4.3.3",
       "drizzle-orm": "^0.45.4",
       "esbuild": "0.28.2",
       "@prisma/config>effect": "^3.22.4",
