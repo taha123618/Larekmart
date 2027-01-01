@@ -157,8 +157,8 @@ All production container images must adhere to the zero-known-remediable-vulnera
 
 1. **Docker Hardened Images (DHI) Standard**:
    - Use `ARG BASE_IMAGE` parameterization in all Dockerfiles.
-   - Default base is pinned Alpine (`node:20-alpine`, `alpine:3.20`, `redis:7.4-alpine`).
-   - For enterprise builds, provide DHI drop-in: `docker build --build-arg BASE_IMAGE=dhi.io/node:20 .`
+   - Default base is pinned Alpine (`node:22-alpine`, `alpine:3.25`, `redis:7.4-alpine`).
+   - For enterprise builds, provide DHI drop-in: `docker build --build-arg BASE_IMAGE=dhi.io/node:22 .`
 
 2. **Docker Scout Quickview Audits**:
    - Run audit command across all project images:

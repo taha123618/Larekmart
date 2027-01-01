@@ -26,6 +26,13 @@ CMD ["./node_modules/.bin/tsx", "watch", "src/index.ts"]
 
 # Stage 4: Minimal hardened production runner
 FROM base AS runner
+
+# Security: apply latest OS security patches and remove build-only package managers (npm/pnpm)
+RUN apk upgrade --no-cache && \
+    rm -rf /usr/local/lib/node_modules \
+        /usr/local/bin/npm /usr/local/bin/npx \
+        /usr/local/bin/pnpm /usr/local/bin/pnpx \
+        /usr/local/bin/corepack
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=8022

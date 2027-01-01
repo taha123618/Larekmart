@@ -23,7 +23,7 @@
     "@repo/typescript-config": "workspace:*",
     "@types/node": "^20.11.17",
     "@types/pg": "^8.15.4",
-    "tsx": "^4.20.5",
+    "tsx": "^4.23.15",
     "typescript": "^5.8.3"
   }
 }

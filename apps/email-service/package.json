@@ -22,7 +22,7 @@
     "@repo/typescript-config": "workspace:*",
     "@types/node": "^24.5.2",
     "@types/nodemailer": "^8.0.2",
-    "tsx": "^4.20.5",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.2"
   }
 }

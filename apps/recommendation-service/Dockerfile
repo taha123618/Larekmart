@@ -56,6 +56,11 @@ FROM ${BASE_IMAGE} AS runner
 
 WORKDIR /app
 
+# Security: apply latest Debian security patches
+RUN apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get upgrade -y -o Dpkg::Options::="--force-confold" -o Dpkg::Options::="--force-confdef" && \
+    rm -rf /var/lib/apt/lists/*
+
 # Enable bytecode compilation and unbuffered logging
 ENV UV_COMPILE_BYTECODE=1
 ENV UV_LINK_MODE=copy

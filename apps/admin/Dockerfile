@@ -34,6 +34,7 @@ ENV NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
 ENV NEXT_PUBLIC_API_GATEWAY_URL=${NEXT_PUBLIC_API_GATEWAY_URL}
 
 
+RUN pnpm db:generate
 RUN pnpm --filter admin build
 
 # Stage 4: Development environment (hot-reload, dev dependencies; never used in production)
@@ -57,6 +58,13 @@ CMD ["./node_modules/.bin/next", "dev", "--turbopack", "--port", "3003"]
 
 # Stage 5: Minimal hardened production runner (clean runtime, no corepack/pnpm)
 FROM ${BASE_IMAGE} AS runner
+
+# Security: apply latest OS security patches and remove build-only package managers (npm/corepack)
+RUN apk upgrade --no-cache && \
+    rm -rf /usr/local/lib/node_modules \
+        /usr/local/bin/npm /usr/local/bin/npx \
+        /usr/local/bin/pnpm /usr/local/bin/pnpx \
+        /usr/local/bin/corepack
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1

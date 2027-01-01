@@ -56,6 +56,13 @@ CMD ["./node_modules/.bin/nuxt", "dev", "--port", "3004"]
 
 # Stage 5: Minimal hardened production runner (clean runtime, unprivileged user)
 FROM ${BASE_IMAGE} AS runner
+
+# Security: apply latest OS security patches and remove build-only package managers (npm/corepack)
+RUN apk upgrade --no-cache && \
+    rm -rf /usr/local/lib/node_modules \
+        /usr/local/bin/npm /usr/local/bin/npx \
+        /usr/local/bin/pnpm /usr/local/bin/pnpx \
+        /usr/local/bin/corepack
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NUXT_TELEMETRY_DISABLED=1

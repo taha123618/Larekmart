@@ -4,9 +4,9 @@
 # ==============================================================================
 
 ARG BUILDER_IMAGE=golang:1.26-alpine
-ARG RUNNER_IMAGE=alpine:3.20
+ARG RUNNER_IMAGE=alpine:3.25
 # For enterprise DHI environments:
-#   docker build --build-arg BUILDER_IMAGE=dhi.io/golang:1.26 --build-arg RUNNER_IMAGE=dhi.io/alpine:3.20 .
+#   docker build --build-arg BUILDER_IMAGE=dhi.io/golang:1.26 --build-arg RUNNER_IMAGE=dhi.io/alpine:3.25 .
 
 # Stage 1: Build static binary
 FROM ${BUILDER_IMAGE} AS builder
@@ -60,7 +60,8 @@ CMD ["go", "run", "./cmd/notification/main.go"]
 # Stage 3: Minimal hardened runtime
 FROM ${RUNNER_IMAGE} AS runner
 
-RUN apk add --no-cache ca-certificates tzdata
+RUN apk upgrade --no-cache && \
+    apk add --no-cache ca-certificates tzdata
 
 # Security: Run as unprivileged system user
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup

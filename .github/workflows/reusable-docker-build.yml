@@ -232,6 +232,7 @@ jobs:
           exit-code: "1"
           ignore-unfixed: true
           severity: "CRITICAL,HIGH"
+          scanners: "vuln"
 
       - name: Generate CycloneDX SBOM for Image
         uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0

@@ -117,7 +117,7 @@ To optimize CI build speeds and avoid repeating pnpm/turbo installations across 
 1. `docker-base-node` builds `docker/base-node/Dockerfile` once and pushes it to `${IMAGE_PREFIX}/base-node:${SHA_SHORT}`.
 2. The 16 Node Dockerfiles use `ARG BUILD_BASE_IMAGE` parameterization:
    ```dockerfile
-   ARG BASE_IMAGE=node:20-alpine
+   ARG BASE_IMAGE=node:22-alpine
    ARG BUILD_BASE_IMAGE=larekmart-base-node:latest
    FROM ${BUILD_BASE_IMAGE} AS base
    ```

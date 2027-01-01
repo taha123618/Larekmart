@@ -3,9 +3,9 @@
 # Hardened multi-stage build adhering to Docker Hardened Images (DHI) standards.
 # ==============================================================================
 
-ARG BASE_IMAGE=node:20-alpine
+ARG BASE_IMAGE=node:22-alpine
 ARG BUILD_BASE_IMAGE=larekmart-base-node:latest
-# For enterprise DHI environments: docker build --build-arg BASE_IMAGE=dhi.io/node:20 .
+# For enterprise DHI environments: docker build --build-arg BASE_IMAGE=dhi.io/node:22 .
 
 # Stage 1: Base build environment pre-configured with pnpm and turbo
 FROM ${BUILD_BASE_IMAGE} AS base
@@ -46,6 +46,13 @@ CMD ["./node_modules/.bin/tsx", "watch", "src/index.ts"]
 
 # Stage 5: Minimal hardened production runner (clean runtime, no corepack/pnpm)
 FROM ${BASE_IMAGE} AS runner
+
+# Security: apply latest OS security patches and remove build-only package managers (npm/corepack)
+RUN apk upgrade --no-cache && \
+    rm -rf /usr/local/lib/node_modules \
+        /usr/local/bin/npm /usr/local/bin/npx \
+        /usr/local/bin/pnpm /usr/local/bin/pnpx \
+        /usr/local/bin/corepack
 WORKDIR /app
 ENV NODE_ENV=production
 

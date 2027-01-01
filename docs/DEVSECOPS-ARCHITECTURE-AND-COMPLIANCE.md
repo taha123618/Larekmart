@@ -129,7 +129,7 @@ In addition, `infrastructure/kubernetes/base/kustomization.yaml` applies Kustomi
 ### Container Image Hardening Hygiene
 
 - All 32 application `Dockerfile`s define a `HEALTHCHECK` aligned with the service's Kubernetes liveness path (`/health`, `/health/live`, or the storefront/admin root path).
-- Runtime base images are pinned (`node:20-alpine`, `node:22-alpine`, `alpine:3.20`, `ghcr.io/astral-sh/uv:python3.12-bookworm-slim`, `edoburu/pgbouncer:v1.23.1-p2` for the custom PgBouncer image); the local `larekmart-base-node:latest` default in build ARGs is overridden by CI with the SHA-tagged shared base image.
+- Runtime base images are pinned (`node:22-alpine`, `alpine:3.25`, `ghcr.io/astral-sh/uv:python3.12-bookworm-slim`, `edoburu/pgbouncer:v1.23.1-p2` for the custom PgBouncer image); the local `larekmart-base-node:latest` default in build ARGs is overridden by CI with the SHA-tagged shared base image.
 - Image scans, SBOMs, signatures and attestations are produced by CI (`reusable-docker-build.yml`); verification steps are in `docs/DEVSECOPS-RUNBOOKS.md § 5`.
 
 ### Zero-Trust Network Policies

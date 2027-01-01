@@ -543,20 +543,20 @@ Every single container image used in the Larekmart platform is cataloged below, 
 
 | Service / Container        | Category               | Current Base Image                 | Hardened DHI Alternative | Runtime User / UID  | Production Gate Target | Hardening Status         |
 | :------------------------- | :--------------------- | :--------------------------------- | :----------------------- | :------------------ | :--------------------- | :----------------------- |
-| **product-service**        | Node Microservice      | `node:20-alpine`                   | `dhi/node:20`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
-| **order-service**          | Node Microservice      | `node:20-alpine`                   | `dhi/node:20`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
-| **payment-service**        | Node Microservice      | `node:20-alpine`                   | `dhi/node:20`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
-| **auth-service**           | Node Microservice      | `node:20-alpine`                   | `dhi/node:20`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
+| **product-service**        | Node Microservice      | `node:22-alpine`                   | `dhi/node:22`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
+| **order-service**          | Node Microservice      | `node:22-alpine`                   | `dhi/node:22`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
+| **payment-service**        | Node Microservice      | `node:22-alpine`                   | `dhi/node:22`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
+| **auth-service**           | Node Microservice      | `node:22-alpine`                   | `dhi/node:22`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
 | **analytic-service**       | Go Microservice        | `golang:1.22-alpine`               | `dhi/golang:1.22`        | `appuser` (1000)    | 0 Critical / 0 High    | Hardened (Multi-stage)   |
-| **search-service**         | Node Microservice      | `node:20-alpine`                   | `dhi/node:20`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
-| **inventory-service**      | Node Microservice      | `node:20-alpine`                   | `dhi/node:20`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
-| **cart-service**           | Node Microservice      | `node:20-alpine`                   | `dhi/node:20`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
-| **catalog-service**        | Node Microservice      | `node:20-alpine`                   | `dhi/node:20`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
-| **shipping-service**       | Node Microservice      | `node:20-alpine`                   | `dhi/node:20`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
-| **media-service**          | Node Microservice      | `node:20-alpine`                   | `dhi/node:20`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
-| **review-service**         | Node Microservice      | `node:20-alpine`                   | `dhi/node:20`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
-| **wishlist-service**       | Node Microservice      | `node:20-alpine`                   | `dhi/node:20`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
-| **promotion-service**      | Node Microservice      | `node:20-alpine`                   | `dhi/node:20`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
+| **search-service**         | Node Microservice      | `node:22-alpine`                   | `dhi/node:22`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
+| **inventory-service**      | Node Microservice      | `node:22-alpine`                   | `dhi/node:22`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
+| **cart-service**           | Node Microservice      | `node:22-alpine`                   | `dhi/node:22`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
+| **catalog-service**        | Node Microservice      | `node:22-alpine`                   | `dhi/node:22`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
+| **shipping-service**       | Node Microservice      | `node:22-alpine`                   | `dhi/node:22`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
+| **media-service**          | Node Microservice      | `node:22-alpine`                   | `dhi/node:22`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
+| **review-service**         | Node Microservice      | `node:22-alpine`                   | `dhi/node:22`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
+| **wishlist-service**       | Node Microservice      | `node:22-alpine`                   | `dhi/node:22`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
+| **promotion-service**      | Node Microservice      | `node:22-alpine`                   | `dhi/node:22`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
 | **tax-service**            | Node Microservice      | `node:22-alpine`                   | `dhi/node:22`            | `appuser` (1001)    | 0 Critical / 0 High    | Hardened (Multi-stage)   |
 | **return-service**         | Node Microservice      | `node:22-alpine`                   | `dhi/node:22`            | `appuser` (1001)    | 0 Critical / 0 High    | Hardened (Multi-stage)   |
 | **pricing-service**        | Node Microservice      | `node:22-alpine`                   | `dhi/node:22`            | `appuser` (1001)    | 0 Critical / 0 High    | Hardened (Multi-stage)   |
@@ -565,12 +565,12 @@ Every single container image used in the Larekmart platform is cataloged below, 
 | **commission-service**     | Node Microservice      | `node:22-alpine`                   | `dhi/node:22`            | `appuser` (1001)    | 0 Critical / 0 High    | Hardened (Multi-stage)   |
 | **payout-service**         | NestJS Microservice    | `node:22-alpine`                   | `dhi/node:22`            | `appuser` (1001)    | 0 Critical / 0 High    | Hardened (Multi-stage)   |
 | **fraud-service**          | Python Microservice    | `uv:python3.12-bookworm-slim`      | `dhi/python:3.12`        | `appuser` (1001)    | 0 Critical / 0 High    | Hardened (Rootless uv)   |
-| **email-service**          | Node Worker            | `node:20-alpine`                   | `dhi/node:20`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
-| **client**                 | Frontend (Next.js 16)  | `node:20-alpine`                   | `dhi/node:20`            | `nextjs` (1001)     | 0 Critical / 0 High    | Hardened (Standalone)    |
-| **admin**                  | Frontend (Next.js 16)  | `node:20-alpine`                   | `dhi/node:20`            | `nextjs` (1001)     | 0 Critical / 0 High    | Hardened (Standalone)    |
+| **email-service**          | Node Worker            | `node:22-alpine`                   | `dhi/node:22`            | `expressjs` (1001)  | 0 Critical / 0 High    | Hardened (Multi-stage)   |
+| **client**                 | Frontend (Next.js 16)  | `node:22-alpine`                   | `dhi/node:22`            | `nextjs` (1001)     | 0 Critical / 0 High    | Hardened (Standalone)    |
+| **admin**                  | Frontend (Next.js 16)  | `node:22-alpine`                   | `dhi/node:22`            | `nextjs` (1001)     | 0 Critical / 0 High    | Hardened (Standalone)    |
 | **seller**                 | Frontend (Nuxt 3)      | `node:22-alpine`                   | `dhi/node:22`            | `appuser` (1001)    | 0 Critical / 0 High    | Hardened (Nitro/SSR)     |
 | **chat-service**           | Node Microservice      | `node:22-alpine`                   | `dhi/node:22`            | `appuser` (1001)    | 0 Critical / 0 High    | Hardened (Multi-stage)   |
-| **notification-service**   | Go Microservice        | `alpine:3.20`                      | `dhi/alpine:3.20`        | `appuser` (10001)   | 0 Critical / 0 High    | Hardened (Static binary) |
+| **notification-service**   | Go Microservice        | `alpine:3.25`                      | `dhi/alpine:3.25`        | `appuser` (10001)   | 0 Critical / 0 High    | Hardened (Static binary) |
 | **recommendation-service** | Python Microservice    | `uv:python3.12-bookworm-slim`      | `dhi/python:3.12`        | `appuser` (1001)    | 0 Critical / 0 High    | Hardened (Rootless uv)   |
 | **postgres**               | Backing Database       | `pgvector/pgvector:pg16`           | `dhi/postgres:16`        | `postgres` (999)    | 0 Critical / 0 High    | Pinned & Scanned         |
 | **mongo**                  | Backing Database       | `mongo:7.0-jammy`                  | `dhi/mongodb:7.0`        | `mongodb` (999)     | 0 Critical / 0 High    | Pinned & Scanned         |
@@ -605,14 +605,14 @@ docker scout quickview product-service:latest
 
 # Analyze directly from remote registry (without running Docker daemon):
 docker scout quickview registry://redis:7.4-alpine
-docker scout quickview registry://node:20-alpine
-docker scout quickview registry://alpine:3.20
+docker scout quickview registry://node:22-alpine
+docker scout quickview registry://alpine:3.25
 ```
 
 **Understanding the Output Columns:**
 
 ```text
- Target     │  registry://node:20-alpine  │    0C     0H     3M     1L
+ Target     │  registry://node:22-alpine  │    0C     0H     3M     1L
    digest   │  d63c387675b0               │
  Base image │  oisupport/staging-arm64v8  │
 ```
@@ -649,7 +649,7 @@ When evaluating a Docker Hardened Image (DHI) or an updated base, compare the se
 
 ```bash
 # Compare candidate image against current baseline:
-docker scout compare --to dhi/node:20 node:20-alpine
+docker scout compare --to dhi/node:22 node:22-alpine
 ```
 
 #### 5. Generating SBOM and SLSA Provenance Attestations
@@ -727,7 +727,7 @@ Where an upstream vulnerability cannot currently be remediated due to lack of a 
 
 | Target Image                     | Package & CVE                       | Severity | Reason for Non-Remediation                                     | Active Compensating Controls (Mitigation)                                                                                                                                           | Review Cadence                       |
 | :------------------------------- | :---------------------------------- | :------- | :------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------- |
-| `alpine:3.20` / `node:20-alpine` | `busybox` (CVE-2025-60876)          | MEDIUM   | Upstream patch not yet released in Alpine 3.20 APK repository. | Container runs under unprivileged UID (`appuser` / `expressjs`). Linux capabilities are stripped (`CAP_DROP=ALL`). The busybox shell is never exposed to untrusted external inputs. | Weekly scan via `pnpm docker:scout`  |
+| `alpine:3.25` / `node:22-alpine` | `busybox` (CVE-2025-60876)          | MEDIUM   | Upstream patch not yet released in Alpine 3.20 APK repository. | Container runs under unprivileged UID (`appuser` / `expressjs`). Linux capabilities are stripped (`CAP_DROP=ALL`). The busybox shell is never exposed to untrusted external inputs. | Weekly scan via `pnpm docker:scout`  |
 | `apache/kafka:3.8.0`             | `bundled-jre` (CVE-2024-20918)      | MEDIUM   | Bundled OpenJDK runtime in Apache official image.              | Kafka is strictly internal on `larekmart-network` and is never exposed directly to public ingress traffic. Accessible only by verified internal microservices.                      | Quarterly Kafka version bump         |
 | `opensearch:2.17.1`              | `lucene` / `netty` (CVE-2024-29025) | MEDIUM   | Inherent to current OpenSearch 2.17 search engine release.     | OpenSearch is gated behind `search-service` and isolated from external internet ingress. Bound to internal network with non-root UID 1000.                                          | Track OpenSearch 2.18+ patch release |
 | `pgvector:pg16`                  | `libpq` / `openssl` (Debian base)   | LOW/MED  | Upstream Debian base distribution packaging lag.               | Database runs rootless (UID 999), requires password authentication, accessible only over internal network `larekmart-network`.                                                      | Monitored monthly                    |

@@ -62,8 +62,10 @@ ENV UV_HTTP_TIMEOUT=120
 ENV PORT=8024
 ENV PATH="/app/.venv/bin:$PATH"
 
+# Security: apply latest Debian security patches before installing runtime tools
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends curl wget && \
+    DEBIAN_FRONTEND=noninteractive apt-get upgrade -y -o Dpkg::Options::="--force-confold" -o Dpkg::Options::="--force-confdef" && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends curl wget && \
     rm -rf /var/lib/apt/lists/*
 
 RUN groupadd -g 1001 pygroup && \
