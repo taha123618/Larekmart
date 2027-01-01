@@ -24,6 +24,7 @@ RUN pnpm install --frozen-lockfile
 
 COPY --from=builder /app/out/full/ .
 # Ensure production compilation completes and exits successfully
+RUN pnpm db:generate
 RUN pnpm turbo run build --filter=cart-service...
 
 # Stage 4: Development environment (hot-reload, dev dependencies; never used in production)

@@ -23,6 +23,7 @@ COPY --from=builder /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
 RUN pnpm install --frozen-lockfile
 
 COPY --from=builder /app/out/full/ .
+RUN pnpm db:generate
 RUN pnpm turbo run build --filter=tax-service...
 
 # Stage 4: Development environment (hot-reload, dev dependencies; never used in production)

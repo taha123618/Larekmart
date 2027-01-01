@@ -8,6 +8,7 @@ COPY packages ./packages
 COPY apps/commission-service ./apps/commission-service
 
 RUN pnpm install --frozen-lockfile
+RUN pnpm db:generate
 RUN pnpm --filter commission-service build
 
 # Stage 3: Development environment (hot-reload, dev dependencies; never used in production)

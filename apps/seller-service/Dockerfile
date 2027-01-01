@@ -25,7 +25,7 @@ RUN pnpm install --frozen-lockfile
 COPY --from=builder /app/out/full/ .
 # @repo/kafka -> @repo/opensearch -> @repo/types pull in @repo/product-db types,
 # whose Prisma client is gitignored and must be generated before compilation.
-RUN pnpm turbo run db:generate --filter=@repo/product-db
+RUN pnpm db:generate
 RUN pnpm turbo run build --filter=seller-service...
 
 # Stage 4: Development environment (hot-reload, dev dependencies; never used in production)

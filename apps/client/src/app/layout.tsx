@@ -27,6 +27,8 @@ import {
   SITE_TITLE,
 } from "@/lib/site-config";
 
+export const dynamic = "force-dynamic";
+
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
@@ -95,9 +97,18 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>): React.JSX.Element {
+  // Resolve the Clerk publishable key at runtime so the image can be built
+  // without build-time secrets and promoted across environments unchanged.
+  const publishableKey =
+    process.env.CLERK_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
+
   // `suppressHydrationWarning` is set on <body> to guard against browser extensions
   return (
-    <ClerkProvider appearance={{ theme: shadcn }}>
+    <ClerkProvider
+      publishableKey={publishableKey}
+      appearance={{ theme: shadcn }}
+    >
       <html
         lang="en"
         className="scroll-smooth"

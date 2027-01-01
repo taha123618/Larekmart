@@ -24,7 +24,7 @@ COPY --from=builder /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
 RUN pnpm install --frozen-lockfile
 
 COPY --from=builder /app/out/full/ .
-RUN pnpm --filter @repo/product-db db:generate
+RUN pnpm db:generate
 RUN pnpm turbo run build --filter=product-service... || true
 
 # Stage 4: Development environment (hot-reload, dev dependencies; never used in production)

@@ -23,10 +23,7 @@ COPY --from=builder /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
 RUN pnpm install --frozen-lockfile
 
 COPY --from=builder /app/out/full/ .
-RUN pnpm turbo run db:generate --filter=@repo/vendor-db
-# @repo/kafka -> @repo/opensearch -> @repo/types pull in @repo/product-db types,
-# whose Prisma client is gitignored and must be generated before compilation.
-RUN pnpm turbo run db:generate --filter=@repo/product-db
+RUN pnpm db:generate
 RUN pnpm turbo run build --filter=vendor-service...
 
 # Stage 4: Development environment (hot-reload, dev dependencies; never used in production)
